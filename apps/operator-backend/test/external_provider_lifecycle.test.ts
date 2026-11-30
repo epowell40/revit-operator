@@ -11,6 +11,36 @@ import { controlAssignmentExecutionV2 } from "../src/assignments/assignment_kern
 import { createOpenAiModelCallReceipt } from "../src/model_call_telemetry.js";
 import { settleAssignmentKernelExecutionFailureV2 } from "../src/assignments/assignment_kernel_v2_execution_failure.js";
 import { openAssignmentKernelOperationV2, markAssignmentKernelOperationDispatchStartedV2, failAssignmentKernelOperationV2 } from "../src/assignments/assignment_kernel_v2_execution.js";
+import {recordAssignmentProviderCallStateV2} from '../src/assignments/assignment_kernel_v2_progress.js';
+
+test('explicit provider tier survives durable canonical replay and cannot be relabeled', async()=>{
+ const previous=process.env.OPERATOR_WORKSPACE_ROOT;
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'provider-tier-'));
+ process.env.OPERATOR_WORKSPACE_ROOT=root;__testOnlyResetGoalListCache();
+ try {
+  const goal=createGoal({title:'Read fixture',objective:'Read fixture',acceptance_criteria:['Report what was read'],status:'active',related_session_id:'tier-session',created_by:'test-principal',work_budget:{requested_effect:'read'}});
+  const binding=createAssignmentKernelForGoalV2({goal,run_id:'tier-run'});
+  const receipt=createOpenAiModelCallReceipt({route:'desktop_computer',requested_model:'gpt-6.2-sol',reasoning_effort:'medium',started_at_utc:new Date().toISOString(),duration_ms:3,response:{id:'resp_tier_canonical',status:'completed',service_tier:'default',usage:{input_tokens:10,output_tokens:1,total_tokens:11}}});
+  await executeExternalProviderCallV2({binding,model:'gpt-6.2-sol',reasoning_effort:'medium',invoke:async()=>receipt,receipt:r=>r,errorReceipt:()=>null});
+  const snapshot=getAssignmentKernelSnapshotV2(goal.id)!;
+  const call=Object.values(snapshot.provider_calls)[0]!;
+  assert.equal(call.upstream_receipt?.service_tier,'default');
+  assert.equal(call.usage?.estimated_cost_usd,null,'retaining a tier is not a pricing decision');
+  assert.equal(snapshot.terminal,false,'provider response does not verify task work');
+  assert.equal(getAssignmentKernelSnapshotV2(goal.id)!.provider_calls[call.call_id]!.upstream_receipt?.service_tier,'default');
+  for(const [index,tier] of [null,'unbounded secret text',false].entries()){
+   const id=`invalid-tier-${index}`;
+   recordAssignmentProviderCallStateV2({binding,call_id:id,state:'admitted',provider:'openai',model:'gpt-6.2-sol',reasoning_effort:'medium',gap_ids:call.gap_ids,criterion_ids:call.criterion_ids,expected_information:call.expected_information});
+   recordAssignmentProviderCallStateV2({binding,call_id:id,state:'dispatched'});
+   assert.throws(()=>recordAssignmentProviderCallStateV2({binding,call_id:id,state:'usage_received',usage:call.usage!,upstream_receipt:{...call.upstream_receipt!,call_id:`resp_${id}`,service_tier:tier} as any}),/provider_upstream_receipt_invalid/);
+  }
+  assert.throws(()=>recordAssignmentProviderCallStateV2({binding,call_id:call.call_id,state:'usage_received',usage:call.usage!,upstream_receipt:{...call.upstream_receipt!,service_tier:'priority'}}),/assignment_event_id_conflict/,'the existing durable event identity rejects relabeling before reducer replay');
+  assert.equal(getAssignmentKernelSnapshotV2(goal.id)!.provider_calls[call.call_id]!.upstream_receipt?.service_tier,'default');
+ }finally{
+  if(previous===undefined)delete process.env.OPERATOR_WORKSPACE_ROOT;else process.env.OPERATOR_WORKSPACE_ROOT=previous;
+  __testOnlyResetGoalListCache();fs.rmSync(root,{recursive:true,force:true});
+ }
+});
 
 test("late external receipt settles retained transport failure only after every effect drains", async () => {
   const previous = process.env.OPERATOR_WORKSPACE_ROOT;

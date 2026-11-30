@@ -1,3 +1,5 @@
+import { nativeInstanceId } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
+import { readNativeTransportReceipt } from "./nativeTransport.js";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -124,7 +126,7 @@ export async function runDynamicRevitProgram(input: DynamicRevitProgramRunInput,
   const sourceFile = path.join(runRoot, "program.cs"); const configFile = path.join(runRoot, "task.json"); const evidenceFile = path.join(runRoot, "evidence.json");
   fs.writeFileSync(sourceFile, normalizedSource, { encoding: "utf8", flag: "wx", mode: 0o600 });
   const config = {
-    workerDirectory, evidencePath: evidenceFile, bridgeUrl: env.OPERATOR_REVIT_URL || "http://127.0.0.1:5000",
+    workerDirectory, evidencePath: evidenceFile, bridgeUrl: nativeInstanceId(env) !== null ? readNativeTransportReceipt(env).url : (env.OPERATOR_REVIT_URL || "http://127.0.0.1:5000"),
     operatorTokenFile: tokenFile, sourceFile, targetRevitYear: year, category: input.category ?? null,
     limit: snapshotLimit, parameters, operationBudget: boundedInteger(input.operation_budget, 1, 256, 32),
     workerDeadlineMs: boundedInteger(input.worker_deadline_ms, 1000, 30_000, 15_000), apply: input.mode === "apply", readOnly: input.mode === "read",

@@ -1,3 +1,6 @@
+import {createDesktopPdfHostClient,SAVE_CHECKED_PDF_TOOL} from './desktop_pdf_host_client.mjs';
+import {allocateDesktopPdfDestination} from './desktop_pdf_destination.mjs';
+import { nativeInstanceId, readNativeInstanceToken } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 import {createCombinedReviewDispatcher} from './combined_review_dispatch.mjs';
 import {createComputerControlIndicator} from './computer_control_indicator.mjs';
 import { EXECUTION_INSPECTION_TOOL, inspectExecution } from './desktop_native_tools.mjs';
@@ -10,7 +13,8 @@ import {executionOrientationInput} from './execution_orientation.mjs';
 import {retainedPdfInput,summarizeInputEnvelope} from './retained_pdf_input.mjs';
 import { computerDragArguments, summarizeComputerDrag } from './computer_drag.mjs';
 import { nonAllowlistedShellCommandMessage } from './shell_command_diagnostic.mjs';
-import { WORK_REPORT_TOOL, submitWorkReportForReview, retainedWorkReportMessage, nativeStoppedWorkReportMessage, assertDesktopHandoffNativeReady, missingWorkReportContinuation, retainedRetrievalStallContinuation, retainedDraftingProgressContinuation, retainedExecutionReserveContinuation, retainOwnerWrittenFindings, ownerWrittenFindingsReceipt, ownerWrittenFindingsMessage } from "./work_report.mjs";
+import { WORK_REPORT_TOOL, submitWorkReportForReview, retainedWorkReportMessage, nativeStoppedWorkReportMessage, assertDesktopHandoffNativeReady, missingWorkReportContinuation, retainedRetrievalStallContinuation, retainedDraftingProgressContinuation, retainedExecutionReserveContinuation, retainedCheckedPdfContinuation, retainOwnerWrittenFindings, ownerWrittenFindingsReceipt, ownerWrittenFindingsMessage } from "./work_report.mjs";
+import { appendObservationStreakFeedback } from './observation_streak.mjs';
 import {CANONICAL_NATIVE_TASK_GUIDANCE, requireTrackedNativeTask} from './native_task_routing.mjs';
 import { createDesktopReadinessObligation, desktopReadinessFilename } from "./desktop_readiness_obligation.mjs";
 import { compareNativeChangeObservations, nativeChangeObservationCursor, sameNativeChangeCursorBinding, nativeChangeObservationFromContext, nativeChangeFeedbackModelOutput } from "./native_change_observations.mjs";
@@ -27,6 +31,7 @@ import { savedComputerBinding, savedAssignmentExecutor, assertComputerDispatchSn
 import { providerContinuationInput, providerCompletedToolOutputs, COMPACTED_VISUAL_CONTINUATION } from "./provider_continuation.mjs";
 import { readRuntimeProfileWithTransportRetry, runtimeProfileForAccess, isLocalGeneralAgentHandshake } from "./runtime_profile_read.mjs";
 import {sidecarFeedbackDiagnostic} from './feedback_context.mjs';
+import {safeProviderFailureDiagnostic} from './provider_failure_diagnostic.mjs';
 import {AssignmentVerificationPending, computerCompletionPresentation} from './computer_completion_presentation.mjs';
 import { stoppedWorkReturnMessage, stoppedWorkReturnResultMessage, canonicalWorkReturnResultMessage } from './stopped_work_return.mjs';
 import {TASK_INPUT_TOOL,requestTaskInput,retainedTaskInputMessage} from './task_input.mjs';
@@ -55,6 +60,8 @@ import { createBrowserAssetFreshness } from "./browser_asset_freshness.js";
 import express from "express";
 import fs from "node:fs";
 import {operatorArtifactOpenPath} from './artifact_open_path.mjs';
+import {createDesktopInputAuthority} from './desktop_input_authority.mjs';
+import {generalDesktopPolicy,createGeneralDesktopInputAdapter} from './general_desktop_input.mjs';
 import path from "node:path";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -900,6 +907,7 @@ function resolveBackendUrl() {
 }
 
 function resolveRevitBridgeUrls() {
+  if (nativeInstanceId() !== null) return [readNativeTransportReceipt().url];
   const urls = [];
   const push = (value) => {
     const normalized = `${value || ""}`.trim().replace(/\/+$/, "");
@@ -1083,6 +1091,7 @@ function assertGeneralAgentAvailable() {
 }
 
 function resolveCertifiedRevitBridgeUrl() {
+  if (nativeInstanceId() !== null) return readNativeTransportReceipt().url;
   const explicit = `${process.env.REVIT_BRIDGE_URL || process.env.OPERATOR_REVIT_BRIDGE_URL || ""}`.trim();
   const clientConfig = loadOperatorClientConfig();
   const configured = `${clientConfig?.revit_bridge_url || clientConfig?.bridge_url || ""}`.trim();
@@ -1553,6 +1562,7 @@ function readWriteGrantToken() {
 }
 
 function resolveWriteGrantSigningToken() {
+  if (nativeInstanceId() !== null) return readNativeInstanceToken();
   // Revit and the Sidecar are separate processes. A Sidecar-only OPERATOR_TOKEN
   // may legitimately differ from the stable token Revit loaded from the shared
   // workspace. Sign local write grants with the shared identity Revit can
@@ -2075,6 +2085,7 @@ function workspaceTokenPath() {
 }
 
 function operatorTokenCandidatePaths() {
+  if (nativeInstanceId() !== null) return [workspaceTokenPath()];
   const candidates = [];
   const push = (value) => {
     const text = `${value || ""}`.trim();
@@ -2086,6 +2097,7 @@ function operatorTokenCandidatePaths() {
 }
 
 function resolveOperatorToken() {
+  if (nativeInstanceId() !== null) return readNativeInstanceToken();
   const clientConfig = loadOperatorClientConfig();
   const clientToken = `${clientConfig?.operator_token || ""}`.trim();
   if (clientToken) return clientToken;
@@ -2325,6 +2337,8 @@ async function parseBackendJsonResponse(response, pathname, options = {}) {
     error.method = options.method || "GET";
     const receipts = normalizeModelCallReceiptsEnvelope(payload);
     if (receipts.length > 0) error.model_call_receipts = receipts;
+    const diagnostic = safeProviderFailureDiagnostic(payload?.provider_diagnostic);
+    if (diagnostic) error.provider_diagnostic = diagnostic;
     if (payload?.provider_response_usage !== undefined) error.provider_response_usage = payload.provider_response_usage;
     if (payload?.provider_turn_usage !== undefined) error.provider_turn_usage = payload.provider_turn_usage;
     throw error;
@@ -2851,6 +2865,12 @@ async function createComputerResponseViaBackend(body, options = {}) {
       } catch { /* Missing telemetry remains incomplete, not zero-cost. */ }
     }
     if (recoveryAttempted && error && typeof error === "object") error.desktopResponseRecoveryAttempted = true;
+    const diagnostic = safeProviderFailureDiagnostic(error?.provider_diagnostic);
+    if (diagnostic) {
+      error.provider_diagnostic = diagnostic;
+      computerState.providerFailureDiagnostic = diagnostic;
+      addComputerEvent(`Provider failure diagnostic: ${JSON.stringify(diagnostic)}`);
+    }
     observeUsage(error);
     throw error;
   }
@@ -2986,17 +3006,59 @@ async function requestComputerResponse(body, options = {}) {
   throw new Error("Computer-use request did not return a response.");
 }
 
-async function runDesktopScript(args) {
+const desktopInputAuthority=createDesktopInputAuthority({getCurrentBinding:()=>computerInputScopeBinding()});
+// Trusted startup configuration. No action, tool argument or task prompt can
+// select/widen this policy. General computer use needs no per-app plug-in.
+const desktopInputPolicy=generalDesktopPolicy(process.env.OPERATOR_DESKTOP_INPUT_POLICY||'');
+async function prepareDesktopInputAuthority(assertControl=()=>assertComputerActionControl()) {
+  const binding=computerInputScopeBinding();
+  if(computerState.stopRequested)throw Error('Stopped by user.');
+  if(desktopInputAuthority.hasEnrollment()||desktopInputPolicy.mode==='scoped'){
+    desktopInputAuthority.assertReady(binding);return;
+  }
+  if(!desktopInputPolicy.whole_desktop_capture)throw Error('desktop_capture_adapter_unavailable');
+  await assertControl();
+  if(computerState.stopRequested||JSON.stringify(binding)!==JSON.stringify(computerInputScopeBinding()))throw Error('desktop_input_scope_binding_changed');
+  desktopInputAuthority.enroll(binding,createGeneralDesktopInputAdapter({policy:desktopInputPolicy,assertControl}),{
+    revision:1,expires_at:Date.now()+24*60*60*1000
+  });
+  // This local lease is not a resource grant: canonical admission and resource
+  // fences remain checked before provider dispatch and at every input segment.
+}
+const desktopPdfHostClient=createDesktopPdfHostClient({inputAuthority:desktopInputAuthority,getBinding:computerInputScopeBinding,getSigningToken:resolveOperatorToken,backendFetch,runDesktopScript,
+  isLocalBackend:()=>isLocalBackendUrl(resolveBackendUrl()),allocateDestination:(binding,id)=>allocateDesktopPdfDestination(path.join(workspaceRoot(),'artifacts','desktop-pdf'),binding,id)});
+const NATIVE_OWNED_INPUT_AUTHORITY=Symbol('native-owned-input');
+function computerInputScopeBinding(){const a=computerState.sidecarAssignment;return {assignment_id:a?.goal_id??a?.assignment_id,session_id:a?.session_id,run_id:a?.run_id,generation:a?.generation};}
+async function runDesktopScript(args,nativeAuthority) {
   const input = !['screenshot','review_screenshot','review_native_read_admission','guard_check','cancel_native_placement'].includes(args[args.indexOf('-Action')+1]);
   if (input && computerState.stopRequested) throw new Error('Stopped by user.');
-  const { stdout } = await execFileAsync(
+  const execute=async (scopeEnvironment,dispatchArgs=args)=>{const { stdout } = await execFileAsync(
     POWERSHELL_BIN,
-    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DESKTOP_SCRIPT, ...args],
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DESKTOP_SCRIPT, ...dispatchArgs],
     { maxBuffer: 1024 * 1024 * 25, windowsHide:true,
       env:{...process.env,OPERATOR_INPUT_STOP_EVENT:computerControlIndicator.inputStopEvent(),
-        OPERATOR_NATIVE_READINESS_FILE:input?desktopReadinessObligation().filename:''} }
+        OPERATOR_NATIVE_READINESS_FILE:input?desktopReadinessObligation().filename:'',
+        OPERATOR_INPUT_SCOPE_PIPE:'',OPERATOR_INPUT_SCOPE_LEASE:'',OPERATOR_INPUT_SCOPE_SECRET:'',OPERATOR_INPUT_SCOPE_BINDING:'',OPERATOR_INPUT_SCOPE_REVISION:'',
+        OPERATOR_INPUT_SCOPE_NATIVE_OWNED:nativeAuthority===NATIVE_OWNED_INPUT_AUTHORITY?'1':'',...scopeEnvironment} }
   );
-  return stdout.trim();
+  return stdout.trim();};
+  const action=args[args.indexOf('-Action')+1];
+  // Native-owned placement and cancellation keep their existing exact-process
+  // admission path. All ordinary actor input/capture requires host enrollment.
+  const nativeOwned=nativeAuthority===NATIVE_OWNED_INPUT_AUTHORITY;
+  if(args.includes('-ExpectedRevitProcessId')&&!nativeOwned)throw Error('desktop_input_scope_native_authority_required');
+  // A native input permit never grants a full-desktop capture permit.
+  if(action==='screenshot')return desktopInputAuthority.run(args,computerInputScopeBinding(),execute);
+  if(nativeOwned){
+    const pidIndex=args.indexOf('-ExpectedRevitProcessId'),pid=Number(args[pidIndex+1]);
+    if(pidIndex<0||args.filter(a=>a==='-ExpectedRevitProcessId').length!==1||!Number.isSafeInteger(pid)||pid<=0
+      ||!['move','click','scroll','keypress','cancel_native_placement','verified_revit_close'].includes(action))
+      throw Error('desktop_input_scope_native_target_required');
+  }
+  if(input&&!nativeOwned){
+    return desktopInputAuthority.run(args,computerInputScopeBinding(),execute);
+  }
+  return execute({});
 }
 
 function stripHtmlError(value) {
@@ -4677,6 +4739,11 @@ function saveLearnArtifacts({ analysis, micTranscript, systemTranscript, warning
 function normalizeDesktopAction(body = {}) {
   const action = `${body.action || ""}`.trim().toLowerCase();
   if (!action) throw new Error("action is required.");
+  if (["move", "click", "double_click", "scroll"].includes(action)
+      && ![body.x, body.y].every(value => typeof value === "number" && Number.isFinite(value)
+        && Math.round(value) >= -2147483648 && Math.round(value) <= 2147483647)) {
+    throw new Error("Invalid desktop pointer coordinate.");
+  }
 
   const args = ["-Action", action];
   const pushIfFinite = (flag, value) => {
@@ -6348,6 +6415,8 @@ async function settleSidecarComputerAssignment(outcome, summary, options = {}) {
 }
 
 function resetComputerConversation() {
+  desktopInputAuthority.revoke();
+  computerState.providerFailureDiagnostic = null;
   computerState.restoreProviderContext = false;
   computerState.running = false;
   computerState.desktopCaptureSuppressed = false;
@@ -6358,6 +6427,7 @@ function resetComputerConversation() {
   computerState.backendSessionId = "";
   computerState.screenshotVersion = 0;
   computerState.screenshotBuffer = null;
+  computerState.screenshotCapturedAt = null;
   computerState.screen = { x: 0, y: 0, width: 0, height: 0, monitorCount: 0, monitors: [] };
   computerState.preferences = { sheetNamesAllCaps: false };
   computerState.messages = [];
@@ -6417,6 +6487,7 @@ async function captureScreenshot() {
       : null
   };
   computerState.screenshotBuffer = Buffer.from(payload.imageBase64, "base64");
+  computerState.screenshotCapturedAt = new Date().toISOString();
   computerState.screenshotVersion += 1;
   const monitorText =
     computerState.screen.monitorCount > 1 ? ` across ${computerState.screen.monitorCount} monitors` : "";
@@ -11236,7 +11307,9 @@ async function findInstalledStartApps(appName) {
   const escapedQuery = query.replace(/'/g, "''");
   const command =
     "Get-StartApps | " +
-    `Where-Object { $_.Name -match '${escapedQuery}' } | ` +
+    // App names are literal, case-insensitive substrings. Regex syntax in a
+    // registered name (for example parentheses) must not change the match.
+    `Where-Object { ([string]$_.Name).IndexOf('${escapedQuery}', [StringComparison]::OrdinalIgnoreCase) -ge 0 } | ` +
     "Select-Object Name, AppID | ConvertTo-Json -Depth 3";
 
   const result = await runShellCommand(command);
@@ -11249,6 +11322,15 @@ async function findInstalledStartApps(appName) {
   } catch {
     return [];
   }
+}
+
+function startAppLaunchTarget(appId) {
+  // Get-StartApps returns registered application IDs, not necessarily paths.
+  // Desktop IDs may start with a known-folder GUID and still end in .exe.
+  // Only fully rooted executable paths use direct process launch; preserve
+  // every other registered ID for the Windows Applications shell namespace.
+  const rooted = /^[a-z]:[\\/]/i.test(appId) || /^\\\\[^\\]+\\[^\\]+\\/.test(appId);
+  return rooted && /\.exe$/i.test(appId) ? appId : `shell:AppsFolder\\${appId}`;
 }
 
 async function launchLocalApp(appName, options = {}) {
@@ -11320,9 +11402,7 @@ async function launchLocalApp(appName, options = {}) {
       if (versionMatch) {
         const appId = `${versionMatch?.AppID || versionMatch?.AppId || ""}`.trim();
         if (appId) {
-          const target = appId.toLowerCase().endsWith(".exe")
-            ? appId
-            : `shell:AppsFolder\\${appId}`;
+          const target = startAppLaunchTarget(appId);
           const escapedTarget = target.replace(/'/g, "''");
           const { stderr } = await execFileAsync(
             POWERSHELL_BIN,
@@ -11394,9 +11474,7 @@ async function launchLocalApp(appName, options = {}) {
     };
   }
 
-  const target = appId.toLowerCase().endsWith(".exe")
-    ? appId
-    : `shell:AppsFolder\\${appId}`;
+  const target = startAppLaunchTarget(appId);
   const escapedTarget = target.replace(/'/g, "''");
 
   const { stderr } = await execFileAsync(
@@ -12531,6 +12609,7 @@ async function runDynamicRevitProgram(args = {}) {
 function buildComputerTools(options = {}) {
   const deterministicDelegateOnly = options.deterministicDelegateOnly === true;
   const tools = deterministicDelegateOnly ? [] : [{ type: "computer" }, WORK_REPORT_TOOL,TASK_INPUT_TOOL];
+  if(!deterministicDelegateOnly&&desktopPdfHostClient.available())tools.push(SAVE_CHECKED_PDF_TOOL);
   tools.push({
     type: "function",
     name: "delegate_revit_task",
@@ -12914,6 +12993,13 @@ async function executeFunctionToolCall(toolCall) {
     args = toolCall.arguments ? JSON.parse(toolCall.arguments) : {};
   } catch {
     throw new Error(`${toolCall.name} arguments were not valid JSON.`);
+  }
+
+  if(toolCall.name==='save_checked_pdf') {
+    if(Object.keys(args).length)throw Error('save_checked_pdf_accepts_no_authority_or_paths');
+    await assertComputerActionControl();
+    const result=await desktopPdfHostClient.save(toolCall.call_id);
+    return {type:'function_call_output',call_id:toolCall.call_id,output:JSON.stringify(result)};
   }
 
   if(toolCall.name==='inspect_execution') {
@@ -13312,7 +13398,7 @@ async function cancelOwnedNativeInteractivePrompt(pending=computerState.nativeIn
   // native tool or labels Escape as rollback/no-effect.
   return cancelNativeInteractivePlacement(pending,{
     readControl:binding=>readBackendJson('/api/assignments/v2/desktop-native/interaction',{method:'POST',body:JSON.stringify(binding)}),
-    sendEscape:args=>runDesktopScript(args)
+    sendEscape:args=>runDesktopScript(args,NATIVE_OWNED_INPUT_AUTHORITY)
   });
 }
 
@@ -13360,19 +13446,56 @@ async function retainedOwnerWritingMessage(failureMessage) {
 }
 
 async function executeComputerAction(action) {
+  // Keep the chord inside the same guarded input invocation. Separate keypress
+  // calls would release the modifiers before the mouse action.
+  let mouseModifiers = [];
+  if (["click", "double_click", "move", "scroll", "drag"].includes(action.type) && action.keys != null) {
+    if (!Array.isArray(action.keys)) throw new Error("Invalid mouse modifiers.");
+    mouseModifiers = action.keys.map(key => key === "CONTROL" ? "CTRL" : key);
+    if (mouseModifiers.some(key => !["CTRL", "ALT", "SHIFT"].includes(key))
+        || new Set(mouseModifiers).size !== mouseModifiers.length) throw new Error("Invalid mouse modifiers.");
+  }
+  let wheel = null;
+  if (action.type === "scroll") {
+    const delta = (apiName, legacyName, apiSign) => {
+      if (action[apiName] !== undefined && action[legacyName] !== undefined) throw new Error("Conflicting scroll fields.");
+      const api = action[apiName] !== undefined;
+      const value = api ? action[apiName] : (action[legacyName] ?? 0);
+      if (!Number.isFinite(value) || Math.abs(value) > 2147483647) throw new Error("Invalid scroll delta.");
+      return Math.round(value) * (api ? apiSign : 1);
+    };
+    // Responses positive vertical means down; Win32 positive wheel means up.
+    // Horizontal signs agree. Preserve existing internal camelCase semantics.
+    wheel = { x: delta("scroll_x", "scrollX", 1), y: delta("scroll_y", "scrollY", -1) };
+  }
   if (computerState.stopRequested) {
     throw new Error("Stopped by user.");
   }
 
+  const inputOwner=computerState.nativeInteractivePlacement;
   const interactiveInputArguments=await assertComputerActionControl({action})||[];
-  const runInputScript=args=>runDesktopScript([...args,...interactiveInputArguments]);
+  if(computerState.nativeInteractivePlacement!==inputOwner)throw Error('native_interactive_owner_changed');
+  const runInputScript=args=>{
+    if(computerState.nativeInteractivePlacement!==inputOwner)throw Error('native_interactive_owner_changed');
+    return runDesktopScript([...args,...(mouseModifiers.length ? ["-MouseModifiersBase64",Buffer.from(JSON.stringify(mouseModifiers)).toString("base64")] : []),...interactiveInputArguments],inputOwner&&interactiveInputArguments.includes('-ExpectedRevitProcessId')?NATIVE_OWNED_INPUT_AUTHORITY:undefined);
+  };
   if (computerState.stopRequested) throw new Error("Stopped by user.");
 
   // Invalid geometry must not become a default-origin input or a dispatch claim.
   const dragArgs = action.type === "drag" ? computerDragArguments(action, toAbsoluteDesktopPoint) : null;
+  let actionPoint = null;
+  if (["click", "double_click", "move", "scroll"].includes(action.type)) {
+    if (![action.x, action.y].every(value => typeof value === "number" && Number.isFinite(value))) {
+      throw new Error("Invalid pointer coordinate.");
+    }
+    actionPoint = toAbsoluteDesktopPoint(action.x, action.y);
+    if (![actionPoint.x, actionPoint.y].every(value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647)) {
+      throw new Error("Pointer coordinate exceeds desktop integer range.");
+    }
+  }
 
   // Mark before dispatch: input failure does not prove no desktop effect occurred.
-  if (["click", "double_click", "scroll", "type", "keypress", "drag"].includes(action.type)) {
+  if (["click", "double_click", "scroll", "type", "keypress", "drag"].includes(action.type) || mouseModifiers.length) {
     // The input host persists readiness immediately before input to Revit (or
     // an unidentified target). An Outlook-only task needs no Revit response.
     computerState.desktopInputDispatched = true;
@@ -13387,14 +13510,14 @@ async function executeComputerAction(action) {
       await runInputScript(["-Action", "wait", "-DelayMs", "2000"]);
       return { summary: "wait" };
     case "move": {
-      const point = toAbsoluteDesktopPoint(action.x, action.y);
+      const point = actionPoint;
       addComputerEvent(`Move to ${formatRelativeToDesktopPoint(action.x, action.y, point)}.`);
       await runInputScript(["-Action", "move", "-X", `${point.x}`, "-Y", `${point.y}`]);
       return { summary: summarizeComputerAction(action) };
     }
     case "click":
     case "double_click": {
-      const point = toAbsoluteDesktopPoint(action.x, action.y);
+      const point = actionPoint;
       addComputerEvent(
         `${action.type.replace("_", " ")} ${action.button || "left"} at ${formatRelativeToDesktopPoint(action.x, action.y, point)}.`
       );
@@ -13411,9 +13534,9 @@ async function executeComputerAction(action) {
       return { summary: summarizeComputerAction(action) };
     }
     case "scroll": {
-      const point = toAbsoluteDesktopPoint(action.x, action.y);
+      const point = actionPoint;
       addComputerEvent(
-        `Scroll at ${formatRelativeToDesktopPoint(action.x, action.y, point)} by ${Math.round(action.scrollY || 0)}.`
+        `Scroll at ${formatRelativeToDesktopPoint(action.x, action.y, point)} with Windows wheel deltas (${wheel.x}, ${wheel.y}).`
       );
       await runInputScript([
         "-Action",
@@ -13423,7 +13546,9 @@ async function executeComputerAction(action) {
         "-Y",
         `${point.y}`,
         "-ScrollY",
-        `${Math.round(action.scrollY || 0)}`
+        `${wheel.y}`,
+        "-ScrollX",
+        `${wheel.x}`
       ]);
       return { summary: summarizeComputerAction(action) };
     }
@@ -13478,6 +13603,21 @@ async function executeComputerActionSafely(action) {
   }
 }
 
+async function prepareComputerImageStorage(request = readBackendJson) {
+  const result = await request('/evidence/image-maintenance', { method: 'POST' });
+  const capacity = result?.capacity;
+  const observedAt = Date.parse(capacity?.observed_at_utc);
+  if (result?.ok !== true || capacity?.schema !== 'operator.image-evidence-capacity.v1'
+    || !Number.isFinite(observedAt) || Math.abs(Date.now() - observedAt) > 30_000
+    || !['remaining_objects','remaining_bytes','minimum_start_objects','minimum_start_bytes','free_bytes','min_free_bytes'].every(k => Number.isSafeInteger(capacity[k]) && capacity[k] >= 0)
+    || capacity.reservation !== false) throw new Error('image_storage_capacity_unavailable: fresh backend evidence capacity is required before desktop execution.');
+  if (capacity.ready_for_task !== true || capacity.remaining_objects < capacity.minimum_start_objects
+    || capacity.remaining_bytes < capacity.minimum_start_bytes || capacity.free_bytes < capacity.min_free_bytes + capacity.minimum_start_bytes) {
+    throw new Error(`image_storage_start_headroom: ${capacity.remaining_objects} image slots and ${capacity.remaining_bytes} bytes remain after routine screenshot cleanup. Active work and required evidence remain protected.`);
+  }
+  return capacity;
+}
+
 async function executeComputerLoop(options = {}) {
   const testHooks = options.__testHooks || {};
   updateComputerProgress({turnBudgetAuthority:'desktop_legacy_limit'});
@@ -13514,6 +13654,7 @@ async function executeComputerLoop(options = {}) {
     force: false
   });
   computerState.authorizedRuntimeProfile = assertGeneralAgentAvailable();
+  if(!directRevitDelegate&&!deterministicDelegateOnly)await prepareDesktopInputAuthority(()=>assertComputerActionControl({readBackendJson:testHooks.readBackendJson}));
 
   if (!deterministicDelegateOnly) {
     const fastScheduleOpenResult = await tryFastScheduleOpen(latestUserText);
@@ -13614,6 +13755,11 @@ async function executeComputerLoop(options = {}) {
   if (!backendComputer.available) {
     throw new Error("Desktop computer use is not available on the backend relay.");
   }
+  // Before launch, capture or a paid provider request. This is a conservative
+  // startup check, not a full-task reservation; every capture remains guarded.
+  if (!deterministicDelegateOnly) {
+    await (testHooks.prepareComputerImageStorage || prepareComputerImageStorage)();
+  }
   const {model:requestedModel,reasoning_effort:requestedReasoning} = computerProviderSettings(backendComputer);
   const batchReminderStep = Math.min(MAX_COMPUTER_STEPS - 1, Math.max(8, Math.floor(MAX_COMPUTER_STEPS * 0.6)));
 
@@ -13682,6 +13828,7 @@ async function executeComputerLoop(options = {}) {
   let observedRegions = [];
   const draftingContinuationProgress = {};
   const executionReserveProgress = {};
+  const observationStreak = {};
 
   updateComputerProgress({
     phase: "waiting_on_model",
@@ -13749,6 +13896,7 @@ async function executeComputerLoop(options = {}) {
       assertControl:()=>assertComputerActionControl(),owner:()=>computerState.sidecarAssignment});
     const toolOutputs = [];
     let handledToolCalls = 0;
+    let observationFailed = false;
     let lastDrawingEditOutput = null;
     const drawingEdits = [];
 
@@ -13814,6 +13962,7 @@ async function executeComputerLoop(options = {}) {
           toolOutputs.push(screenshotEvidenceInput(followupScreenshotEvidence.projection));
         }
         if (failedActionResult) {
+          observationFailed = true;
           toolOutputs.push(buildComputerFailureFeedback(failedActionResult));
         }
       } else if (item.type === "function_call") {
@@ -14041,6 +14190,8 @@ async function executeComputerLoop(options = {}) {
     // reasoning continuity only; canonical effects/usage still govern recovery.
     const retainedContext = await retainComputerProviderContext(response,toolOutputs,nativeRequest);
     if (computerState.stopRequested) throw new Error("Stopped by user.");
+    const checkedPdfFeedback=retainedCheckedPdfContinuation(computerState.sidecarAssignment,retainedContext,executionReserveProgress);
+    if(checkedPdfFeedback)toolOutputs.push(checkedPdfFeedback);
     const reserveFeedback=retainedExecutionReserveContinuation(computerState.sidecarAssignment,retainedContext,executionReserveProgress);
     if(reserveFeedback) {
       addComputerEvent('Task allowance is running low; preserving time to check and save useful work.');
@@ -14056,6 +14207,11 @@ async function executeComputerLoop(options = {}) {
       addComputerEvent('Repeated evidence retrieval failed; the same owner must change approach before continuing.');
       toolOutputs.push(retrievalFeedback);
     }
+    appendObservationStreakFeedback(observationStreak, {
+      assignment: computerState.sidecarAssignment, retained: retainedContext, response, toolOutputs,
+      getActions: getComputerActions,
+      blocked: observationFailed || Boolean(steeringInput) || computerState.stopRequested || Boolean(computerState.controlFailureReason) || Boolean(computerState.nativeInteractivePlacement)
+    });
     if(outputs.some(item=>item?.type==='compaction'))toolOutputs.push({role:'user',content:[{type:'input_text',text:
       COMPACTED_VISUAL_CONTINUATION}]});
 
@@ -14110,16 +14266,28 @@ async function executeComputerLoopForTest(userText, testHooks = {}) {
   const originalMessages = computerState.messages;
   const originalRuntimeProfileOverride = operatorRuntimeProfileTestOverride;
   const hasRuntimeHandshake = Object.prototype.hasOwnProperty.call(testHooks, "readBackendRuntimeProfile");
+  let testScope;
   computerState.messages = [{ role: "user", text: `${userText || ""}` }];
   try {
+    if(testHooks.inputScopeAdapter){
+      if(process.env.OPERATOR_DESKTOP_NO_LISTEN!=='1')throw Error('test_scope_requires_no_listen');
+      testScope=desktopInputAuthority.enroll(computerInputScopeBinding(),testHooks.inputScopeAdapter,{revision:1,expires_at:Date.now()+60000});
+    }
     if (!hasRuntimeHandshake) operatorRuntimeProfileTestOverride = generalAgentTestRuntimeProfile();
     return await executeComputerLoop({
       directRevitDelegate: testHooks.directRevitDelegate === true,
-      __testHooks: hasRuntimeHandshake
-        ? testHooks
-        : { ...testHooks, readBackendRuntimeProfile: async () => generalAgentTestHandshake() }
+      __testHooks: {
+        // Legacy offline loop fixtures have no evidence service. Tests of this
+        // boundary explicitly supply the actual capacity reader with a mock HTTP
+        // boundary, and verify it runs before any capture/action/provider call.
+        prepareComputerImageStorage: async () => {},
+        ...testHooks,
+        ...(!hasRuntimeHandshake ? {readBackendRuntimeProfile: async () => generalAgentTestHandshake()} : {})
+      }
     });
   } finally {
+    testScope?.revoke();
+    desktopInputAuthority.revoke();
     computerState.messages = originalMessages;
     operatorRuntimeProfileTestOverride = originalRuntimeProfileOverride;
   }
@@ -14132,6 +14300,17 @@ app.get("/api/runtime-identity", (req, res) => {
     return;
   }
   res.json({ ok: true, sidecarRuntime: SIDECAR_RUNTIME });
+});
+
+app.get("/api/native-instance-identity", (req, res) => {
+  if (!isRuntimeIdentityLoopbackAddress(req.socket?.remoteAddress)) {
+    res.status(403).json({ ok: false, code: "RUNTIME_IDENTITY_LOOPBACK_REQUIRED" }); return;
+  }
+  const id = nativeInstanceId();
+  if (id === null) { res.status(404).json({ ok: false }); return; }
+  res.json({ ok: true, sidecarRuntime: SIDECAR_RUNTIME, nativeInstance: {
+    id, workspaceRoot: path.resolve(workspaceRoot()).toLowerCase(), backendUrl: resolveBackendUrl()
+  }});
 });
 
 function defaultComputerSpeedSettings() {
@@ -14166,7 +14345,8 @@ app.get("/api/config", async (_req, res) => {
       attachmentLimits: { maxCount: MAX_ATTACHMENTS, maxFileBytes: MAX_ATTACHMENT_BYTES, maxTotalBytes: MAX_ATTACHMENT_BATCH_BYTES },
       inputEnabled: INPUT_ENABLED,
       shellEnabled: SHELL_ENABLED,
-      computerUseAvailable: !!backendComputer.available,
+      computerUseAvailable: !!backendComputer.available && (desktopInputAuthority.readiness(computerInputScopeBinding()).available
+        ||desktopInputPolicy.mode==='general_desktop'&&desktopInputPolicy.whole_desktop_capture),
       optionalAgentModels: backendComputer.optional_models || [],
       localExecutor: isLocalBackendUrl(resolveBackendUrl()) && authMode === "shared_token"
         ? backendComputer.local_executor || null
@@ -14705,7 +14885,7 @@ async function openGeneralRevitBenchmarkFixture(value, hooks = {}) {
         })
       }), "exact fixture discard guard");
       const closeViaVerifiedRevitUi = hooks.closeViaVerifiedRevitUi || (async ({ process_id }) => {
-        const raw = await runDesktopScript(["-Action", "verified_revit_close", "-ExpectedRevitProcessId", `${process_id}`]);
+        const raw = await runDesktopScript(["-Action", "verified_revit_close", "-ExpectedRevitProcessId", `${process_id}`],NATIVE_OWNED_INPUT_AUTHORITY);
         return JSON.parse(raw);
       });
       const uiClose = await closeViaVerifiedRevitUi({ process_id: activeProcessId, document_path: activePath });
@@ -15041,6 +15221,7 @@ function interruptPausedComputerOwner(result, command) {
   const binding={assignment_id:assignment.goal_id || assignment.assignment_id,session_id:assignment.session_id,run_id:assignment.run_id,generation:assignment.generation};
   if (!acknowledgedComputerPause(result,command,binding)) return false;
   computerState.controlFailureReason="desktop_assignment_paused";
+  desktopInputAuthority.revoke();
   computerState.stopRequested=true;
   computerControlIndicator.latchStop();
   // Stop incremental desktop input as well as the provider wait. Admitted
@@ -16007,6 +16188,20 @@ app.get("/api/desktop/screenshot", async (_req, res) => {
   if (computerState.running && computerState.desktopCaptureSuppressed) {
     return sendJsonError(res, "DELEGATE_ONLY_SCREENSHOT_BLOCKED", 409);
   }
+  // UI preview polling is not an actor observation. A second capture while a
+  // provider is admitted would invoke the input guard and stop the owner. Show
+  // only the already captured task pixels; no guard bypass or fresh OS read.
+  if (computerState.running) {
+    if (!computerState.screenshotBuffer || !computerState.screenshotVersion) {
+      return sendJsonError(res, "TASK_SCREENSHOT_NOT_AVAILABLE", 409);
+    }
+    res.setHeader("content-type", "image/png");
+    res.setHeader("cache-control", "no-store");
+    res.setHeader("x-operator-capture-source", "retained-task");
+    if (computerState.screenshotCapturedAt) res.setHeader("x-operator-captured-at", computerState.screenshotCapturedAt);
+    res.setHeader("x-operator-screen", Buffer.from(JSON.stringify(computerState.screen), "utf8").toString("base64"));
+    return res.send(computerState.screenshotBuffer);
+  }
   try {
     const stdout = await (desktopScreenshotTestRunner || runDesktopScript)(["-Action", "screenshot"]);
     const payload = JSON.parse(stdout);
@@ -16086,6 +16281,9 @@ app.get("/api/computer/state", (req, res) => {
   res.setHeader("cache-control","no-store");
   res.json({
     running: computerState.running,
+    inputScopeReadiness: desktopInputAuthority.readiness(computerInputScopeBinding()),
+    desktopInputPolicy: {mode:desktopInputPolicy.mode,capture:desktopInputPolicy.whole_desktop_capture?'whole_desktop':'adapter_required',
+      documentVerification:'application_specific',targetChecks:'per_input_non_atomic'},
     desktopCaptureSuppressed: computerState.desktopCaptureSuppressed,
     computerControlIndicator: computerControlIndicator.status(),
     error: computerState.error,
@@ -16099,6 +16297,7 @@ app.get("/api/computer/state", (req, res) => {
     events: computerState.events,
     performanceReceipts: computerState.performanceReceipts,
     modelCallReceipts: modelCallReceiptsSnapshot(),
+    providerFailureDiagnostic: computerState.providerFailureDiagnostic ?? null,
     providerUsageCoverage: providerUsageCoverageSnapshot(),
     modelCallReceiptIntegrity: modelCallReceiptIntegritySnapshot(),
     requestedSpeedSettings: computerState.speedSettings,
@@ -16223,6 +16422,7 @@ app.post("/api/computer/run", async (req, res) => {
   computerState.checkedProjectCopy = null;
   computerState.desktopCaptureSuppressed = deterministicDelegateOnlyTurnPolicy(prompt) || automaticDirectRevitDelegate || phase4CBPdfTransport;
   computerState.error = "";
+  computerState.providerFailureDiagnostic = null;
   computerState.stopRequested = false;
   computerState.controlFailureReason = null;
   computerState.pendingInterjections = [];
@@ -16246,7 +16446,7 @@ app.post("/api/computer/run", async (req, res) => {
     currentAction: "Starting computer-use run"
   });
   addComputerMessage("user", prompt, attachments, messageId, resumeActivity);
-  addComputerEvent(`Computer-use run started with model ${COMPUTER_MODEL}.`);
+  addComputerEvent(`Starting computer-use run; requested model ${computerProviderSettings().model}.`);
   let assignmentExecutionStarted=false;
 
   try {
@@ -16468,11 +16668,14 @@ app.post("/api/computer/run", async (req, res) => {
           outcomeUnknown: certifiedReadRun.run.outcomeUnknown
         }
     );
+  } finally {
+    desktopInputAuthority.revoke();
   }
   });
 });
 
 function requestComputerStop() {
+  desktopInputAuthority.revoke();
   const backendSessionId = `${computerState.backendSessionId || ""}`.trim();
   const backendMessageId = `${computerState.backendMessageId || ""}`.trim();
   computerState.stopRequested = true;
@@ -16581,6 +16784,12 @@ export function startOperatorDesktop(options = {}) {
   const requestedHost = `${options.host || HOST}`.trim() || HOST;
   const host = normalizeLoopbackHost(requestedHost);
   const port = Number.isFinite(options.port) ? Number(options.port) : PORT;
+  if (nativeInstanceId() !== null) {
+    const configuredPort = Number(process.env.OPERATOR_DESKTOP_PORT);
+    if (!Number.isInteger(configuredPort) || configuredPort < 1024 || configuredPort > 65535
+        || configuredPort === 3907 || port !== configuredPort || !process.env.OPERATOR_BACKEND_URL)
+      throw new Error("Selected native instance requires its dedicated Sidecar port and explicit backend URL.");
+  }
   const quiet = options.quiet === true;
   if (!host) {
     throw new Error("Operator Desktop must bind to a loopback host.");
@@ -16667,6 +16876,7 @@ export {
   documentTopologyActionBatch,
   executeComputerLoop,
   executeComputerLoopForTest,
+  prepareComputerImageStorage,
   executeFunctionToolCall,
   executeBackendAction,
   fetchRevitBridge,

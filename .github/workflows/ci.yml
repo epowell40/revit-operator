@@ -41,6 +41,9 @@ jobs:
         working-directory: apps/operator-backend
       - run: npm ci --no-audit --no-fund
         working-directory: apps/operator-desktop
+      - name: Build shipping activity indicator for dependency graph checks
+        run: dotnet build indicator/OperatorControlIndicator.csproj -c Release
+        working-directory: apps/operator-desktop
       - run: npm test
         working-directory: apps/operator-desktop
       - name: Open Core setup parser and launcher checks

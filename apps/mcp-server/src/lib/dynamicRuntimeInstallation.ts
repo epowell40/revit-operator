@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { nativeInstanceId } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 
 function installedRuntimeRoot(year: string, env: NodeJS.ProcessEnv): string | null {
   const machineRoot = year === "2027" ? env.ProgramFiles ?? env.PROGRAMFILES : env.ProgramData ?? env.PROGRAMDATA;
@@ -30,6 +31,8 @@ export function resolveDynamicRuntimeInstallation(
   year: string, workspaceRoot: string, env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ) {
+  if (nativeInstanceId(env) !== null && path.resolve(workspaceRoot).toLowerCase() !== path.resolve(env.OPERATOR_WORKSPACE_ROOT!).toLowerCase())
+    throw new Error("Dynamic supervisor and selected native instance must use the same workspace authority.");
   if (!["2023", "2024", "2025", "2026", "2027"].includes(year)) throw new Error("Unsupported Dynamic Runtime Revit year.");
   const configuredSupervisor = env.OPERATOR_DYNAMIC_RUNTIME_SUPERVISOR_PATH?.trim();
   const configuredWorker = env.OPERATOR_DYNAMIC_RUNTIME_WORKER_DIRECTORY?.trim();

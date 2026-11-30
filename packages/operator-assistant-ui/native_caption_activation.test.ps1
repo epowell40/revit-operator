@@ -1,6 +1,7 @@
 param([string]$Source = "$PSScriptRoot/native_owned_window_focus.ps1")
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 . $Source
+function Assert-OperatorNativeInputAuthority {}
 # Fake Win32 boundaries only. The exact188 requested point was the exposed
 # Revit title bar; SetForegroundWindow refused before the click was delivered.
 function Get-PointWindowMetadata {param($PointX,$PointY) return $script:point}

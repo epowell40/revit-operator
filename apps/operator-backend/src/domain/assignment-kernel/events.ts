@@ -64,7 +64,8 @@ export type AssignmentEventV2 = AssignmentEventEnvelopeV2 & (
   | { event_type: "progress_blocked"; code: string; gap_ids: readonly string[] }
   | { event_type: "operation_admitted"; operation: OperationV2 }
   | { event_type: "operation_dispatch_started"; operation_id: OperationIdV2 }
-  | { event_type: "operation_dispatch_recorded"; operation_id: OperationIdV2; authority: "mcp" | "backend" | "dynamic_runtime" | "courier"; correlation_id?: string }
+  | { event_type: "desktop_pdf_save_dispatch_started"; operation_id: OperationIdV2 }
+  | { event_type: "operation_dispatch_recorded"; operation_id: OperationIdV2; authority: "mcp" | "backend" | "dynamic_runtime" | "courier" | "desktop_host"; correlation_id?: string }
   | { event_type: "native_dispatch_recorded"; operation_id: OperationIdV2; native_correlation_id?: string }
   | { event_type: "operation_result_recorded"; result: OperationResultV2; observation_commit?: ObservationCommitInputV2 }
   | { event_type: "observation_retained"; observation: ObservationV2 }

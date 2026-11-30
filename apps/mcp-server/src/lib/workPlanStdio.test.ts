@@ -123,6 +123,13 @@ test("durable multi-room plan uses authenticated host binding and rejects invali
   const qc={itemId:"room_qc",kind:"inspection",dependsOn:["room_a_supply","room_b_supply"],description:"Inspect completed branches",sourceBasis:"Drawing connectivity"};
   assert.notEqual((await client.callTool({name:"operator_manage_work_plan",arguments:{action:"declare",items:[qc]},_meta})).isError,true);
   assert.deepEqual(requests.at(-1).body.declaration.items[0],{item_id:qc.itemId,kind:qc.kind,depends_on:qc.dependsOn,description:qc.description,source_basis:qc.sourceBasis});
+  const checked={itemId:'checked',description:'Return checked PDF',sourceBasis:'Attached redlines',artifact:{role:'checked-markup',sourceSha256:'e'.repeat(64)}};
+  assert.notEqual((await client.callTool({name:'operator_manage_work_plan',arguments:{action:'declare',items:[checked]},_meta})).isError,true);
+  assert.deepEqual(requests.at(-1).body.declaration.items[0].artifact,{role:'checked-markup',source_sha256:'e'.repeat(64)});
+  const beforeBadArtifact=requests.length;
+  for(const artifact of [{...checked.artifact,verified:true},{...checked.artifact,sourceSha256:'missing'},{...checked.artifact,role:'email-sent'}])
+    assert.equal((await client.callTool({name:'operator_manage_work_plan',arguments:{action:'declare',items:[{...checked,artifact}]},_meta})).isError,true);
+  assert.equal(requests.length,beforeBadArtifact,'Model artifact declarations cannot transport host proof or Send authority');
   for (const extra of [{ inspection: { target_ids: ["element_id:42"] } }, { verified: true }, { native_payload: { ok: true } }]) {
     await client.callTool({ name: "operator_manage_work_plan", arguments: {
       action: "complete", itemId: "tag_review", operationIds: ["retained-summary", "retained-loaded-family"], ...extra }, _meta });

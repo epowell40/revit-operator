@@ -4,10 +4,15 @@ import type { AssignmentSnapshotV2 } from "./snapshot.js";
 import { appliedOperationHasVerifiedPostconditionV2 } from "./outcome.js";
 import { sameAssignmentBindingV2 } from "./identity.js";
 import { kernelAssertV2 } from "./errors.js";
+import {selectDesktopPdfArtifact} from './desktop_pdf_save.js';
+
+/** An interpreted obligation, never permission to save or assert a host fact. */
+export type WorkPlanArtifactV2 = Readonly<{role:'checked-markup';source_sha256:string}>;
 
 export type AssignmentWorkPlanItemV2 = Readonly<{
   item_id: string; description: string; source_basis: string; declared_at: string;
   kind?: "edit" | "inspection"; depends_on?: readonly string[]; inspection?: WorkPlanInspectionV2;
+  artifact?: WorkPlanArtifactV2;
   operation_ids: readonly string[]; completed_at?: string;
   location_history?: readonly import('./work_plan_location.js').WorkPlanLocationRecordV2[];
   deferrals?: readonly { reason: string; deferred_at: string; prior_claim_count?: number; resumed_at?: string; resume_reason?: string }[];
@@ -18,7 +23,7 @@ export type AssignmentWorkPlanV2 = Readonly<{
 }>;
 export type WorkPlanInspectionV2 = Readonly<{ observation_ids: readonly string[]; target_ids: readonly string[] }>;
 export type WorkPlanDeclarationV2 = Readonly<{
-  items: readonly { item_id: string; description: string; source_basis: string; kind?: "edit" | "inspection"; depends_on?: readonly string[] }[];
+  items: readonly { item_id: string; description: string; source_basis: string; kind?: "edit" | "inspection"; depends_on?: readonly string[];artifact?:WorkPlanArtifactV2 }[];
   assumptions: readonly string[];
 }>;
 const validText = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length > 0
@@ -37,10 +42,14 @@ export function declareWorkPlanV2(snapshot: AssignmentSnapshotV2, declaration: W
   const ids = new Set(prior.map(item => item.item_id));
   const added = declaration.items.map(item => {
     kernelAssertV2(item && typeof item.item_id === "string" && /^[a-z][a-z0-9_-]{0,79}$/.test(item.item_id)
-      && Object.keys(item).every(key=>['item_id','description','source_basis','kind','depends_on'].includes(key))
+      && Object.keys(item).every(key=>['item_id','description','source_basis','kind','depends_on','artifact'].includes(key))
       && validText(item.description, 800) && validText(item.source_basis, 800) && !ids.has(item.item_id),
       "work_plan_item_invalid", "Use unique stable item IDs and source descriptions; existing items cannot be replaced or removed.");
     kernelAssertV2(item.kind === undefined || item.kind === "edit" || item.kind === "inspection", "work_plan_kind_invalid", "Use edit or inspection.");
+    kernelAssertV2(item.artifact===undefined || item.kind!=='inspection' && item.artifact?.role==='checked-markup'
+      && /^[a-f0-9]{64}$/.test(item.artifact.source_sha256)
+      && Object.keys(item.artifact).every(key=>['role','source_sha256'].includes(key)),
+      'work_plan_artifact_invalid','A checked-markup obligation names the exact input PDF hash; it grants no save authority.');
     kernelAssertV2(item.kind === "inspection" ? advisoryVerificationV2(snapshot) && item.depends_on === undefined
       || Array.isArray(item.depends_on) && item.depends_on.length > 0 && item.depends_on.length <= 128
       && new Set(item.depends_on).size === item.depends_on.length && item.depends_on.every((id:string) => [...prior, ...declaration.items].some(p => p.item_id === id && p.kind !== "inspection"))
@@ -69,7 +78,8 @@ export function declareWorkPlanV2(snapshot: AssignmentSnapshotV2, declaration: W
 
 export function completeWorkPlanItemV2(snapshot: AssignmentSnapshotV2, itemId: string, operationIds: readonly string[], occurredAt: string, inspection?: WorkPlanInspectionV2): AssignmentWorkPlanV2 {
   const plan = snapshot.work_plan, item = plan?.items.find(candidate => candidate.item_id === itemId);
-  kernelAssertV2(Boolean(plan && item && (!item.completed_at || item.kind === "inspection" && !inspectionIsCurrentV2(snapshot, item))), "work_plan_item_not_pending", "Complete an existing unfinished work item.");
+  kernelAssertV2(Boolean(plan && item && (!item.completed_at || item.kind === "inspection" && !inspectionIsCurrentV2(snapshot, item)
+    || item.artifact && workPlanItemPendingV2(snapshot,item))), "work_plan_item_not_pending", "Complete an existing unfinished work item.");
   kernelAssertV2(!workPlanItemDeferredV2(item!) && (item!.kind === "inspection" || (item!.depends_on ?? []).every(id => {
     const dependency = plan!.items.find(p => p.item_id === id);
     return dependency?.completed_at && !workPlanItemDeferredV2(dependency)
@@ -84,7 +94,9 @@ export function completeWorkPlanItemV2(snapshot: AssignmentSnapshotV2, itemId: s
     return { ...plan!, items: plan!.items.map(candidate => candidate.item_id === itemId ? completed : candidate) };
   }
   kernelAssertV2(!inspection, "work_plan_edit_inspection_invalid", "Read-only inspection cannot complete an edit item.");
-  const used = new Set(plan!.items.flatMap(candidate => [...candidate.operation_ids]));
+  kernelAssertV2(!item!.artifact || operationIds.length===1 && artifactMatchesV2(snapshot,item!,operationIds[0]),
+    'work_plan_artifact_unverified','The required checked markup needs its exact current save and independent reopened readback, not a filename or checklist claim.');
+  const used = new Set(plan!.items.filter(candidate=>candidate.item_id!==itemId).flatMap(candidate => [...candidate.operation_ids]));
   for (const operationId of operationIds) {
     const operation = snapshot.operations[operationId];
     kernelAssertV2(!operation || Date.parse(operation.opened_at) >= Date.parse(item!.declared_at),
@@ -135,9 +147,21 @@ export function inspectionIsCurrentV2(snapshot: AssignmentSnapshotV2, item: Assi
   });
 }
 
-function workPlanItemPendingV2(snapshot: AssignmentSnapshotV2, item: AssignmentWorkPlanItemV2): boolean {
+function artifactMatchesV2(snapshot:AssignmentSnapshotV2,item:AssignmentWorkPlanItemV2,id:string):boolean {
+  const proof=selectDesktopPdfArtifact(snapshot,id);
+  return Boolean(item.artifact && proof?.save.intent.artifact_role===item.artifact.role
+    && proof.save.intent.source_sha256===item.artifact.source_sha256);
+}
+
+export function workPlanItemPendingV2(snapshot: AssignmentSnapshotV2, item: AssignmentWorkPlanItemV2): boolean {
   return !item.completed_at || (item.kind === "inspection" ? !inspectionIsCurrentV2(snapshot,item)
-    : item.operation_ids.some(id => !appliedOperationHasVerifiedPostconditionV2(snapshot,id)));
+    : item.operation_ids.some(id => !appliedOperationHasVerifiedPostconditionV2(snapshot,id)))
+    || Boolean(item.artifact && (item.operation_ids.length!==1 || !artifactMatchesV2(snapshot,item,item.operation_ids[0])));
+}
+
+/** Required artifact proof also applies when geometry work uses advisory claims. */
+export function pendingWorkPlanArtifactsV2(snapshot:AssignmentSnapshotV2):readonly AssignmentWorkPlanItemV2[] {
+  return snapshot.work_plan?.items.filter(item=>item.artifact && workPlanItemPendingV2(snapshot,item))??[];
 }
 
 /** A non-success stopping condition, never a completed scope or supplied answer.

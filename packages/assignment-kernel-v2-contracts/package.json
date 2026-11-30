@@ -19,6 +19,14 @@
     "./provider-turn-usage": {
       "types": "./provider-turn-usage.d.ts",
       "import": "./provider-turn-usage.js"
+    },
+    "./native-instance": {
+      "types": "./native-instance.d.ts",
+      "import": "./native-instance.js"
+    },
+    "./desktop-host-channel": {
+      "types": "./desktop-host-channel.d.ts",
+      "import": "./desktop-host-channel.js"
     }
   },
   "files": [
@@ -50,6 +58,10 @@
     "native-result-targets.js",
     "native-result-targets.d.ts",
     "native-lifecycle.js",
-    "native-lifecycle.d.ts"
+    "native-lifecycle.d.ts",
+    "native-instance.js",
+    "native-instance.d.ts",
+    "desktop-host-channel.js",
+    "desktop-host-channel.d.ts"
   ]
 }

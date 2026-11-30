@@ -314,6 +314,7 @@ namespace RevitBridge.Server
         {
             if (_isRunning) return;
             WriteStartupLog("HTTP server Start begin.");
+            NativeDiscoveryPaths.SelectedInstanceId(); // Validate before binding a listener.
             _nativeTransportEpoch = OperatorNativeTransportCodec.CreateServerEpoch();
 
             foreach (var candidateUrl in ResolveCandidateUrls())
@@ -402,9 +403,7 @@ namespace RevitBridge.Server
         {
             try
             {
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RevitOperator");
+                var root = NativeDiscoveryPaths.DirectoryPath();
                 Directory.CreateDirectory(root);
                 File.WriteAllText(Path.Combine(root, "bridge_url.txt"), (url ?? "").TrimEnd('/') + Environment.NewLine);
             }
@@ -415,9 +414,7 @@ namespace RevitBridge.Server
         {
             try
             {
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RevitOperator");
+                var root = NativeDiscoveryPaths.DirectoryPath();
                 Directory.CreateDirectory(root);
                 var receipt = JsonSerializer.Serialize(new
                 {
@@ -456,9 +453,7 @@ namespace RevitBridge.Server
                         pid = process.Id,
                         created_utc = process.StartTime.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)
                     });
-                    var root = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "RevitOperator");
+                    var root = NativeDiscoveryPaths.DirectoryPath();
                     Directory.CreateDirectory(root);
                     var receiptPath = Path.Combine(root, "bridge_listener_identity.v1.json");
                     var pendingPath = receiptPath + ".pending";
@@ -476,17 +471,33 @@ namespace RevitBridge.Server
             catch { }
         }
 
+        private static void WriteActiveAuthorityReceipt(string url, string serverEpoch)
+        {
+            var instanceId = NativeDiscoveryPaths.SelectedInstanceId();
+            if (instanceId == null) return;
+            var receipt = JsonSerializer.Serialize(new
+            {
+                schema = "revit-operator.native-instance-authority.v1",
+                instance_id = instanceId,
+                workspace_root = Path.GetFullPath(WorkspacePaths.GetWorkspaceRootPath()).TrimEnd(Path.DirectorySeparatorChar).ToLowerInvariant(),
+                url = url.TrimEnd('/'), server_epoch = serverEpoch
+            });
+            var receiptPath = Path.Combine(NativeDiscoveryPaths.DirectoryPath(), "bridge_authority.v1.json");
+            var pendingPath = receiptPath + ".pending";
+            File.WriteAllText(pendingPath, receipt + Environment.NewLine);
+            if (File.Exists(receiptPath)) File.Replace(pendingPath, receiptPath, null);
+            else File.Move(pendingPath, receiptPath);
+        }
+
         private static bool TryPublishActiveDiscoveryReceipts(string url, string serverEpoch)
         {
             var ownsMutex = false;
             Mutex? mutex = null;
             try
             {
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RevitOperator");
+                var root = NativeDiscoveryPaths.DirectoryPath();
                 Directory.CreateDirectory(root);
-                mutex = new Mutex(false, DiscoveryMutexName);
+                mutex = new Mutex(false, NativeDiscoveryPaths.MutexName());
                 try
                 {
                     ownsMutex = mutex.WaitOne(TimeSpan.FromSeconds(5));
@@ -503,6 +514,7 @@ namespace RevitBridge.Server
                 WriteActiveUrlFile(url);
                 WriteActiveTransportReceipt(url, serverEpoch);
                 WriteActiveListenerIdentityReceipt(url, serverEpoch);
+                WriteActiveAuthorityReceipt(url, serverEpoch);
                 return true;
             }
             catch { return false; }
@@ -522,7 +534,7 @@ namespace RevitBridge.Server
             Mutex? mutex = null;
             try
             {
-                mutex = new Mutex(false, DiscoveryMutexName);
+                mutex = new Mutex(false, NativeDiscoveryPaths.MutexName());
                 try
                 {
                     ownsMutex = mutex.WaitOne(TimeSpan.FromSeconds(5));
@@ -533,9 +545,7 @@ namespace RevitBridge.Server
                 }
                 if (!ownsMutex) return;
 
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RevitOperator");
+                var root = NativeDiscoveryPaths.DirectoryPath();
                 var listenerPath = Path.Combine(root, "bridge_listener_identity.v1.json");
                 if (!IsExactDiscoveryOwner(listenerPath, url, serverEpoch)) return;
 
@@ -544,6 +554,11 @@ namespace RevitBridge.Server
                 File.Delete(Path.Combine(root, "bridge_transport.v1.json.pending"));
                 File.Delete(listenerPath);
                 File.Delete(listenerPath + ".pending");
+                if (NativeDiscoveryPaths.SelectedInstanceId() != null)
+                {
+                    File.Delete(Path.Combine(root, "bridge_authority.v1.json"));
+                    File.Delete(Path.Combine(root, "bridge_authority.v1.json.pending"));
+                }
             }
             catch { }
             finally

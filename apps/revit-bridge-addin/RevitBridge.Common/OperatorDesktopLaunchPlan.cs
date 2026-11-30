@@ -9,6 +9,20 @@ namespace RevitBridge.Common
         public const string DefaultUrl = "http://127.0.0.1:3907/";
         public const string RuntimeIdentityUrl = "http://127.0.0.1:3907/api/runtime-identity";
 
+        public static int SelectedPort()
+        {
+            if (NativeDiscoveryPaths.SelectedInstanceId() == null) return 3907;
+            var value = Environment.GetEnvironmentVariable("OPERATOR_DESKTOP_PORT");
+            if (!int.TryParse(value, out var port) || value != port.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                || port < 1024 || port > 65535 || port == 3907)
+                throw new InvalidOperationException("Selected native instance requires a dedicated OPERATOR_DESKTOP_PORT (1024-65535, excluding 3907).");
+            return port;
+        }
+
+        public static string SelectedUrl() => "http://127.0.0.1:" + SelectedPort() + "/";
+        public static string SelectedRuntimeIdentityUrl() => SelectedUrl()
+            + (NativeDiscoveryPaths.SelectedInstanceId() == null ? "api/runtime-identity" : "api/native-instance-identity");
+
         public static string GetAssemblyDirectory(string? assemblyLocation)
         {
             if (string.IsNullOrWhiteSpace(assemblyLocation)) return "";

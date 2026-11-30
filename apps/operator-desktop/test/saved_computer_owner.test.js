@@ -7,6 +7,7 @@ import {nativeChangeObservationCursor} from '../native_change_observations.mjs';
 import {selectChatSubmissionMode,routeSavedChatSubmission} from '../public/composer_intake.mjs';
 import {savedComputerBinding,savedAssignmentExecutor,assertComputerDispatchSnapshot,assertComputerResumeControl,savedComputerConversation} from '../saved_computer_assignment.mjs';
 import * as savedConversationHelpers from '../saved_computer_assignment.mjs';
+import {createDesktopInputAuthority} from '../desktop_input_authority.mjs';
 const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const server=fs.readFileSync(new URL('../server.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 function body(source,name){let i=source.indexOf('async function '+name+'(');if(i<0)i=source.indexOf('function '+name+'(');assert(i>=0);return source.slice(i,source.indexOf('\n}\n',i)+2);}
@@ -25,12 +26,17 @@ test('browser state shows resumed conversation without publishing host context a
  runInNewContext(routeSource,{
   app:{get(path,handler){assert.equal(path,'/api/computer/state');handler({}, {setHeader(){},json(data){state=data;}});}},
   computerState:{messages},browserComputerAssignmentBinding:()=>binding,
+  desktopInputAuthority:createDesktopInputAuthority({getCurrentBinding:()=>binding}),computerInputScopeBinding:()=>binding,
+  desktopInputPolicy:{mode:'general_desktop',whole_desktop_capture:true},
   computerControlIndicator:{status:()=> 'idle'},
   modelCallReceiptsSnapshot:()=>[],providerUsageCoverageSnapshot:()=>({}),
   modelCallReceiptIntegritySnapshot:()=>({}),browserSafeCertifiedReadUi:()=>null,
   browserComputerMessages:savedConversationHelpers.browserComputerMessages,
  });
  assert.deepEqual(JSON.parse(JSON.stringify(state.messages)),history.messages);
+ assert.equal(state.inputScopeReadiness.available,false);
+ assert.equal(state.desktopInputPolicy.mode,'general_desktop');assert.equal(state.desktopInputPolicy.capture,'whole_desktop');
+ assert.equal(state.inputScopeReadiness.reason,'trusted_scope_observer_not_enrolled');
  assert.match(savedConversationHelpers.selectComputerConversationForInput(messages,12,binding)[0].text,/retained-operation/);
 });
 test('initial model input retains authenticated saved source and punch list beyond twelve messages',()=>{

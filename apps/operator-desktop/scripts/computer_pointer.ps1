@@ -24,14 +24,31 @@ function Get-OperatorPointerTrajectory {
 }
 
 function Move-OperatorCursor {
-  param([int]$PointX,[int]$PointY,[scriptblock]$ValidateStep,[int]$MinDuration=120,[int]$MaxDuration=650)
+  param([int]$PointX,[int]$PointY,[scriptblock]$ValidateStep,[int]$MinDuration=120,[int]$MaxDuration=650,[switch]$Direct,[switch]$InputMotion)
   Assert-OperatorInputRunning
+  if($Direct) {
+    # Emit only at the checked destination, without intermediate hover events
+    # over protected windows. Drag/native motion remains segmented below.
+    if(!$ValidateStep){throw 'POINTER_DESTINATION_GUARD_REQUIRED'}
+    foreach($key in @(1,2,4,5,6)){if(([NativeInput]::GetAsyncKeyState($key) -band 0x8000) -ne 0){throw 'POINTER_BUTTON_HELD'}}
+    & $ValidateStep $PointX $PointY | Out-Null
+    Assert-OperatorInputRunning
+    foreach($key in @(1,2,4,5,6)){if(([NativeInput]::GetAsyncKeyState($key) -band 0x8000) -ne 0){throw 'POINTER_BUTTON_HELD'}}
+    if(![NativeInput]::SetCursorPos($PointX,$PointY)){throw 'Cursor movement failed.'}
+    Assert-OperatorInputRunning
+    return
+  }
   $start=New-Object NativeInput+POINT
   if (![NativeInput]::GetCursorPos([ref]$start)) { throw 'Cursor position unavailable.' }
   foreach($p in @(Get-OperatorPointerTrajectory -StartX $start.X -StartY $start.Y -TargetX $PointX -TargetY $PointY -MinDuration $MinDuration -MaxDuration $MaxDuration)) {
     Assert-OperatorInputRunning
     if($ValidateStep) { & $ValidateStep $p.x $p.y | Out-Null }
-    if (![NativeInput]::SetCursorPos($p.x,$p.y)) { throw 'Cursor movement failed.' }
+    Assert-OperatorInputRunning
+    if($InputMotion) {
+      # A drag needs mouse-motion input, not cursor relocation alone. Never
+      # retry with another emitter after an uncertain or rejected injection.
+      if (![NativeInput]::SendPointerMotion($p.x,$p.y)) { throw 'Pointer motion input failed.' }
+    } elseif (![NativeInput]::SetCursorPos($p.x,$p.y)) { throw 'Cursor movement failed.' }
     if($p.delay) { Start-Sleep -Milliseconds $p.delay }
   }
   Assert-OperatorInputRunning

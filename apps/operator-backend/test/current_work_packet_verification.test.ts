@@ -57,6 +57,18 @@ test('file-only export reports do not invent model edits or duplicate qualificat
  s.unresolved_unknown_operation_ids=[];s.operations.apply!.request_identity!.path='/revit/schedules';
  assert.match(workReportPresentation(s)!.summary,/model changes still need checking/);
 });
+test('ordinary desktop reports do not imply a missing Revit check, but retain uncertainty',()=>{
+ const s=fixture();s.operations={};s.observations={};
+ s.completion_proposal={review_id:'desktop-report',verified:false,claimed_completed:['Moved and opened the note.'],remaining_work:[],
+  uncertainties:['Saved-file verification was not independently established.'],user_facing_text:'Moved and opened the note.'} as any;
+ const before=JSON.stringify(s),p=workReportPresentation(s)!;
+ assert.equal(p.checked_edit_count,0);assert.equal(p.applied_edit_count,0);
+ assert.doesNotMatch(p.details,/native|model.change|Revit/i);
+ assert.match(p.details,/agent-authored/);assert.match(p.details,/not independently established/);
+ assert.equal(JSON.stringify(s),before,'Presentation cannot promote the report to verified completion.');
+ s.unresolved_unknown_operation_ids=['desktop-input'];
+ assert.match(workReportPresentation(s)!.summary,/needs reconciliation/);
+});
 test('current native proof is passed in both packet rows and overall trust',()=>{
  const s=fixture();assert(checkedEditIsCurrentV2(s,'apply'));assert.equal(action(s).state,'passed');assert.equal(action(s,'read').state,'passed');
  assert.equal(packetOverallTrustV2(s),'independently_verified');

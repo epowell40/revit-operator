@@ -1,9 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {desktopToolHistoryCache,boundedPromptCacheDiagnostic} from '../src/desktop_prompt_cache.js';
+import {desktopToolHistoryCache,boundedPromptCacheDiagnostic,desktopInstructionPrefix} from '../src/desktop_prompt_cache.js';
 const result=(id:string)=>({type:'function_call_output',call_id:id,output:'exact native result '+id});
 const feedback=(n:number)=>({role:'user',content:[{type:'input_text',text:'HOST CURRENT CHECK FEEDBACK. '+n}]});
 const strip=(v:any):any=>Array.isArray(v)?v.map(strip):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>k!=='prompt_cache_breakpoint').map(([k,x])=>[k,strip(x)])):v;
+
+test('instruction prefix preserves exact transient guidance, opaque history and fresh pixels without mutation',()=>{
+ const input=[{type:'compaction',encrypted_content:'opaque'}, {role:'user',content:[{type:'input_image',detail:'original',image_url:'data:image/png;base64,AQID'}]}];
+ const before=structuredClone(input);
+ const a=desktopInstructionPrefix(input,'Observe only.\nKeep Pause.','gpt-6.2-sol',true);
+ const b=desktopInstructionPrefix(input,'Only finish the outstanding placement.','gpt-6.2-sol',true);
+ assert.deepEqual((a.input as any[])[0],{role:'developer',content:[{type:'input_text',text:'Observe only.\nKeep Pause.'}]});
+ assert.equal((b.input as any[])[0].content[0].text,'Only finish the outstanding placement.');
+ assert.deepEqual((a.input as any[]).slice(1),before);assert.deepEqual(input,before);
+ assert.equal((a.input as any[])[1],input[0]);assert.equal((a.input as any[])[2],input[1]);
+ assert.equal(a.instructions,undefined);assert.notEqual(a.diagnostic.guidance_sha256,b.diagnostic.guidance_sha256);
+});
+
+test('only host-enabled 6.2 durable arrays acquire the prefix; arbitrary markers and unsupported models do not',()=>{
+ for(const [model,enabled,input,instructions] of [
+  ['gpt-6.1-sol',true,[],'keep'],['gpt-6.2-sol',false,[{cacheToolHistory:true}],'keep'],
+  ['gpt-6.2-sol',true,'legacy input','keep'],['future-model',true,[],'keep'],['gpt-6.2-sol',true,[],undefined],
+  ['gpt-6.2-sol',true,[{role:'developer',content:'Earlier developer guidance'}],'keep'],
+  ['gpt-6.2-sol',true,[{role:'system',content:'Earlier system guidance'}],'keep']
+ ] as const){
+  const r=desktopInstructionPrefix(input,instructions,model,enabled);
+  assert.equal(r.input,input);assert.equal(r.instructions,instructions);assert.equal(r.diagnostic.placement,'top_level');
+ }
+});
 
 test('cache endpoint survives replacement of volatile feedback with exact growing tool history',()=>{
  const history=[{role:'user',content:'Draft the drawing'},result('a')],a=[...history,feedback(1)],b=[...history,result('b'),feedback(2)];

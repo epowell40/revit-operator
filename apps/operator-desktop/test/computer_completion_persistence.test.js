@@ -52,7 +52,7 @@ test('normal transport failure and explicit user stop retain actual bound saved 
  const result=await finish(null,null,settlement,assignment);
  assert.equal(result.progress.at(-1).phase,'blocked');assert.match(result.messages[0].text,/Q5: Confirm/);
  assert.match(result.messages[0].text,/Verified PDF/,'existing response is retained alongside the canonical failure qualification');
- const catchStart=end+'\n  } catch (error) {'.length,catchEnd=source.indexOf('\n  }\n  });\n});',catchStart),messages=[],progress=[];
+ const catchStart=end+'\n  } catch (error) {'.length,catchEnd=source.indexOf('\n  } finally {',catchStart),messages=[],progress=[];
  await runInNewContext('(async()=>{'+source.slice(catchStart,catchEnd)+'})()',{
   Error,error:new Error('Stopped by user.'),computerState:{sidecarAssignment:assignment,running:true,stopRequested:true,activeAbortController:new AbortController()},
   startupAbortController:new AbortController(),retainedDirection:null,assignmentExecutionStarted:true,describeComputerRunFailure,
@@ -130,7 +130,7 @@ test('unknown or malformed canonical states cannot become completed presentation
 });
 
 test('actual outer catch retains bound saved follow-ups and truthful failed progress without replay',async()=>{
- const catchStart=end+'\n  } catch (error) {'.length,catchEnd=source.indexOf('\n  }\n  });\n});',catchStart);
+ const catchStart=end+'\n  } catch (error) {'.length,catchEnd=source.indexOf('\n  } finally {',catchStart);
  assert(catchEnd>catchStart);const block=source.slice(catchStart,catchEnd);
  for(const variant of ['bound','foreign','transport','unknown']){
   const assignment={kernel_version:2,goal_id:'assignment',run_id:'run',generation:1};

@@ -1,3 +1,4 @@
+import { nativeDiscoveryDirectory, assertNativeInstanceAuthority } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 import { requireSupportedNativeTransport } from "../capabilities/supported_tool_inventory.js";
 import {
   createCipheriv,
@@ -365,7 +366,7 @@ function defaultReceiptPath(env: NodeJS.ProcessEnv): string {
   if (!localAppData || localAppData !== localAppData.trim()) {
     throw new Error("LOCALAPPDATA is unavailable; protected native transport receipt cannot be read.");
   }
-  return path.join(localAppData, "RevitOperator", "bridge_transport.v1.json");
+  return path.join(nativeDiscoveryDirectory(env), "bridge_transport.v1.json");
 }
 
 function isLoopbackReceiptUrl(raw: string): boolean {
@@ -465,6 +466,7 @@ export async function sendNativeBridgeRequest(
 
   const token = options.token.trim();
   const receipt = readReceipt(options.receiptPath ?? defaultReceiptPath(env));
+  assertNativeInstanceAuthority(receipt, env);
   const request = protectRequest(token, receipt.server_epoch, method, pathname, body, options.writeGrant?.trim() ?? "");
   const response = await fetchWithOptionalTimeout(`${receipt.url}${NATIVE_TRANSPORT_PATH}`, {
     method: "POST",
@@ -488,6 +490,7 @@ export async function readNativeTerminalCompletionV1(
 ): Promise<NativeBridgeHttpResult> {
   const env = options.env ?? process.env, token = options.token.trim();
   const receipt = readReceipt(options.receiptPath ?? defaultReceiptPath(env));
+  assertNativeInstanceAuthority(receipt, env);
   if (receipt.server_epoch !== dispatch.native.server_epoch) throw new Error("native_completion_epoch_mismatch");
   const n = dispatch.native;
   const body = { schema: "revit-operator.native-completion-lookup/v1", request_id: n.request_id,

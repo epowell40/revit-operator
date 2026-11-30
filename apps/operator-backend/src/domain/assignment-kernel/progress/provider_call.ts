@@ -1,5 +1,6 @@
 import type { AssignmentBindingV2, CriterionIdV2 } from "../identity.js";
 import { ASSIGNMENT_PROVIDER_CALL_V2_SCHEMA } from "@revitoperator/assignment-kernel-v2-contracts";
+import type { ProviderServiceTierV1 } from "@revitoperator/assignment-kernel-v2-contracts";
 
 export const PROVIDER_CALL_V2_SCHEMA = ASSIGNMENT_PROVIDER_CALL_V2_SCHEMA;
 
@@ -29,6 +30,8 @@ export interface UpstreamProviderReceiptV2 {
   model: string;
   started_at_utc: string;
   duration_ms: number | null;
+  /** Actual explicit response field, not a cost estimate or task allowance. */
+  service_tier?: ProviderServiceTierV1;
 }
 
 export interface ProviderCallV2 {

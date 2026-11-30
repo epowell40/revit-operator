@@ -98,6 +98,24 @@ test('envelope diagnostics count exact transport, images and text without copyin
  const p=desktopModelInputPackage(body);assert.equal(p.input_utf8_bytes,Buffer.byteLength(JSON.stringify(body.input)));assert.equal(p.instructions_utf8_bytes,Buffer.byteLength(text));assert.equal(p.image_inputs,2);assert.equal(p.unique_image_parts,1);assert.equal(p.tools_count,1);assert(!JSON.stringify(p).includes(text));assert(!JSON.stringify(p).includes('data:image'));
 });
 
+test('envelope diagnostics include computer screenshots without changing the delivered input',()=>{
+ const screenshot={type:'computer_screenshot',image_url:image.image_url};
+ const body={input:[
+  {role:'user',content:[image]},
+  {type:'computer_call_output',call_id:'first',output:screenshot},
+  {type:'computer_call_output',call_id:'second',output:{...screenshot}},
+  {type:'function_call_output',call_id:'text',output:JSON.stringify({type:'computer_screenshot',image_url:'not an image input'})}
+ ]};
+ const before=structuredClone(body),p=desktopModelInputPackage(body);
+ assert.equal(p.image_inputs,3,'Count both Responses computer output screenshots and ordinary image parts');
+ assert.equal(p.unique_image_parts,2,'Uniqueness is typed part identity, not unique pixels or fresh captures');
+ assert.equal(p.by_type.computer_call_output.count,2);
+ assert.equal(p.input_utf8_bytes,Buffer.byteLength(JSON.stringify(body.input)));
+ assert.deepEqual(body,before,'Diagnostics never rewrite delivered inputs');
+ assert(!JSON.stringify(p).includes(image.image_url));
+ assert(!JSON.stringify(p).includes('not an image input'));
+});
+
 test('actual persisted continuation packs duplicate observation fields without changing raw outputs or compaction state',()=>isolated(async()=>{
  const field=[{operation_id:'apply',evidence_id:'evidence',checked_preservation_ids:Array.from({length:80},(_,i)=>'element:'+i)}];
  const outputs=(id:string)=>[{type:'function_call_output',call_id:id,output:[{type:'input_text',text:JSON.stringify({schema:'revit-operator.model-observation-index/v2',verified_postconditions:field,pending_verification:[{check_state:'previous_check_stale'}]})}]}];

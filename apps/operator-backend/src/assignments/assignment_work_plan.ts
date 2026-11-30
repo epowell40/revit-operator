@@ -22,6 +22,7 @@ import { appliedOperationHasVerifiedPostconditionV2 } from "../domain/assignment
 import { verifiedSavedPartialV2 } from "../domain/assignment-kernel/verified_saved_partial.js";
 import type { AssignmentSnapshotV2 } from '../domain/assignment-kernel/snapshot.js';
 import {workReportPresentation} from './work_report_presentation.js';
+import {selectDesktopPdfArtifact} from '../domain/assignment-kernel/desktop_pdf_save.js';
 
 /** Optional optimistic concurrency fence for a host command prepared from an
  * earlier publication. No new completion semantics or evidence admission. */
@@ -136,7 +137,7 @@ export function manageAssignmentWorkPlan(input: { binding: AssignmentKernelBindi
     snapshot = appendCurrentAssignmentKernelEventV2({ goal_id: input.binding.assignment_id,
       binding: snapshot.current_binding, event_id: `work-plan:${randomUUID()}`, actor: "operator-work-plan",
       body: input.action === "declare" ? { event_type: "work_plan_declared", declaration: input.declaration! }
-        : advisoryVerificationV2(snapshot) ? { event_type: "work_plan_item_claimed", item_id: input.item_id!, operation_ids: input.operation_ids ?? [] }
+        : advisoryVerificationV2(snapshot) && !snapshot.work_plan?.items.find(item=>item.item_id===input.item_id)?.artifact ? { event_type: "work_plan_item_claimed", item_id: input.item_id!, operation_ids: input.operation_ids ?? [] }
         : { event_type: "work_plan_item_completed", item_id: input.item_id!, operation_ids: input.operation_ids!,
           ...(snapshot.work_plan?.items.find(item => item.item_id === input.item_id)?.kind === "inspection"
             ? { inspection: retainWorkPlanInspectionV2(snapshot, input.operation_ids!) } : {}) } }).snapshot;
@@ -149,7 +150,7 @@ export function manageAssignmentWorkPlan(input: { binding: AssignmentKernelBindi
     execution_continuation: projectExecutionContinuation(snapshot),
     verification_policy: advisoryVerificationV2(snapshot) ? "advisory" : "strict",
     ...(advisoryVerificationV2(snapshot) ? { completion_proposal: snapshot.completion_proposal ?? null, advisory_followups: projectAdvisoryFollowupsV2(snapshot, input.followup_start), checklist_claims: snapshot.work_plan_claims ?? [],
-      notice: "Record complete for each declared item before propose_completion. In advisory mode, omit operation_ids for already-correct work; reference retained apply IDs for edits and saved artifacts to associate their checks. These are unverified item claims; native scope checks and source/layout review remain separate. Then propose_completion with claimed_completed, remaining_work and uncertainties. This never certifies completion." } : {}),
+      notice: "Record complete for each declared item before propose_completion. In advisory mode, omit operation_ids for already-correct work; reference retained apply IDs for edits and saved artifacts to associate their checks. Artifact items instead require independently verified save/readback and cannot be claimed. Other items are unverified claims; native scope checks and source/layout review remain separate. Then propose_completion with claimed_completed, remaining_work and uncertainties. This never certifies completion." } : {}),
     work_allowance: { ...assignmentWorkAllowanceV2(snapshot), used_provider_calls: Object.keys(snapshot.provider_calls).length },
     budget_status: assignmentWorkBudgetStatusV2(snapshot, DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2, new Date().toISOString()),
     work_plan: projectWorkPlan(snapshot.work_plan, input.start, input.assumption_start, snapshot),
@@ -165,6 +166,7 @@ export function manageAssignmentWorkPlan(input: { binding: AssignmentKernelBindi
       .reverse().map(op => ({ operation_id: op.operation_id, path: op.request_identity?.path, opened_at: op.opened_at })), input.operation_start ?? 0, 1500),
     available_verified_operations: boundedWorkPlanPage(Object.values(snapshot.operations).filter(op => op.requested_effect === "apply"
       && op.persistent_effect === "applied" && appliedOperationHasVerifiedPostconditionV2(snapshot, op.operation_id))
-      .reverse().map(op => ({ operation_id: op.operation_id, path: op.request_identity?.path, opened_at: op.opened_at,
-        completed_item_id: snapshot.work_plan?.items.find(item => item.operation_ids.includes(op.operation_id))?.item_id ?? null })), input.operation_start ?? 0, 1500) };
+      .reverse().map(op => {const pdf=selectDesktopPdfArtifact(snapshot,op.operation_id);return { operation_id: op.operation_id, path: op.request_identity?.path, opened_at: op.opened_at,
+        ...(pdf?{artifact:{role:pdf.save.intent.artifact_role,source_sha256:pdf.save.intent.source_sha256,file:pdf.save.file}}:{}),
+        completed_item_id: snapshot.work_plan?.items.find(item => item.operation_ids.includes(op.operation_id))?.item_id ?? null };}), input.operation_start ?? 0, 6000) };
 }

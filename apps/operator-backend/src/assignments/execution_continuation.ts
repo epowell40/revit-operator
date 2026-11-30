@@ -1,7 +1,7 @@
 import {draftingConstructionProgressV2} from '../domain/assignment-kernel/progress/native_work_progress.js';
 import { createHash } from 'node:crypto';
 import type { AssignmentSnapshotV2 } from '../domain/assignment-kernel/snapshot.js';
-import { projectWorkPlan } from './work_plan_projection.js';
+import { projectWorkPlan,projectCheckedPdfProgress } from './work_plan_projection.js';
 import { assignmentWorkBudgetStatusV2 } from './assignment_work_allowance_v2.js';
 import { DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2 } from './assignment_kernel_v2_progress.js';
 
@@ -24,7 +24,7 @@ export function projectExecutionContinuation(snapshot: AssignmentSnapshotV2, now
   // actor can be executing useful tools without ready plan items. Preserve
   // the scheduling hold; this is pacing advice, not permission to continue.
   const resourceAdvice={remaining_resources:budget.resources,checkpoint_recommended:budget.checkpoint_recommended,
-    token_runway:budget.token_runway};
+    token_runway:budget.token_runway,checked_pdf_progress:projectCheckedPdfProgress(snapshot)};
   const resourceOnly=(reason:string)=>({...hold(reason),...resourceAdvice,resource_advice_only:true});
   if(snapshot.spec.execution_policy?.ready_work_handoff!=='continue_ready_work_v1')return resourceOnly('ordinary_task_reporting');
   const plan=projectWorkPlan(snapshot.work_plan,undefined,0,snapshot);

@@ -1,3 +1,4 @@
+import { nativeDiscoveryDirectory, assertNativeInstanceAuthority } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -55,7 +56,7 @@ export function nativeTransportReceiptPath(env = process.env) {
   if (typeof localAppData !== "string" || localAppData.length === 0 || localAppData !== localAppData.trim()) {
     fail("NATIVE_TRANSPORT_DISCOVERY_INVALID", "Certified native Revit transport requires an exact LOCALAPPDATA path.");
   }
-  return path.join(localAppData, "RevitOperator", "bridge_transport.v1.json");
+  return path.join(nativeDiscoveryDirectory(env), "bridge_transport.v1.json");
 }
 
 export function nativeListenerIdentityReceiptPath(env = process.env) {
@@ -63,7 +64,7 @@ export function nativeListenerIdentityReceiptPath(env = process.env) {
   if (typeof localAppData !== "string" || localAppData.length === 0 || localAppData !== localAppData.trim()) {
     fail("NATIVE_TRANSPORT_DISCOVERY_INVALID", "Certified Revit listener identity requires an exact LOCALAPPDATA path.");
   }
-  return path.join(localAppData, "RevitOperator", "bridge_listener_identity.v1.json");
+  return path.join(nativeDiscoveryDirectory(env), "bridge_listener_identity.v1.json");
 }
 export function readNativeTransportReceipt({ env = process.env, fsApi = fs } = {}) {
   const receiptPath = nativeTransportReceiptPath(env);
@@ -107,6 +108,7 @@ export function readNativeTransportReceipt({ env = process.env, fsApi = fs } = {
     || typeof value.server_epoch !== "string") {
     fail("NATIVE_TRANSPORT_DISCOVERY_INVALID", "Certified native Revit transport receipt is incompatible.");
   }
+  assertNativeInstanceAuthority(value, env);
   const url = requireLoopbackOrigin(value.url);
   const epochBytes = decodeCanonicalBase64Url(value.server_epoch, 32, "server epoch", "pre_dispatch");
   const epoch = encodeBase64Url(epochBytes);

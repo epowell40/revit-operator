@@ -97,7 +97,7 @@ export interface OperationV2 {
   opened_at: string;
   dispatch_started_at?: string;
   dispatched_at?: string;
-  dispatch_authority?: "mcp" | "backend" | "native" | "dynamic_runtime" | "courier";
+  dispatch_authority?: "mcp" | "backend" | "native" | "dynamic_runtime" | "courier" | "desktop_host";
   deadline_at: string;
   settled_at?: string;
   observation_retention_error?: string;
@@ -117,6 +117,7 @@ export type OperationResultStatusV2 = "succeeded" | "completed_without_native_di
   | "failed_before_dispatch" | "failed_after_dispatch" | "timed_out" | "canceled";
 
 export interface OperationResultV2 {
+  desktop_pdf_receipt?: import('./desktop_pdf_save.js').DesktopPdfReceipt;
   schema: typeof OPERATION_RESULT_V2_SCHEMA;
   result_id: string;
   operation_id: OperationIdV2;

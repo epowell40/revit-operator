@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { nativeDiscoveryDirectory } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -93,6 +94,27 @@ function vectorRequest() {
     iv: sequence(0x40, 16)
   });
 }
+
+test("explicit instance discovery ignores default and rejects missing or mismatched authority", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "native-selection-"));
+  try {
+    const env = { LOCALAPPDATA: root, OPERATOR_WORKSPACE_ROOT: path.join(root, "workspace"),
+      OPERATOR_NATIVE_INSTANCE_ID: "11111111-2222-3333-4444-555555555555" };
+    writeReceipt(root, "http://127.0.0.1:5000");
+    assert.throws(() => readNativeTransportReceipt(env));
+    const directory = nativeDiscoveryDirectory(env); fs.mkdirSync(directory, { recursive: true });
+    const selected = { version: NATIVE_TRANSPORT_VERSION, algorithm: NATIVE_TRANSPORT_ALGORITHM,
+      transport_path: NATIVE_TRANSPORT_PATH, url: "http://127.0.0.1:5011", server_epoch: EPOCH };
+    fs.writeFileSync(path.join(directory, "bridge_transport.v1.json"), JSON.stringify(selected));
+    const authorityFile = path.join(directory, "bridge_authority.v1.json");
+    const authority = { schema: "revit-operator.native-instance-authority.v1", instance_id: env.OPERATOR_NATIVE_INSTANCE_ID,
+      workspace_root: path.resolve(env.OPERATOR_WORKSPACE_ROOT).toLowerCase(), url: selected.url, server_epoch: EPOCH };
+    fs.writeFileSync(authorityFile, JSON.stringify(authority));
+    assert.equal(readNativeTransportReceipt(env).url, selected.url);
+    fs.writeFileSync(authorityFile, JSON.stringify({ ...authority, workspace_root: "wrong-root" }));
+    assert.throws(() => readNativeTransportReceipt(env), /authority/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
 
 function writeReceipt(root: string, url: string, overrides: Record<string, unknown> = {}): void {
   const directory = path.join(root, "RevitOperator");

@@ -1,5 +1,25 @@
 import { createHash } from 'node:crypto';
 
+/** GPT-6.2 top-level instructions are outside cacheable input. The bound owner
+ * already reconstructs its complete conversation, so put the exact current
+ * guidance before that array on the wire only. Never mutate retained history,
+ * promote caller content, reuse an old instruction string or infer cache hits.
+ * Legacy remote cursors and independent review retain their original route.
+ * Existing privileged messages retain top-level placement: moving guidance
+ * before another developer/system message could change instruction precedence. */
+export function desktopInstructionPrefix(input: unknown, instructions: string | undefined, model: string, enabled: boolean) {
+  const eligible = enabled && model === 'gpt-6.2-sol' && Array.isArray(input)
+    && !input.some(item => item && typeof item === 'object' && ['system', 'developer'].includes(item.role))
+    && typeof instructions === 'string' && instructions.length > 0;
+  return {
+    input: eligible ? [{role:'developer',content:[{type:'input_text',text:instructions}]}, ...input] : input,
+    instructions: eligible ? undefined : instructions,
+    diagnostic: {placement:eligible ? 'developer_prefix' : 'top_level',
+      guidance_utf8_bytes:Buffer.byteLength(instructions ?? ''),
+      guidance_sha256:createHash('sha256').update(instructions ?? '').digest('hex')}
+  };
+}
+
 export function desktopToolHistoryCacheSupported(model: unknown): boolean {
   return typeof model === 'string' && ['gpt-6.1-sol','gpt-6.1-terra'].includes(model);
 }

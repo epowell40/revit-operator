@@ -67,7 +67,8 @@ export async function executeExternalProviderCallV2<T>(input: {
     if (receipt) record("usage_received", {
       ...(receipt.route === "desktop_computer" ? { upstream_receipt: {
         call_id: receipt.call_id, route: receipt.route, requested_model: receipt.requested_model,
-        model: receipt.model, started_at_utc: receipt.started_at_utc, duration_ms: receipt.duration_ms
+        model: receipt.model, started_at_utc: receipt.started_at_utc, duration_ms: receipt.duration_ms,
+        ...(receipt.service_tier === undefined ? {} : { service_tier: receipt.service_tier })
       } } : {}), usage: {
       input_tokens: receipt.tokens.input_tokens, output_tokens: receipt.tokens.output_tokens,
       reasoning_tokens: receipt.tokens.reasoning_output_tokens, total_tokens: receipt.tokens.total_tokens,

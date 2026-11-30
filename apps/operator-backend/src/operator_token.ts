@@ -1,3 +1,4 @@
+import { nativeInstanceId, readNativeInstanceToken } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,6 +33,7 @@ function tryWriteTokenFile(token: string): void {
 }
 
 export function getOrCreateOperatorToken(): string {
+  if (nativeInstanceId() !== null) return readNativeInstanceToken();
   const fromEnv = (process.env.OPERATOR_TOKEN || "").trim();
   if (fromEnv) return fromEnv;
 

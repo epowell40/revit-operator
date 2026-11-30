@@ -89,7 +89,9 @@ if ($DesktopScript) {
  $source = Get-Content -LiteralPath $DesktopScript -Raw
  $match = [regex]::Match($source, '(?s)  "drag" \{(.*?)\r?\n    break\r?\n  \}')
  if (-not $match.Success) { throw 'Production drag branch missing.' }
- $branch = [scriptblock]::Create('param([string]$DragPathJsonBase64,[int]$X,[int]$Y,[int]$EndX,[int]$EndY,[string]$Button)' + $match.Groups[1].Value)
+ $capture = [regex]::Match($source, '(?m)^\$desktopArguments = \$PSBoundParameters\r?$')
+ if (-not $capture.Success) { throw 'Production argument capture missing.' }
+ $branch = [scriptblock]::Create('param([string]$DragPathJsonBase64,[int]$X,[int]$Y,[int]$EndX,[int]$EndY,[string]$Button)' + "`n" + $capture.Value + "`n" + $match.Groups[1].Value)
  Reset-FakeInput
  & $branch -DragPathJsonBase64 (Encode-Path $paths[0]) -Button left
  Check ([NativeInput]::Calls.Contains('move:883,748')) 'Production branch dropped an intermediate point.'

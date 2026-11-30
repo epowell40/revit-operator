@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';import test from 'node:test';
 import {pathToFileURL} from 'node:url';import path from 'node:path';
+import {projectAssignmentDispatchControlV1} from '@revitoperator/assignment-kernel-v2-contracts';
 process.env.OPERATOR_DESKTOP_NO_LISTEN='1';
 process.env.OPERATOR_TOKEN||='single-executor-synthetic-token';
 const desktop=await import(new URL('../server.js',import.meta.url).href);
 const prompt='Inspect the current sheet and retain the native observations.';
+const noInputScope={assertControl:async()=>{},authorizeInput:async()=>{throw Error('OS input forbidden in native-loop fixture');},captureScoped:async()=>{throw Error('OS capture forbidden in native-loop fixture');}};
 const catalog={schema:'operator.desktop-native-tools.v1',guidance:'You are the sole execution agent.',
  tools:[{type:'function',name:'native__revit_ping',description:'Read',parameters:{type:'object'},strict:false}]};
 
@@ -15,14 +17,25 @@ for(const executionMode of [undefined,'single_actor_review_v1'])test('ordinary d
    return {goal:{id:'assignment',work_budget:{requested_effect:'read'}},assignment_run:{assignment_id:'assignment',run_id:body.assignment_run_id,generation:1,kernel_version:2}};
   }});
  const result=await desktop.executeComputerLoopForTest(prompt,{
-  readBackendComputerConfig:async()=>({available:true,model:'gpt-6.1-terra',reasoning_effort:'medium',desktop_native_tools:true}),
+  ...(executionMode?{inputScopeAdapter:noInputScope}:{}),
+  readBackendComputerConfig:async()=>({available:true,model:executionMode?'gpt-6.1-terra':'gpt-6.2-sol',reasoning_effort:'medium',desktop_native_tools:true}),
   buildHybridBackendContext:async()=>({revit:{schema:'revit-operator.context.v1',observed_at_utc:new Date().toISOString(),source:{live:true},process_id:123,version:'2024',courier_executor_id:'current',document:{title:'Current model',path:'C:/workspace/current.rvt',projectIdentity:{fingerprint:'current-project'},activeView:{id:45,name:'M103',type:'DrawingSheet'},selection:[]}}}),captureScreenshot:async()=>'AAAA',
   tryFastConfirmedScheduleOpen:async()=>null,tryFastEnlargedPlanPlacementFromPrompt:async()=>null,tryFastSheetNameUpdate:async()=>null,
   tryFastSheetParameterUpdateFromPrompt:async()=>null,tryFastPanelParameterUpdateFromPrompt:async()=>null,
   retainAndProjectFunctionOutput:async(_call,output)=>({model_output:output.native_model_output,evidence_ref:null}),
   executeFunctionToolCallSafely:async()=>{delegates++;throw Error('No helper/other executor should run');},
   readBackendJson:async(route,opts)=>{
-   routes.push(route);const body=JSON.parse(opts.body);assert.equal(body.assignment_id,assignment.goal_id);
+   routes.push(route);
+   if(opts.method==='GET'){
+    assert.equal(route,'/api/assignments/v2/assignment');
+    const binding={assignment_id:assignment.goal_id,session_id:assignment.session_id,run_id:assignment.run_id,generation:assignment.generation,principal_id:'principal',document_fingerprint:'project'};
+    return {assignment_dispatch_control_v1:projectAssignmentDispatchControlV1({schema:'revit-operator.assignment-kernel-publication/v2',assignment_id:binding.assignment_id,assignment_version:1,
+     snapshot:{schema:'revit-operator.assignment-snapshot/v2',assignment_version:1,current_binding:binding,
+      outcome:'active',terminal:false,quiescent:true,provider_budget_exhausted:false,completion_proposal:null,provider_call_ids:[],provider_calls:{},
+      pending_review_ids:[],pending_input_variable_ids:[],unresolved_unknown_operation_ids:[],in_flight_operation_ids:[],in_flight_provider_call_ids:[]},
+     provider_ledger:{schema:'revit-operator.assignment-provider-ledger/v2',assignment_id:binding.assignment_id,run_id:binding.run_id,generation:binding.generation,call_ids:[],in_flight_call_ids:[],calls:{}}})};
+   }
+   const body=JSON.parse(opts.body);assert.equal(body.assignment_id,assignment.goal_id);
    if(route.endsWith('/catalog'))return {...catalog,execution_mode:executionMode};
    if(route==='/desktop/computer/result'){
     assert.equal(body.message_id,'actual-message');
@@ -56,7 +69,7 @@ for(const executionMode of [undefined,'single_actor_review_v1'])test('ordinary d
     {type:'function_call',name:'native__revit_ping',call_id:'must-not-dispatch-after-stop',arguments:'{}'}]};
   }
  });
- assert.equal(providers,1);assert.equal(delegates,0);assert.deepEqual(routes,['/api/assignments/v2/desktop-native/catalog','/api/assignments/v2/desktop-native/call','/desktop/computer/result']);
+ assert.equal(providers,1);assert.equal(delegates,0);assert.deepEqual(routes,[...(!executionMode?['/api/assignments/v2/assignment']:[]),'/api/assignments/v2/desktop-native/catalog','/api/assignments/v2/desktop-native/call','/desktop/computer/result']);
  assert.match(result,/Checking the canonical task result/);assert.doesNotMatch(result,/complete|success/i);
 });
 
@@ -68,6 +81,7 @@ test('one owner response executes independent native calls serially and stops th
     assignment_run:{assignment_id:'batch-assignment',run_id:body.assignment_run_id,generation:1,kernel_version:2}};
   }});
  const result=await desktop.executeComputerLoopForTest(prompt,{
+  inputScopeAdapter:noInputScope,
   readBackendComputerConfig:async()=>({available:true,model:'gpt-6.1-terra',reasoning_effort:'medium',desktop_native_tools:true}),
   buildHybridBackendContext:async()=>({revit:{courier_executor_id:'current'}}),captureScreenshot:async()=>'AAAA',
   tryFastConfirmedScheduleOpen:async()=>null,tryFastEnlargedPlanPlacementFromPrompt:async()=>null,tryFastSheetNameUpdate:async()=>null,

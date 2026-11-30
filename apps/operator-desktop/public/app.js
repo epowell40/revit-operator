@@ -4202,7 +4202,7 @@ async function refreshScreen() {
     if (elements.screenDialogImage) {
       elements.screenDialogImage.src = nextOriginalUrl;
     }
-    state.screenCapturedAt = new Date().toISOString();
+    state.screenCapturedAt = response.headers.get("x-operator-captured-at") || new Date().toISOString();
     if (previousOriginalUrl) URL.revokeObjectURL(previousOriginalUrl);
     if (previousPreviewUrl) URL.revokeObjectURL(previousPreviewUrl);
   } catch (error) {
