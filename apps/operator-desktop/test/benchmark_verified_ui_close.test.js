@@ -18,8 +18,8 @@ test("verified Revit close never sends a key without an exact native process ID"
   assert.match(`${result.stderr}${result.stdout}`, /exact native Revit process ID is required/);
 });
 
-test("verified Revit close never sends a key to a non-Revit process", () => {
+test("verified Revit close rejects a supplied process ID without native-owned authority", () => {
   const result = attemptClose(process.pid);
   assert.notEqual(result.status, 0);
-  assert.match(`${result.stderr}${result.stdout}`, /expected fixture process is not Revit/);
+  assert.match(`${result.stderr}${result.stdout}`, /OPERATOR_INPUT_SCOPE_NATIVE_AUTHORITY_REQUIRED/);
 });

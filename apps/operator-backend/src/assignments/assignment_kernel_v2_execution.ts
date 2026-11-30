@@ -1,4 +1,6 @@
 import {verifiedDeliverableTargetGroupsV2} from "../verification/verified_deliverable_targets_v2.js";
+import {desktopPdfCapability,validDesktopPdfIntent} from '../domain/assignment-kernel/desktop_pdf_save.js';
+import {assertDesktopPdfHost} from './desktop_pdf_host_authority.js';
 import {nativeObservedPhysicalTargetsV1} from '../verification/native_observed_work_v1.js';
 import {NATIVE_OBSERVED_PHYSICAL_TARGETS_V1} from '../domain/assignment-kernel/progress/native_work_progress.js';
 import { drawingSpecImportPostconditionSatisfiedV2 } from "../verification/drawing_spec_import_v2.js";
@@ -346,7 +348,12 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
   target_tokens?: readonly string[];
   arguments: unknown;
   opened_at?: string;
-}>): AssignmentKernelOperationLeaseV2 {
+}>, desktopHost?:object): AssignmentKernelOperationLeaseV2 {
+  if(desktopPdfCapability(input.capability_id)){
+    const host=assertDesktopPdfHost(desktopHost,input.snapshot.current_binding);
+    const intent=object(input.arguments).desktop_pdf_intent;
+    if(!validDesktopPdfIntent(intent)||intent.host_id!==host.host_id||intent.scope_id!==host.scope_id||(host.scope_revision!==undefined&&intent.scope_revision!==host.scope_revision))throw Error('desktop_pdf_intent_invalid');
+  }
   const snapshot = getAssignmentKernelSnapshotV2(input.snapshot.current_binding.assignment_id);
   if (!snapshot || !sameAssignmentBindingV2(snapshot.current_binding, input.snapshot.current_binding)) {
     throw new Error("assignment_kernel_v2_binding_stale_or_mismatched");
@@ -583,6 +590,7 @@ export function openAssignmentKernelChildOperationV2(input: Readonly<{
   opened_at?: string;
 }>): AssignmentKernelOperationLeaseV2 {
   const snapshot = getAssignmentKernelSnapshotV2(input.binding.assignment_id);
+  if(desktopPdfCapability(input.capability_id))throw Error('desktop_pdf_child_dispatch_forbidden');
   if (!snapshot || !sameAssignmentBindingV2(snapshot.current_binding, input.binding)) {
     throw new Error("assignment_kernel_v2_binding_stale_or_mismatched");
   }
@@ -921,6 +929,7 @@ function commitInput(
 
 function recordNativeDispatchIfNeeded(lease: AssignmentKernelOperationLeaseV2, result: OperationResultV2): void {
   if (result.dispatch_state !== "dispatched") return;
+  if(result.authority==='desktop-host'&&lease.requested_effect==='apply')return; // already durable BEFORE desktop input
   const native = result.authority === "native-host" || result.authority === "dynamic-runtime";
   appendCurrentAssignmentKernelEventV2({
     goal_id: lease.assignment_id, binding: lease.binding,
@@ -928,7 +937,7 @@ function recordNativeDispatchIfNeeded(lease: AssignmentKernelOperationLeaseV2, r
     actor: result.authority,
     body: native
       ? { event_type: "native_dispatch_recorded", operation_id: lease.operation_id, ...(result.native_correlation_id ? { native_correlation_id: result.native_correlation_id } : {}) }
-      : { event_type: "operation_dispatch_recorded", operation_id: lease.operation_id, authority: "mcp", ...(result.native_correlation_id ? { correlation_id: result.native_correlation_id } : {}) }
+      : { event_type: "operation_dispatch_recorded", operation_id: lease.operation_id, authority: result.authority==='desktop-host'?'desktop_host':"mcp", ...(result.native_correlation_id ? { correlation_id: result.native_correlation_id } : {}) }
   });
 }
 
@@ -937,10 +946,16 @@ export function settleAssignmentKernelOperationV2(
   rawResult: unknown,
   observationCommitRuntime: AssignmentKernelObservationCommitRuntimeV2 = DEFAULT_OBSERVATION_COMMIT_RUNTIME,
   trustedVerification?: AssignmentKernelTrustedVerificationV2 | null,
-  sourceProof?: PreparedVectorSourceProofV2 | null
+  sourceProof?: PreparedVectorSourceProofV2 | null,
+  desktopHost?:object
 ): AssignmentKernelOperationSettlementV2 {
   const envelope = explicitMcpEnvelope(rawResult);
   const result = unwrapOperationResultV2({ transport: "typed_mcp", structured_content: { operation_result_v2: envelope.operation_result_v2 } });
+  if(desktopPdfCapability(lease.capability_id)||result.authority==='desktop-host'||result.desktop_pdf_receipt){
+    const host=assertDesktopPdfHost(desktopHost,lease.binding,result.status==='succeeded');
+    const intent=getAssignmentKernelSnapshotV2(lease.assignment_id)?.operations[lease.operation_id]?.input.desktop_pdf_intent;
+    if(!validDesktopPdfIntent(intent)||intent.host_id!==host.host_id||intent.scope_id!==host.scope_id||(host.scope_revision!==undefined&&intent.scope_revision!==host.scope_revision))throw Error('desktop_pdf_intent_invalid');
+  }
   if (result.operation_id !== lease.operation_id || !sameAssignmentBindingV2(result.binding, lease.binding)) {
     throw new Error("assignment_kernel_v2_result_binding_mismatch");
   }

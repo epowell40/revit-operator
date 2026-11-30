@@ -1,6 +1,7 @@
 param([string]$BeforeHost = '')
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+function Assert-OperatorNativeInputAuthority {}
 # All window reads/activation below are fakes. No Win32, capture or desktop input.
 if($BeforeHost){
  $source=Get-Content -Raw -LiteralPath $BeforeHost

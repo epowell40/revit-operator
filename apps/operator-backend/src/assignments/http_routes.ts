@@ -20,7 +20,8 @@ import {
   type AssignmentClarificationResponseInput
 } from "./interaction.js";
 import { submitNoopCompletionClaim, type NoopCompletionClaimInput } from "./noop_completion.js";
-import { ASSIGNMENT_PROJECTION_SCHEMA, getAssignmentProjection, listAssignmentProjections } from "./projection.js";
+import { ASSIGNMENT_PROJECTION_SCHEMA, getAssignmentProjection } from "./projection.js";
+import {readAssignmentHistoryAsync} from './task_navigation_reader.js';
 import {
   evaluateAssignmentObservationCriteriaV2,
   requestAssignmentInputV2,
@@ -590,8 +591,10 @@ export async function handleAssignmentHttpRoute(
     const sessionId = (url.searchParams.get("session_id") || "").trim().slice(0, 160);
     const lifecycle = (url.searchParams.get("lifecycle") || "").trim().slice(0, 80);
     if (sessionId && !authorizeSession(sessionId)) return true;
-    const assignments = listAssignmentProjections({ limit, session_id: sessionId || undefined, lifecycle: lifecycle || undefined });
-    writeJson(res, 200, { ok: true, schema: ASSIGNMENT_PROJECTION_SCHEMA, assignments });
+    try{
+      const assignments = await readAssignmentHistoryAsync({ limit, session_id: sessionId || undefined, lifecycle: lifecycle || undefined });
+      writeJson(res, 200, { ok: true, schema: ASSIGNMENT_PROJECTION_SCHEMA, assignments });
+    }catch{writeJson(res,503,{ok:false,error:'assignment_history_unavailable'});}
     return true;
   }
   if (req.method === "GET" && url.pathname.startsWith("/api/assignments/")) {

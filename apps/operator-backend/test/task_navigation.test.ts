@@ -5,7 +5,8 @@ import path from "node:path";
 import http from "node:http";
 import test from "node:test";
 import { listTaskNavigation, listTaskNavigationAsync, archiveTaskConversations } from "../src/assignments/task_navigation.js";
-import { readNavigationProjectionAsync } from "../src/assignments/task_navigation_reader.js";
+import { readNavigationProjectionAsync,readAssignmentHistoryAsync } from "../src/assignments/task_navigation_reader.js";
+import {listAssignmentProjections} from '../src/assignments/projection.js';
 import { prepareAssignmentTurn } from "../src/assignments/turn_preparation.js";
 import { getAssignmentKernelSnapshotV2, appendCurrentAssignmentKernelEventV2 } from "../src/assignments/assignment_kernel_v2_store.js";
 import { requestAssignmentInputV2 } from "../src/assignments/assignment_kernel_v2_lifecycle.js";
@@ -44,6 +45,19 @@ function task(session: string) {
     requestContext: { revit: { document: { projectIdentity: { fingerprint: "test-model" } } } } })!;
   return prepared.bindingV2!;
 }
+
+test('legacy history uses the actual read-only worker and preserves projection and tenant workspace scope',()=>workspace(async()=>{
+ task('history-current');
+ let yielded=false;setImmediate(()=>{yielded=true;});
+ const expected=listAssignmentProjections({limit:30}),pending=readAssignmentHistoryAsync({limit:30});
+ assert.equal(pending,readAssignmentHistoryAsync({limit:30}));assert.deepEqual(await pending,expected);assert(yielded);
+ const principal:RequestPrincipal={sub:'history-user',user_id:'history-user',tenant_id:'history-team',license_id:'history-team',roles:[],tier:null,claims:{}};
+ await runWithRequestContext({principal},async()=>{
+  const own=createPrincipalBoundSessionId(principal);task(own);
+  assert.deepEqual(await readAssignmentHistoryAsync({limit:30}),listAssignmentProjections({limit:30}));
+ });
+ assert.deepEqual(await readAssignmentHistoryAsync({limit:30}),expected,'Scoped reads do not replace the default workspace');
+}));
 
 test('archive all covers history beyond the page limit, survives restart and restores without changing tasks',()=>workspace(async()=>{
  for(let i=0;i<240;i++)conversation(`test-${i}`,`Old test ${i}`);

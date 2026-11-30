@@ -153,12 +153,18 @@ function validOptionalNonNegativeNumber(value) {
   return value === undefined || value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
 }
 
+/** Explicit provider response metadata only; absence never implies a billing tier. */
+export function isProviderServiceTierV1(value) {
+  return typeof value === 'string' && ['auto','default','flex','scale','priority','fast','ultrafast'].includes(value);
+}
+
 function validUpstreamProviderReceipt(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const bounded = v => typeof v === "string" && v.length > 0 && v.length <= 256 && !/[\u0000-\u001f]/.test(v);
   return value.route === "desktop_computer" && bounded(value.call_id) && bounded(value.model)
     && bounded(value.requested_model) && bounded(value.started_at_utc) && Number.isFinite(Date.parse(value.started_at_utc))
-    && (value.duration_ms === null || Number.isSafeInteger(value.duration_ms) && value.duration_ms >= 0);
+    && (value.duration_ms === null || Number.isSafeInteger(value.duration_ms) && value.duration_ms >= 0)
+    && (value.service_tier === undefined || isProviderServiceTierV1(value.service_tier));
 }
 
 function validProviderUsage(value) {

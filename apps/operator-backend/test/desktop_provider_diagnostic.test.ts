@@ -22,7 +22,7 @@ test('provider request failures preserve a bounded diagnosis without raw provide
    message=raw;let failure:unknown;
    try{await relayDesktopComputerResponse({model:'gpt-6.1-terra',reasoning_effort:'medium',input:'private prompt'});}catch(e){failure=e;}
    assert(failure);const payload=desktopComputerErrorResponse(failure) as any;
-   assert.deepEqual(payload.provider_diagnostic,{status:400,type:'invalid_request_error',reason,parameter:'input',request_id:'req_diagnostic123'});
+   assert.deepEqual(payload.provider_diagnostic,{status:400,type:'invalid_request_error',reason,parameter:'input',request_id:'req_diagnostic123',failure_kind:'http',transport_code:null});
    if(reason!=='unclassified')assert.match(payload.error,/HTTP 400/);
    assert.equal(payload.model_call_receipts[0].success,false);assert.equal(payload.model_call_receipts[0].tokens.total_tokens,null);
    for(const secret of ['call_private','private bytes','private prompt','DO_NOT_EXPOSE','sk-private'])assert(!JSON.stringify(payload).includes(secret));
@@ -31,7 +31,7 @@ test('provider request failures preserve a bounded diagnosis without raw provide
   message='sensitive prompt=DO_NOT_EXPOSE';providerType='sk-private';parameter='input.secret';requestId='sk-private';
   let unsafe:unknown;try{await relayDesktopComputerResponse({model:'gpt-6.1-terra',input:'private'});}catch(e){unsafe=e;}
   const safe=desktopComputerErrorResponse(unsafe) as any;
-  assert.deepEqual(safe.provider_diagnostic,{status:400,type:null,reason:'unclassified',parameter:null,request_id:null});
+  assert.deepEqual(safe.provider_diagnostic,{status:400,type:null,reason:'unclassified',parameter:null,request_id:null,failure_kind:'http',transport_code:null});
   assert(!JSON.stringify(safe).includes('sk-private'));assert(!JSON.stringify(safe).includes('DO_NOT_EXPOSE'));
   assert.deepEqual(desktopComputerErrorResponse(new Error('ordinary local error')),{error:'ordinary local error'});
  }finally{

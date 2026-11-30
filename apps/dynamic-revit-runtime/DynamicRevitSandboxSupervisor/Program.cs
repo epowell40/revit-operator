@@ -15,6 +15,7 @@ namespace RevitOperator.DynamicRevitSandboxSupervisor;
 internal static partial class Program
 {
     private static readonly TimeSpan BridgeRequestTimeout = TimeSpan.FromSeconds(90);
+    private static readonly AsyncLocal<NativeInstanceSelection?> NativeInstance = new();
     internal static TimeSpan BridgeRequestTimeoutForTests => BridgeRequestTimeout;
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, WriteIndented = true };
     private static readonly JsonSerializerOptions WireJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, WriteIndented = false };
@@ -48,6 +49,10 @@ internal static partial class Program
 
     private static async Task<LiveEvidence> RunLiveTask(LiveTaskConfig config, bool replayAdmission)
     {
+        NativeInstance.Value = NativeInstanceSelection.Create(
+            Environment.GetEnvironmentVariable("OPERATOR_NATIVE_INSTANCE_ID"),
+            Environment.GetEnvironmentVariable("OPERATOR_WORKSPACE_ROOT"),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), config.BridgeUrl, config.OperatorTokenFile);
         var started = DateTimeOffset.UtcNow;
         ValidateNativeLane(config);
         if(config.NativeProgram!=null && replayAdmission)throw new InvalidOperationException("Native programs do not automatically replay an execution admission.");
@@ -1004,6 +1009,7 @@ internal static partial class Program
 
     private static async Task<HttpPostResult> SendPost(string baseUrl, string path, string token, string writeGrant, string json, string correlation)
     {
+        NativeInstance.Value?.AssertUnchanged();
         // Revit external events run on the UI thread and can legitimately wait behind regeneration,
         // printing, or another add-in callback. Keep the network envelope above the bounded worker
         // and apply deadlines so a healthy queued event is not abandoned while still in the host.

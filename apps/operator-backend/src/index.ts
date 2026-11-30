@@ -1,3 +1,5 @@
+import {createDesktopPdfHostRoute} from './assignments/desktop_pdf_host_route.js';
+import {DESKTOP_PDF_HOST_PATH} from '@revitoperator/assignment-kernel-v2-contracts/desktop-host-channel';
 import {stopBackgroundWorker} from "./background_worker_lifecycle.js";
 import { assignmentKernelV2ForBinding } from "./assignments/assignment_kernel_v2_factory.js";
 import { readDesktopResponse, retainDesktopResponse, desktopResponseContinuationAllowed, desktopResponseTelemetry, retainDesktopContext, readDesktopContext, desktopResponseOwnsContext } from "./desktop_response_store.js";
@@ -210,6 +212,7 @@ const port = Number.parseInt(process.env.OPERATOR_BACKEND_PORT ?? "", 10) || def
 const operatorToken = getOrCreateOperatorToken();
 const devAgentToken = (process.env.OPERATOR_DEV_AGENT_TOKEN || "").trim();
 const authMode = resolveAuthMode();
+const desktopPdfHostRoute = createDesktopPdfHostRoute(operatorToken);
 const allowedOrigins = parseAllowedOrigins(process.env.OPERATOR_ALLOWED_ORIGINS);
 const chatRequestLimitBytes = getChatRequestLimitBytes();
 
@@ -702,6 +705,7 @@ function getHeader(req: http.IncomingMessage, name: string): string {
 }
 
 function requiresOperatorToken(pathname: string): boolean {
+  if (pathname === DESKTOP_PDF_HOST_PATH) return true;
   if (pathname.startsWith("/tools/zippybim/")) return true;
   if (requiresMemoryAuthentication(pathname)) return true;
   // Intentionally include /health to avoid drive-by localhost probing of backend state.
@@ -1140,6 +1144,16 @@ const server = http.createServer(async (req, res) => {
     // Principal mode initializes only the authenticated request's scoped workspace root.
     ensureWorkspaceLayout();
     ensureDefaultMacroSkills();
+
+    if(req.method==='POST'&&url.pathname===DESKTOP_PDF_HOST_PATH){
+      // Local host transport only. A hosted bearer or a browser-origin request
+      // cannot enroll a workstation observer. Normal backend auth ran above.
+      if(authMode!=='shared_token'||req.headers.origin||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress??''))
+        return writeJson(res,403,{error:'desktop_pdf_local_host_required'});
+      try{return writeJson(res,200,desktopPdfHostRoute(await readJson(req,26*1024*1024)));}
+      catch(error){return writeJson(res,409,{error:error instanceof Error?error.message:'desktop_pdf_host_rejected'});}
+    }
+
 
     if (req.method === "POST" && url.pathname === "/session/new") {
       const sessionCreation = await readJson(req, 4_096).then((body) => resolveSessionCreationId(body, auth.principal)).catch(() => ({ error: "Session creation body must be a JSON object." }));

@@ -83,7 +83,7 @@ namespace RevitBridge.Operator
                     if (!WaitForSidecarLiveness(PostExitLivenessTimeoutMilliseconds))
                         throw new InvalidOperationException("Operator started but its interface is unavailable. Try again or open Operator Desktop.");
                     cancellationToken.ThrowIfCancellationRequested();
-                    return new Uri(OperatorDesktopLaunchPlan.DefaultUrl);
+                    return new Uri(OperatorDesktopLaunchPlan.SelectedUrl());
                 }
             }, cancellationToken);
 
@@ -100,6 +100,12 @@ namespace RevitBridge.Operator
             string assemblyLocation,
             Func<string, bool> fileExists)
         {
+            if (NativeDiscoveryPaths.SelectedInstanceId() != null)
+            {
+                if (!Path.IsPathRooted(configuredLauncherPath) || !string.Equals(Path.GetExtension(configuredLauncherPath), ".ps1", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Selected native instance requires its explicit absolute OPERATOR_DESKTOP_LAUNCHER_PATH (.ps1).");
+                return fileExists(configuredLauncherPath) ? configuredLauncherPath : null;
+            }
             var candidates = OperatorDesktopLaunchPlan.BuildCandidatePaths(
                 configuredLauncherPath,
                 localApplicationData,
@@ -320,6 +326,10 @@ namespace RevitBridge.Operator
         {
             var workingDirectory = Path.GetDirectoryName(launcherPath) ?? "";
             var extension = Path.GetExtension(launcherPath);
+            var selectedInstance = NativeDiscoveryPaths.SelectedInstanceId();
+            if (selectedInstance != null && !string.Equals(extension, ".ps1", StringComparison.OrdinalIgnoreCase))
+                throw new NotSupportedException("Selected native instance requires its explicit PowerShell launcher; shortcuts and global launchers are not used.");
+            var portArgument = selectedInstance == null ? "" : " -Port " + OperatorDesktopLaunchPlan.SelectedPort();
             if (string.Equals(extension, ".ps1", StringComparison.OrdinalIgnoreCase))
             {
                 var executable = powershellPath ?? Path.Combine(
@@ -330,7 +340,7 @@ namespace RevitBridge.Operator
                 return new ProcessStartInfo
                 {
                     FileName = executable,
-                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{launcherPath}\"" + (noBrowser ? " -NoBrowser" : ""),
+                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{launcherPath}\"" + (noBrowser ? " -NoBrowser" : "") + portArgument,
                     WorkingDirectory = workingDirectory,
                     UseShellExecute = false,
                     CreateNoWindow = true
@@ -400,7 +410,7 @@ namespace RevitBridge.Operator
                 var exitCode = exited ? process.ExitCode : 0;
                 var sidecarLive = exited
                     ? WaitForSidecarLiveness(PostExitLivenessTimeoutMilliseconds)
-                    : IsSidecarLive(OperatorDesktopLaunchPlan.RuntimeIdentityUrl);
+                    : IsSidecarLive(OperatorDesktopLaunchPlan.SelectedRuntimeIdentityUrl());
                 var failure = GetObservedLaunchFailure(launcherPath, exited, exitCode, sidecarLive);
                 if (failure != null)
                 {
@@ -470,7 +480,7 @@ namespace RevitBridge.Operator
             var stopwatch = Stopwatch.StartNew();
             do
             {
-                if (IsSidecarLive(OperatorDesktopLaunchPlan.RuntimeIdentityUrl)) return true;
+                if (IsSidecarLive(OperatorDesktopLaunchPlan.SelectedRuntimeIdentityUrl())) return true;
                 Thread.Sleep(250);
             }
             while (stopwatch.ElapsedMilliseconds < timeoutMilliseconds);
@@ -519,6 +529,12 @@ namespace RevitBridge.Operator
                 if (body == null) return false;
                 using var document = JsonDocument.Parse(body);
                 var root = document.RootElement;
+                var selectedInstance = NativeDiscoveryPaths.SelectedInstanceId();
+                if (selectedInstance != null && (!root.TryGetProperty("nativeInstance", out var instance)
+                    || instance.GetProperty("id").GetString() != selectedInstance
+                    || instance.GetProperty("workspaceRoot").GetString() != Path.GetFullPath(WorkspacePaths.GetWorkspaceRootPath()).TrimEnd(Path.DirectorySeparatorChar).ToLowerInvariant()
+                    || instance.GetProperty("backendUrl").GetString() != (Environment.GetEnvironmentVariable("OPERATOR_BACKEND_URL") ?? "").TrimEnd('/')))
+                    return false;
                 return root.TryGetProperty("ok", out var ok)
                     && ok.ValueKind == JsonValueKind.True
                     && root.TryGetProperty("sidecarRuntime", out var runtime)

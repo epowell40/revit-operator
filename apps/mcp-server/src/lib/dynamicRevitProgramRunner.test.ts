@@ -7,6 +7,40 @@ import test from "node:test";
 import { runDynamicRevitProgram } from "./dynamicRevitProgramRunner.js";
 import { ASSIGNMENT_KERNEL_OPERATION_CONTEXT_V2_SCHEMA, ASSIGNMENT_KERNEL_V2_META_KEY, runWithAssignmentKernelV2 } from "./assignmentKernelV2.js";
 import { getWorkspaceRoot } from "./workspace.js";
+import { nativeDiscoveryDirectory } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
+
+test("supervisor receives the selected native host and missing receipt prevents launch", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dynamic-instance-"));
+  const previous = process.env.OPERATOR_WORKSPACE_ROOT;
+  process.env.OPERATOR_WORKSPACE_ROOT = root;
+  try {
+    const supervisor = path.join(root, "supervisor.exe"), worker = path.join(root, "worker"), token = path.join(root, "operator_token.txt");
+    fs.writeFileSync(supervisor, "stub"); fs.mkdirSync(worker); fs.writeFileSync(token, "0123456789abcdef0123456789abcdef");
+    const env = { ...process.env, LOCALAPPDATA: root, OPERATOR_WORKSPACE_ROOT: root, OPERATOR_REVIT_TRANSPORT: "direct",
+      OPERATOR_NATIVE_INSTANCE_ID: "11111111-2222-3333-4444-555555555555", OPERATOR_REVIT_URL: "http://127.0.0.1:5000",
+      OPERATOR_DYNAMIC_RUNTIME_SUPERVISOR_PATH: supervisor, OPERATOR_DYNAMIC_RUNTIME_WORKER_DIRECTORY: worker, OPERATOR_TOKEN_FILE: token };
+    const directory = nativeDiscoveryDirectory(env); fs.mkdirSync(directory, { recursive: true });
+    const url = "http://127.0.0.1:5011", epoch = Buffer.alloc(32, 7).toString("base64url");
+    const receiptPath = path.join(directory, "bridge_transport.v1.json");
+    fs.writeFileSync(receiptPath, JSON.stringify({ version: "revit-operator.native-transport.v1", algorithm: "A256CBC-HS512",
+      transport_path: "/revit/operator-transport/v1", url, server_epoch: epoch }));
+    fs.writeFileSync(path.join(directory, "bridge_authority.v1.json"), JSON.stringify({ schema: "revit-operator.native-instance-authority.v1",
+      instance_id: env.OPERATOR_NATIVE_INSTANCE_ID, workspace_root: path.resolve(root).toLowerCase(), url, server_epoch: epoch }));
+    let launches = 0;
+    const run = () => runDynamicRevitProgram({ source: "public class Probe {}", mode: "read", target_revit_year: "2024" }, env,
+      async (_file, args) => {
+        launches++; const config = JSON.parse(fs.readFileSync(args[1]!, "utf8"));
+        assert.equal(config.bridgeUrl, url); assert.equal(config.operatorTokenFile, token);
+        return { exitCode: 1, stdout: "", stderr: "intentional fixture stop before native work" };
+      });
+    await assert.rejects(run(), /bounded evidence/); assert.equal(launches, 1);
+    fs.unlinkSync(receiptPath);
+    await assert.rejects(run()); assert.equal(launches, 1);
+  } finally {
+    if (previous === undefined) delete process.env.OPERATOR_WORKSPACE_ROOT; else process.env.OPERATOR_WORKSPACE_ROOT = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 const sha256 = (value: string) => `sha256:${createHash("sha256").update(value, "utf8").digest("hex")}`;
 const emptyDiagnosticBundle = sha256("dynamic-revit-worker-diagnostics/v1\n");

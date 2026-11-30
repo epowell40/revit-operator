@@ -1,8 +1,8 @@
 {
   "schema": "revit-operator.epic-0437-native-build-manifest.v2",
   "candidate_source_hash": "sha256:daec4b624b7a0ca07d67fe78bd4f56bf5e5277e7254dfcddf0acc31c344604cc",
-  "policy_hash": "sha256:77cc0a8c72b219e21aea27f7bd57b1c42bbfd68519f4fd97923f268bed0a996c",
-  "source_inputs_hash": "sha256:16062b4fb313547fb206be756cfa41e67b8287f9774321934c8e938d3b98a5fb",
+  "policy_hash": "sha256:f375bbc8e2dc0ff0cbb72c3ad16d9f5ba19bdc6d88ca92e27770c28eb0b56baf",
+  "source_inputs_hash": "sha256:7baa909e2edf1552a5de62dda0686bfbf729c4d9f80b5ddd649bff888ab66a87",
   "source_inputs": [
     {
       "path": "apps/mcp-server/package-lock.json",
@@ -146,11 +146,11 @@
     },
     {
       "path": "apps/mcp-server/src/lib/dynamicRevitProgramRunner.test.ts",
-      "sha256": "sha256:39ea3f070bb7307c7706e1e2f5dd3212b2d2300022d014c9e093a8186f67778b"
+      "sha256": "sha256:01de7fc505b254a00ad3ba56580313f1e52faed7b854e536108962afef120cb7"
     },
     {
       "path": "apps/mcp-server/src/lib/dynamicRevitProgramRunner.ts",
-      "sha256": "sha256:9ed64aac147182e6492a19200dc0028213e01941e4d05b30fd94a6bc8f5b0f78"
+      "sha256": "sha256:1fc7e83b27021e58765a106639690eee476e7721426efdc51d7bc9e0a851f69d"
     },
     {
       "path": "apps/mcp-server/src/lib/dynamicRevitSdkGuide.ts",
@@ -158,11 +158,11 @@
     },
     {
       "path": "apps/mcp-server/src/lib/dynamicRuntimeInstallation.test.ts",
-      "sha256": "sha256:da7cb3670d8d665d7ac9b81e0c680b2ae65e8e650d45c83fa69942ba006af2b9"
+      "sha256": "sha256:b526b8dae39c740f85c9c88037a5b555d18dc488a9729cc230e8df0bee312b53"
     },
     {
       "path": "apps/mcp-server/src/lib/dynamicRuntimeInstallation.ts",
-      "sha256": "sha256:6b78c42a40838fcfadfdc0e4e75b47d7dbdc4e9259b1351f6655795e0ce476df"
+      "sha256": "sha256:4f8e1ec33af813c59fa4ec9c0948b1476c634f64ff7484b6b6d5640783da6fef"
     },
     {
       "path": "apps/mcp-server/src/lib/dynamicSnapshotCoverage.test.ts",
@@ -426,7 +426,7 @@
     },
     {
       "path": "apps/mcp-server/src/lib/nativeTransport.test.ts",
-      "sha256": "sha256:de74189e4ee8c7517aea9a8e6da699243b6791928f37ae93795263edabf2f1b5"
+      "sha256": "sha256:c822a22a189cddd8795c8237ac13179e1206b18fa8f14739812aceb5ce5c8794"
     },
     {
       "path": "apps/mcp-server/src/lib/nativeTransport.testSupport.ts",
@@ -434,7 +434,7 @@
     },
     {
       "path": "apps/mcp-server/src/lib/nativeTransport.ts",
-      "sha256": "sha256:b42abb68578c681122a0b68bce64159e9727ab0f167261a2bc8162213e2735c0"
+      "sha256": "sha256:8dd478f0aceab14aea3dc69b6d8c13bf4e08ca26ab4f7ac8aeadfe3c4d463931"
     },
     {
       "path": "apps/mcp-server/src/lib/operatorBackendAuth.ts",
@@ -615,11 +615,11 @@
     },
     {
       "path": "apps/mcp-server/src/lib/workPlanStdio.test.ts",
-      "sha256": "sha256:2240d09eb6e9ca023a23f2bd3777a0aec2d04ae1ee60c3b9fa46ce779ead2b14"
+      "sha256": "sha256:743a42ce76bf72f4313e1270b67ed0aebe6fc9245950b148215c0e866da60bb8"
     },
     {
       "path": "apps/mcp-server/src/lib/workspace.ts",
-      "sha256": "sha256:3dd0d40b0b697143cd68ed7bb056c5a633d9ce835dcb3da72517cf39429c249a"
+      "sha256": "sha256:47d9566c9a24dccc46a4cd6b7b9512d8597ce338ee515de031efeb94c9d99882"
     },
     {
       "path": "apps/mcp-server/src/lib/workspaceFiles.test.ts",
@@ -683,7 +683,7 @@
     },
     {
       "path": "apps/mcp-server/src/server.ts",
-      "sha256": "sha256:56f0f994f9b4a92da4f7e03e36922c4b43373011d16222474d0581a7fe9ff9e8"
+      "sha256": "sha256:6c121c7afd39623e3c156f35e7d1e88ef82144ef7b79b709f0a33c107b0f3013"
     },
     {
       "path": "apps/mcp-server/src/skills/alignCeilingDevices.ts",
@@ -891,7 +891,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_kernel_v2_execution.ts",
-      "sha256": "sha256:6042ad82bbeef4bd0f4c2133f0144c499ee334ad465943c5a0dcc27d9055881b"
+      "sha256": "sha256:0ccf6354fd08d62eb49a89485c9a4cf6074179b6f1397538e44417ffd3e0b125"
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_kernel_v2_execution_failure.ts",
@@ -963,7 +963,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_work_plan.ts",
-      "sha256": "sha256:ad1f53df47db031074c7cbb439e1ec67f137cb053c3777f38e8921bf6b2c2fad"
+      "sha256": "sha256:9cfa5a9cbd168b67014eda2000fc42def7f1d59ceadf2a179df5896d7ac8b480"
     },
     {
       "path": "apps/operator-backend/src/assignments/async_tool_settlement.ts",
@@ -1022,6 +1022,18 @@
       "sha256": "sha256:49a7f3fbbcd1cce0020d744ef08b2383014607b77ad3e1eeae90b7577748ccfa"
     },
     {
+      "path": "apps/operator-backend/src/assignments/desktop_pdf_host_authority.ts",
+      "sha256": "sha256:f751150e941c5502bab18fbab758c0cde5966383296e7fbb0366a7321c54d0a6"
+    },
+    {
+      "path": "apps/operator-backend/src/assignments/desktop_pdf_host_route.ts",
+      "sha256": "sha256:dc1abc2a48b315619652565055c1c3389cc1ed77e82aa691aa327f3e570c4af5"
+    },
+    {
+      "path": "apps/operator-backend/src/assignments/desktop_pdf_save_boundary.ts",
+      "sha256": "sha256:3ea839ee3e96f6ccf2ddb1f818648efc0df833066cbac63467cc847abdd4e1fe"
+    },
+    {
       "path": "apps/operator-backend/src/assignments/drafting_frontier.ts",
       "sha256": "sha256:d2ed1580787e62b32947354aba3ea3dbc9b6da91743e14186d89077658eba5ef"
     },
@@ -1031,7 +1043,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/execution_continuation.ts",
-      "sha256": "sha256:8e60b4bf7d80097559143774c0481efb7836c04dc21858303831cc5794d072e4"
+      "sha256": "sha256:3b6ab21a55da8ea91d28cbdf68d7eea1e12c790eeba7c8a3d0546b33f9413842"
     },
     {
       "path": "apps/operator-backend/src/assignments/external_assignment_start.ts",
@@ -1039,7 +1051,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/external_provider_lifecycle.ts",
-      "sha256": "sha256:223459c3cadedff4b17f15717bfca54c7dacff5cda750f351bd7c8bd3bde06e5"
+      "sha256": "sha256:0b764e7d28c53da9d8d32aaeabb3140ef78053beac0ebbbb0ce7a5bbdf4d7c7d"
     },
     {
       "path": "apps/operator-backend/src/assignments/fresh_request.ts",
@@ -1047,7 +1059,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/http_routes.ts",
-      "sha256": "sha256:79b2709dfd499803d4c12e28a449ce07dcc8388e2fca1971874715a987ec12de"
+      "sha256": "sha256:897ecc41213971fb6f7d49bdb206892e2ebabbcd3a51a72f539a15fd41c1da9e"
     },
     {
       "path": "apps/operator-backend/src/assignments/interaction.ts",
@@ -1203,11 +1215,11 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/task_navigation_reader.ts",
-      "sha256": "sha256:437a5a765d2a6277ba1839e34dcabf04b0e497612062eb02ecaa7026a7b81f83"
+      "sha256": "sha256:31e91fb85acc1e900b25b265d8946ed571c76302e93028f98d175aa479e4a0f7"
     },
     {
       "path": "apps/operator-backend/src/assignments/task_navigation_worker.ts",
-      "sha256": "sha256:ff704396f5130c52d53d15c01538819f17ca5a13dac97ebffc1c550448eb3c86"
+      "sha256": "sha256:6b14f3c8d952357f769d78b524309d469c6a19a5f4d9af8334d29f2b569eca06"
     },
     {
       "path": "apps/operator-backend/src/assignments/task_navigation_worker_entry.mjs",
@@ -1251,7 +1263,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/work_plan_projection.ts",
-      "sha256": "sha256:d485d8c1a1f5e8cfb8226c50693d892d31c0d1f7b4d529bfdff72053b67b25f4"
+      "sha256": "sha256:17f2c30025e3657802ea4639a05863c41a3164c145075621eadc7f33caf1d72a"
     },
     {
       "path": "apps/operator-backend/src/assignments/work_plan_scope_check.ts",
@@ -1263,7 +1275,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/work_report_presentation.ts",
-      "sha256": "sha256:6b7e739a55232405aaf1472c65ef2ab229bdfa70905b92bd966e36bef68bd8fc"
+      "sha256": "sha256:d986c06fb8f7e65144b2e376299af0c01cb761fa996d278dcd4676b3fc17458f"
     },
     {
       "path": "apps/operator-backend/src/assignments/work_review_handoff.ts",
@@ -1319,7 +1331,7 @@
     },
     {
       "path": "apps/operator-backend/src/attachments/read_output_pdf.ts",
-      "sha256": "sha256:341284e8daa4be59206919bb1db07ad6ebf8ce22b69d8f049cdf8535c343deb7"
+      "sha256": "sha256:a644ca875d9b201595586415ce86dcdd93dcb8e1ec406a9b564e3466a18407c9"
     },
     {
       "path": "apps/operator-backend/src/attachments/read_raster_attachment.ts",
@@ -1867,7 +1879,7 @@
     },
     {
       "path": "apps/operator-backend/src/brains/native_revit_transport.ts",
-      "sha256": "sha256:1f336a1a333bbe0eabb1a4a0a95a2ea2de4b380c157c048f5f2d68448d4b3d72"
+      "sha256": "sha256:f837601f9c3c99332accf3133212bcb0d85c49f37ce6e5bf887e0e9a43f28859"
     },
     {
       "path": "apps/operator-backend/src/brains/openai_brain.ts",
@@ -2988,7 +3000,7 @@
     },
     {
       "path": "apps/operator-backend/src/contracts.ts",
-      "sha256": "sha256:1ede8354c8ad29d32ff729f805b31e51d7a4f766fec7a536f9ed566290564fb5"
+      "sha256": "sha256:28db8ac409ac39ac9492e99eeef1742ba48c2921c9def35f8234b4ecf3e610e9"
     },
     {
       "path": "apps/operator-backend/src/conversation_evidence_guidance.ts",
@@ -3056,7 +3068,7 @@
     },
     {
       "path": "apps/operator-backend/src/desktop_computer.ts",
-      "sha256": "sha256:9077d79d1b91a80270d67608b25da78742f1106b117197c97fa5b4fc9c78c22e"
+      "sha256": "sha256:04b05207e319cd48de851e9e24e4405411059547b60f18efe8a8d5bcbda21119"
     },
     {
       "path": "apps/operator-backend/src/desktop_image_delivery.ts",
@@ -3068,11 +3080,11 @@
     },
     {
       "path": "apps/operator-backend/src/desktop_prompt_cache.ts",
-      "sha256": "sha256:60231f283995825374bb21ea12edffb4abe587b70413b49bfc0caada31c44cac"
+      "sha256": "sha256:91d3d0cc652bc935e94290b62e9f3b12613a1382a675303fe229acb11d16565d"
     },
     {
       "path": "apps/operator-backend/src/desktop_response_store.ts",
-      "sha256": "sha256:7019dfbe011d4338a896e428e606922dcca4a83e58e54b4b09f641e9a0c22f3e"
+      "sha256": "sha256:3fbe8185ea9ce38070f692bc676d398a11325e5559573bd5df339833ab3bd5b6"
     },
     {
       "path": "apps/operator-backend/src/deterministic/aec_level_identity.ts",
@@ -3183,6 +3195,10 @@
       "sha256": "sha256:2dca2d06c55ec09d102a5fd2ee246a04d13c6bb917dbefd23770b569757eb2b9"
     },
     {
+      "path": "apps/operator-backend/src/domain/assignment-kernel/desktop_pdf_save.ts",
+      "sha256": "sha256:6ea810ce63fd01c7d362e126a22d8eac8a5ed42069ce128dedb0d0cd81edd34d"
+    },
+    {
       "path": "apps/operator-backend/src/domain/assignment-kernel/document_checkpoint.ts",
       "sha256": "sha256:cdb9e200961342ca169bd3c804ccb1512fbae824135242ee347d5bfe8f52c954"
     },
@@ -3196,7 +3212,7 @@
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/events.ts",
-      "sha256": "sha256:88cba1165111d4fa5d2a662ce2e6275fc090c34bf1cb38b28bfc7c95e9e45925"
+      "sha256": "sha256:de0eb0c38b57f4d5e2ef1c5e895e19b288179eed3c3d0475fbfc9064f9d3fd3b"
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/execution_policy.ts",
@@ -3244,7 +3260,7 @@
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/operation.ts",
-      "sha256": "sha256:1dbf3302a2ae22f1110cd391dd52f7616fa38751306c69954f43a71c3e779c74"
+      "sha256": "sha256:b53c8870fbe584e48df849646935fdae2a87c5cf741acd66693e1bd9513e05e2"
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/operation_scope.ts",
@@ -3256,7 +3272,7 @@
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/outcome.ts",
-      "sha256": "sha256:405b427f4bbe2a280dc434bea38885fe66f1850b26e0b162498f2b5af924eaea"
+      "sha256": "sha256:8679fffc52e43c4fc8eb678a38adcbf22ffdc280b25b67ad447824ebcdd7d348"
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/payload_provenance.ts",
@@ -3288,7 +3304,7 @@
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/progress/provider_call.ts",
-      "sha256": "sha256:c9469c070fb4116fbfa9dc793f7a9c223702ba63ace8dc92d99969085d12b2d6"
+      "sha256": "sha256:7e493345db22deab08e80a7e813b20b5c82714bf0e7a1c281a745dab21ea760c"
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/progress/ready_native_preview.ts",
@@ -3308,11 +3324,11 @@
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/reducer.ts",
-      "sha256": "sha256:60b9c16c118d24c07513551c21c5520122ef351b0ddb71e3f06dae27d718fc48"
+      "sha256": "sha256:4a72490e22f9f326f55275d59b17f6636f71e03984bb66a5951653950c89b9bd"
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/result_delivery.ts",
-      "sha256": "sha256:7c5d741f159476b845fa6be8107b2de2bcfbfb78966960512a71d79467e2534f"
+      "sha256": "sha256:3e321feb48dfbf9a6a889f2873c9831165580c15d0ab733ff49b26909bf0eb7c"
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/schedule_filter_restoration.ts",
@@ -3344,7 +3360,7 @@
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/work_plan.ts",
-      "sha256": "sha256:56adc6a6d22c2440f44a411d4df9066ab56fa13b496c7202a3bae0f28d66bb3f"
+      "sha256": "sha256:4992d9df6a1a45417a00e244325285b40345e2426a044513685dc6bb92e4062c"
     },
     {
       "path": "apps/operator-backend/src/domain/assignment-kernel/work_plan_family_scope.ts",
@@ -3416,7 +3432,7 @@
     },
     {
       "path": "apps/operator-backend/src/evidence/evidence_http_routes.ts",
-      "sha256": "sha256:72afd42f53ff44e90e6b4545e20de61314c74be9d1daa5ff87be900c1bbac018"
+      "sha256": "sha256:f8969efe01f6c1fcdcc508b1c7d46f2e6b59f78faedf9994e8a515c3ce7ccbbe"
     },
     {
       "path": "apps/operator-backend/src/evidence/evidence_pack.ts",
@@ -3440,7 +3456,7 @@
     },
     {
       "path": "apps/operator-backend/src/evidence/image_retention.ts",
-      "sha256": "sha256:70a0f90674fee3bbeaa4d38a967216b0dce87de1c2cc9d6c8968c0d72fd76afa"
+      "sha256": "sha256:1a2ae631776f294fe4853681b99a178bcb23bb178839fdb138a890808bbbfe4a"
     },
     {
       "path": "apps/operator-backend/src/evidence/item_page.ts",
@@ -3960,7 +3976,7 @@
     },
     {
       "path": "apps/operator-backend/src/index.ts",
-      "sha256": "sha256:5baca1caebace976211b430e65f5fbf4091202bfb408ac6cbe29bfc276768df2"
+      "sha256": "sha256:b2920c2cd16eab2420afb4839b653f02b483beffd8764be55c360e968733e874"
     },
     {
       "path": "apps/operator-backend/src/knowledge_base/config.ts",
@@ -4020,7 +4036,7 @@
     },
     {
       "path": "apps/operator-backend/src/model_call_telemetry.ts",
-      "sha256": "sha256:07c42a5c373f0ad9e7f5794f1fe110b4ba450fd239e0273e61dd5e05feedd155"
+      "sha256": "sha256:b3754598b3fee492000b5d5513ce8b5e1350e2d37469b5172a5c975a4f306b1e"
     },
     {
       "path": "apps/operator-backend/src/no_write_intent.ts",
@@ -4040,7 +4056,7 @@
     },
     {
       "path": "apps/operator-backend/src/operator_token.ts",
-      "sha256": "sha256:2b84fd8c478dba2394904afde9a409a2b9d6a30c5c9cf2d660be229504e69924"
+      "sha256": "sha256:861004560c99de6aece57729e038b8907fbd2db476a56d31d95d0dc17489e93d"
     },
     {
       "path": "apps/operator-backend/src/operator_write_grant.ts",
@@ -4541,6 +4557,10 @@
     {
       "path": "apps/operator-backend/src/verification/deletion_contract_v2.ts",
       "sha256": "sha256:c1bb7003befd0147c29fe3e1c2af69fcd642937ce9de9357eb584dde806453bd"
+    },
+    {
+      "path": "apps/operator-backend/src/verification/desktop_delivery_obligation.ts",
+      "sha256": "sha256:a2c20ed06bb64db40c5e92ec21a473c047c26da49b94ecc765472a94831b4bde"
     },
     {
       "path": "apps/operator-backend/src/verification/drafting_curve_cad_geometry.ts",
@@ -5660,7 +5680,7 @@
     },
     {
       "path": "apps/operator-backend/test/current_work_packet_verification.test.ts",
-      "sha256": "sha256:7e40ec7146f4bbd6a2f8cbc71ff3e9251dc0ec0c17e5cb67c22f63d4bc4f70f0"
+      "sha256": "sha256:0133656f735a3a640b6cd53e1594fb35f6b0477aa84a42198c17ba0bb7af3df3"
     },
     {
       "path": "apps/operator-backend/test/deferred_proposal_admission.test.ts",
@@ -5700,7 +5720,7 @@
     },
     {
       "path": "apps/operator-backend/test/desktop_computer_telemetry.test.ts",
-      "sha256": "sha256:1cf8e3c87ade4bf8ebf4968d7acd3a6cbed678c88922382e9a1a281133202e67"
+      "sha256": "sha256:1b26bb3eaa8aed88547a449087618db75460fc2085d2fb4da1c2bb47086a70ff"
     },
     {
       "path": "apps/operator-backend/test/desktop_context_continuation.test.ts",
@@ -5708,11 +5728,11 @@
     },
     {
       "path": "apps/operator-backend/test/desktop_context_packing.test.ts",
-      "sha256": "sha256:9ea2dbbe2fa79d40a32e3912ef0a203db3e3c796c47a30fe7637be0b407cde52"
+      "sha256": "sha256:97145a7064edac2c277f86edc11eba33f469257ca53d5825d8a0db83a406b535"
     },
     {
       "path": "apps/operator-backend/test/desktop_context_retirement.test.ts",
-      "sha256": "sha256:30dc04e22f582c79daa489ac3f9f17874a4c6e4b1fff1deec15cb4096c36a5af"
+      "sha256": "sha256:dfc5ce653370ac2d6e5d213e9bb2b560ee7f84ffa2705bf90964e579b3e84536"
     },
     {
       "path": "apps/operator-backend/test/desktop_conversation.test.ts",
@@ -5721,6 +5741,10 @@
     {
       "path": "apps/operator-backend/test/desktop_conversation_http.test.ts",
       "sha256": "sha256:e9c8f86317a01a208cc68b1fd747bcbf8a052c4595433b15ed36602ad1162712"
+    },
+    {
+      "path": "apps/operator-backend/test/desktop_delivery_obligation.test.ts",
+      "sha256": "sha256:0a53ea36487eeda255b381628c669ec869ecf41de258a0ef5fab1acaa454e25b"
     },
     {
       "path": "apps/operator-backend/test/desktop_drafting_location_output.test.ts",
@@ -5732,7 +5756,7 @@
     },
     {
       "path": "apps/operator-backend/test/desktop_durable_window_relay.test.ts",
-      "sha256": "sha256:cc8328f2d7267a25bb4ecfa29099170e9167c76b371cf813a6c9a139b5ce547e"
+      "sha256": "sha256:7012f95d5d1ffdad72c53d7c11ab13ed9150e91eeb0526d27347849e0cf8c044"
     },
     {
       "path": "apps/operator-backend/test/desktop_dynamic_contract.test.ts",
@@ -5787,8 +5811,12 @@
       "sha256": "sha256:df3b5f9c8710cea5852aeda80f644e4484218c178e13ac900f238e1f7730410b"
     },
     {
+      "path": "apps/operator-backend/test/desktop_pdf_save_boundary.test.ts",
+      "sha256": "sha256:39fdee658f7e2f8a6ba6872ef7689be9e54084229b7fcdcf4c55d24d3b2329e2"
+    },
+    {
       "path": "apps/operator-backend/test/desktop_prompt_cache.test.ts",
-      "sha256": "sha256:8faaafc7067a6a9a8d965271678f0929a29f032849c519df07dcf35f0cb14564"
+      "sha256": "sha256:66f99f24801f3f89fd021ba0d4fa8116cdf2d20fb442678e4ab8eb4e85c3a8ab"
     },
     {
       "path": "apps/operator-backend/test/desktop_prompt_cache_transport.test.ts",
@@ -5796,7 +5824,7 @@
     },
     {
       "path": "apps/operator-backend/test/desktop_provider_diagnostic.test.ts",
-      "sha256": "sha256:d7a684cd4da7abbecd3382d7cfaa8cc736259be2481d811c56461294a377cd76"
+      "sha256": "sha256:10d69ceb6db88e98ce49b4c97c786c1aed5ea41f2635b9b87e119e83642e32db"
     },
     {
       "path": "apps/operator-backend/test/desktop_provider_policy.test.ts",
@@ -5968,7 +5996,7 @@
     },
     {
       "path": "apps/operator-backend/test/evidence_http_routes.test.ts",
-      "sha256": "sha256:20b13301c08492925bb09fe38ccda42b356c30f67a960d18f38574ec46d70ee8"
+      "sha256": "sha256:71f0903d829632de8682ad8c0cabe5392d3bb9e290262eb374ccd2d382db4d78"
     },
     {
       "path": "apps/operator-backend/test/evidence_item_projection.test.ts",
@@ -6324,7 +6352,7 @@
     },
     {
       "path": "apps/operator-backend/test/external_provider_lifecycle.test.ts",
-      "sha256": "sha256:2b8c787453c029236fc0eb621bb25709d4a989cd7267ade24bd2c639e8a8ad1a"
+      "sha256": "sha256:0632100939b55175ee472f80e139c22566e91a4ddd0b713bf54107d71974a870"
     },
     {
       "path": "apps/operator-backend/test/external_semantic_scope.test.ts",
@@ -7179,8 +7207,12 @@
       "sha256": "sha256:975414caa32bf2c273900bf588fc41b035c286af99350ea10075f4fc0d8a0e10"
     },
     {
+      "path": "apps/operator-backend/test/image_capacity.test.ts",
+      "sha256": "sha256:269e9ac7bc7d094e4cb69048ed8b9160baef4ee08dc75f28eaf3b687e9f81362"
+    },
+    {
       "path": "apps/operator-backend/test/image_retention.test.ts",
-      "sha256": "sha256:d94b1969ea3151f7b91d5877b63b9d971e3aa0843f56fce15a67f0ad11e8e0b6"
+      "sha256": "sha256:b7471a6a96bc168ee4acb92bb5a23d67a925c2d1f46da3ed7edb5a06baec717a"
     },
     {
       "path": "apps/operator-backend/test/improvement_export_credentials.test.ts",
@@ -7328,7 +7360,7 @@
     },
     {
       "path": "apps/operator-backend/test/model_call_telemetry.test.ts",
-      "sha256": "sha256:4ccef9d9991cc04b4416ea8caa0f5ae540ca30a72c9bd771cdc763d1f0137978"
+      "sha256": "sha256:df209d72e2dd61cd7b7dde94fc52d13506b7cbd591967e67b7d53dc445b6c321"
     },
     {
       "path": "apps/operator-backend/test/model_evidence_batch.test.ts",
@@ -7493,6 +7525,10 @@
     {
       "path": "apps/operator-backend/test/native_inspection_coverage.test.ts",
       "sha256": "sha256:198f883dbfbcd79f050af8fa834aa2138341a72f77fa626941c46da10ca91e38"
+    },
+    {
+      "path": "apps/operator-backend/test/native_instance_transport.test.ts",
+      "sha256": "sha256:c59a69e3b5fb99789a765789fa1c52344a24e28826f0e010baf258ff6b04dea4"
     },
     {
       "path": "apps/operator-backend/test/native_interactive_input.test.ts",
@@ -7840,7 +7876,7 @@
     },
     {
       "path": "apps/operator-backend/test/read_output_pdf.test.ts",
-      "sha256": "sha256:2f666443ba86c1d1771beca20bbd83294b4e5fb055fd2a314e91d655508ff6dd"
+      "sha256": "sha256:569f286e87b113a9e59fb3a68c7557d51a8b0fd4bcaf5489267dacd8c2d65ccb"
     },
     {
       "path": "apps/operator-backend/test/read_text_attachment.test.ts",
@@ -8135,6 +8171,10 @@
       "sha256": "sha256:1c0cbbcf5c9b3c47e2242520e14c866f27d2be820f23e1444b431cb3ec47b48e"
     },
     {
+      "path": "apps/operator-backend/test/screenshot_history.test.ts",
+      "sha256": "sha256:52c2bfcd7039b879ce6d4b9e63170de47f2d93e29a34944db01bedfe552b5787"
+    },
+    {
       "path": "apps/operator-backend/test/search_input_contract_delivery.test.ts",
       "sha256": "sha256:58faa34ceb2fc2a90971b404b30d49920c0ceb8e441f220329e4688a37f20970"
     },
@@ -8252,7 +8292,7 @@
     },
     {
       "path": "apps/operator-backend/test/task_navigation.test.ts",
-      "sha256": "sha256:06dd04c53afba6419dd2bb3f7464ae9f0fbdb33101a9cdb4522d67d66d1ae9fc"
+      "sha256": "sha256:5b7a37346a2bec3f87a549feb361e13e6227e735990f19f5d692fa72e822633b"
     },
     {
       "path": "apps/operator-backend/test/task_review_policy.test.ts",
@@ -9145,6 +9185,10 @@
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/NativeGeometryGraphTests.cs",
       "sha256": "sha256:f33034e7ef14294695438f52e768032e7d13e3d52b9bc3ae6568ab56a9700298"
+    },
+    {
+      "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/NativeInstanceLauncherTests.cs",
+      "sha256": "sha256:81ea49c5ce33eb242a89578ac514c91ec220b261b0aa9a1eedaefe4b88183aa2"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/NativeInteractiveAccessoryInspectionPolicyTests.cs",
@@ -10319,6 +10363,10 @@
       "sha256": "sha256:5dcffb0df63cf75467b65887d2beb17a95c54fb717274a4c3eeaa886366fcb41"
     },
     {
+      "path": "apps/revit-bridge-addin/RevitBridge.Common/NativeDiscoveryPaths.cs",
+      "sha256": "sha256:f1bc01f856afbcc47c5c3e8def13cf39e6353014f1a5a313c2e5c1cc37aaccbe"
+    },
+    {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/NativeInteractiveAccessoryInspectionPolicy.cs",
       "sha256": "sha256:b1a2e99ccdc66b663ee4bfe8b47f9e496b053e7898fbeb8e25758077242f1f32"
     },
@@ -10428,7 +10476,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorDesktopLaunchPlan.cs",
-      "sha256": "sha256:63020e56e5bf4c4c1c97f81b1733a9a92c4ffb9e3ff0dd2a84084c6a6c0a626d"
+      "sha256": "sha256:dd02b4ad075594af8d049ae56d21119ba12801b49443a8f21dbedc830107e745"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorDocumentActivationReceipt.cs",
@@ -10665,7 +10713,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorSecurity.cs",
-      "sha256": "sha256:f991221b29a38dc0adcb963f18f6e7bfa66a8d1e9d05519a80e1250729c0da8c"
+      "sha256": "sha256:d6272a2e48de0f3bf9f5468c09b42a8557615b0c13680f7070c1f32ab54039e9"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorSheetRenderObservation.cs",
@@ -12497,7 +12545,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge/Operator/OperatorDesktopLauncher.cs",
-      "sha256": "sha256:53593f584a77d01fe3a345548eeadf056bf1b8b3992f06175ef2851495644896"
+      "sha256": "sha256:f06819aaefe7bb04f5991c0480b224ed921110c5b4eb5d95eda97fa4d65fc6b1"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge/Operator/OperatorDialogComputerUse.cs",
@@ -12593,7 +12641,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge/Server/RevitHttpServer.cs",
-      "sha256": "sha256:7f15dc04580ccdb7d4f9c26a50eb99ab1c1f299755cc6855b879f20189c98cea"
+      "sha256": "sha256:d7b1b1f4e62a7fe3bc5a1972866b576dc2d0ccd33e93a4216f384a428ba62114"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge/Services/RevitDocumentChangeObservations.cs",
@@ -12628,6 +12676,14 @@
       "sha256": "sha256:36c2bf934b51c7689efb8f9cc6ff6c8b3969ae78a61ad030d767d071713d9eca"
     },
     {
+      "path": "packages/assignment-kernel-v2-contracts/desktop-host-channel.d.ts",
+      "sha256": "sha256:30d9fbcf1c3917199616c6d7e4f7b7b6a2691ecc837cc1f135460153fe331787"
+    },
+    {
+      "path": "packages/assignment-kernel-v2-contracts/desktop-host-channel.js",
+      "sha256": "sha256:9ef463a13e376150c92949a8e8ac6f1b91b20866ef867a386818ddf4e88f284d"
+    },
+    {
       "path": "packages/assignment-kernel-v2-contracts/dispatch-control.test.mjs",
       "sha256": "sha256:a0d5d7d0179f51cad22200c9e4d2d9f6f1694c1baf85f80aa5be351fceb97704"
     },
@@ -12649,11 +12705,11 @@
     },
     {
       "path": "packages/assignment-kernel-v2-contracts/index.d.ts",
-      "sha256": "sha256:7eeea00195f629da60d5339558ee587350d1c525e53ce76b76af65e9991addfe"
+      "sha256": "sha256:72bf03f8c71a8a0e7a147c4f1a543cfb8fde19817210f2de5a47d98a2efd73af"
     },
     {
       "path": "packages/assignment-kernel-v2-contracts/index.js",
-      "sha256": "sha256:5089a18bda63389a440a1b0a03deaecdfd9eb61a1c3fc9322db8d297c4251566"
+      "sha256": "sha256:6ab16f7a09267225c84988f8949b4a8b4c2cb1f03222716518c643f748144374"
     },
     {
       "path": "packages/assignment-kernel-v2-contracts/input-schema-gap.d.ts",
@@ -12704,6 +12760,14 @@
       "sha256": "sha256:8a1fd5db0db01e41cf8b079f71dc94703034881dbf630a99dd028398c6001a04"
     },
     {
+      "path": "packages/assignment-kernel-v2-contracts/native-instance.d.ts",
+      "sha256": "sha256:2bde1b84b3d587a21a00ba943fc889f0a1d3c3a4373fc29af931c6d5f2335dab"
+    },
+    {
+      "path": "packages/assignment-kernel-v2-contracts/native-instance.js",
+      "sha256": "sha256:cd5dd1e829124d1f9e9564c65294498cb93a9962ad23ed119d4f994880de9065"
+    },
+    {
       "path": "packages/assignment-kernel-v2-contracts/native-lifecycle.d.ts",
       "sha256": "sha256:4d6c9ff78d521c49d8870edb8f0af44745436c72ac20c57d8df65c62fc7ac8d8"
     },
@@ -12729,7 +12793,7 @@
     },
     {
       "path": "packages/assignment-kernel-v2-contracts/package.json",
-      "sha256": "sha256:5ed35ea2a3a16af4c4c1d2242123931a56a64af0fe4482e173ab51ae4b7b2523"
+      "sha256": "sha256:bab682bb42ac7ff274e09a7863bd9a11ebf5c6f7a85e278127103e902406b230"
     },
     {
       "path": "packages/assignment-kernel-v2-contracts/print-restoration.test.mjs",
@@ -12742,6 +12806,10 @@
     {
       "path": "packages/assignment-kernel-v2-contracts/provider-response-usage.test.mjs",
       "sha256": "sha256:cd60f73354f35162b7d4b38a82432fe7205ac2b44c58fe79ae5cb82792f06246"
+    },
+    {
+      "path": "packages/assignment-kernel-v2-contracts/provider-service-tier.test.mjs",
+      "sha256": "sha256:18066a3927841bbe9564cd657611927a4c62c83af475c0d19e29464a309104bb"
     },
     {
       "path": "packages/assignment-kernel-v2-contracts/provider-turn-usage.d.ts",
@@ -12829,15 +12897,15 @@
   "binaries": {
     "common": {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/bin/Release/net48/RevitBridge.Common.dll",
-      "sha256": "sha256:e50d384846437958bbd798999fb613a5af54088d1a2ca69b49b5f9f8012505c6"
+      "sha256": "sha256:ede68bd9c9d075ca9003d2a7e2a4f068975e95aa64ab3ed10a7e5a7fbe58aad9"
     },
     "logic": {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/bin/Release/net48/RevitBridge.Logic.dll",
-      "sha256": "sha256:8b33a4c13653137f2463b1edf70439ef25bc77003630173b8456035727159cc8"
+      "sha256": "sha256:27cf72b374ea2e46fec5c4d64c8d396b76d21d36cf57ea59adebd8fc1169807c"
     },
     "bridge": {
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:517f57a50b078890c24291829843b929c549771822f6fa94a4615d30edd896be"
+      "sha256": "sha256:58e5277559d6dcb2a2d4ba7f6340c3c1230fa3e0608daefa81562f33b83615e0"
     }
   },
   "runtime_dependencies": [
@@ -12884,19 +12952,19 @@
     {
       "name": "RevitBridge.Common.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Common.dll",
-      "sha256": "sha256:e50d384846437958bbd798999fb613a5af54088d1a2ca69b49b5f9f8012505c6",
+      "sha256": "sha256:ede68bd9c9d075ca9003d2a7e2a4f068975e95aa64ab3ed10a7e5a7fbe58aad9",
       "host": null
     },
     {
       "name": "RevitBridge.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:517f57a50b078890c24291829843b929c549771822f6fa94a4615d30edd896be",
+      "sha256": "sha256:58e5277559d6dcb2a2d4ba7f6340c3c1230fa3e0608daefa81562f33b83615e0",
       "host": null
     },
     {
       "name": "RevitBridge.Logic.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Logic.dll",
-      "sha256": "sha256:8b33a4c13653137f2463b1edf70439ef25bc77003630173b8456035727159cc8",
+      "sha256": "sha256:27cf72b374ea2e46fec5c4d64c8d396b76d21d36cf57ea59adebd8fc1169807c",
       "host": null
     },
     {
@@ -12984,6 +13052,6 @@
       "host": null
     }
   ],
-  "runtime_dependencies_hash": "sha256:803938cb84f3a2f5c9d9c2a775c12bcea59334fcf6c07de30923131ac0f1c877",
-  "built_at_utc": "2026-11-26T21:10:04.642Z"
+  "runtime_dependencies_hash": "sha256:7a955678d3af09c033f18efd058cc320946aded3b894f14f878294d8f7098470",
+  "built_at_utc": "2026-11-30T12:32:33.533Z"
 }

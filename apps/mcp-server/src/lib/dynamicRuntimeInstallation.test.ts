@@ -5,6 +5,17 @@ import path from "node:path";
 import test from "node:test";
 import { resolveDynamicRuntimeInstallation } from "./dynamicRuntimeInstallation.js";
 
+test("selected instance rejects a different supervisor workspace before resolving or launching runtime", () => {
+  const root = path.resolve("isolated-authority");
+  assert.throws(() => resolveDynamicRuntimeInstallation("2024", path.resolve("old-authority"), {
+    OPERATOR_NATIVE_INSTANCE_ID: "11111111-2222-3333-4444-555555555555", OPERATOR_WORKSPACE_ROOT: root
+  }), /same workspace authority/);
+  assert.throws(() => resolveDynamicRuntimeInstallation("2024", root, {
+    OPERATOR_NATIVE_INSTANCE_ID: "11111111-2222-3333-4444-555555555555", OPERATOR_WORKSPACE_ROOT: root,
+    OPERATOR_TOKEN_FILE: path.join(path.resolve("old-authority"), "operator_token.txt")
+  }), /token authority/);
+});
+
 function makeInstalledRuntime(root: string) {
   const runtime = path.join(root, "dynamic-runtime");
   const supervisor = path.join(runtime, "supervisor", "DynamicRevitSandboxSupervisor.exe");

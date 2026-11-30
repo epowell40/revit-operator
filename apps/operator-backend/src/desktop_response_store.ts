@@ -470,7 +470,10 @@ export function desktopModelInputPackage(body: any) {
   const inspect = (value: any): void => {
     if (!value || typeof value !== 'object') return;
     if (Array.isArray(value)) { value.forEach(inspect); return; }
-    if (value.type === 'input_image') images.push(contextItemHash(value));
+    // Computer-tool screenshots use an object output rather than input_image
+    // content parts. Count both actual wire forms; typed-part uniqueness is
+    // deliberately not a claim about distinct pixels or capture freshness.
+    if (value.type === 'input_image' || value.type === 'computer_screenshot') images.push(contextItemHash(value));
     if (value.type === 'input_text' && typeof value.text === 'string') {
       textBytes += Buffer.byteLength(value.text);
       if (value.text.startsWith('HOST CURRENT CHECK FEEDBACK. ')) { feedbackCount++; feedbackBytes += Buffer.byteLength(value.text); }

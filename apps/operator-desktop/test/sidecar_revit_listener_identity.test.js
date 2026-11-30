@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { nativeDiscoveryDirectory, nativeInstanceId, readNativeInstanceToken } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 import {
   NATIVE_TRANSPORT_ALGORITHM,
   NATIVE_TRANSPORT_CONTENT_TYPE,
@@ -19,6 +20,54 @@ import {
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OPERATOR_TOKEN = "listener-secret-must-not-leak-32-bytes";
 const SERVER_EPOCH = Buffer.alloc(32, 0x4c).toString("base64url");
+
+test("explicit instance selects its own host and missing selection never falls back to held default", async (t) => {
+  const held = await encryptedBridge(); const selected = await encryptedBridge();
+  t.after(() => close(held.server)); t.after(() => close(selected.server));
+  const desktop = await loadDesktop(t, "https://operator.example.test", held.url);
+  const keys = ["OPERATOR_NATIVE_INSTANCE_ID", "OPERATOR_WORKSPACE_ROOT", "OPERATOR_TOKEN_FILE"];
+  const original = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  t.after(() => { for (const k of keys) { if (original[k] === undefined) delete process.env[k]; else process.env[k] = original[k]; } });
+  delete process.env.OPERATOR_TOKEN_FILE;
+  process.env.OPERATOR_NATIVE_INSTANCE_ID = "11111111-2222-3333-4444-555555555555";
+  process.env.OPERATOR_WORKSPACE_ROOT = path.join(process.env.LOCALAPPDATA, "dedicated-workspace");
+  fs.mkdirSync(process.env.OPERATOR_WORKSPACE_ROOT);
+  fs.writeFileSync(path.join(process.env.OPERATOR_WORKSPACE_ROOT, "operator_token.txt"), OPERATOR_TOKEN);
+  assert.equal(readNativeInstanceToken({ ...process.env, OPERATOR_TOKEN: "unrelated-inherited-token" }), OPERATOR_TOKEN);
+  const directory = nativeDiscoveryDirectory(); fs.mkdirSync(directory, { recursive: true });
+  const receipt = url => ({ version: NATIVE_TRANSPORT_VERSION, algorithm: NATIVE_TRANSPORT_ALGORITHM,
+    transport_path: NATIVE_TRANSPORT_PATH, url, server_epoch: SERVER_EPOCH });
+  const heldFile = path.join(process.env.LOCALAPPDATA, "RevitOperator", "bridge_transport.v1.json");
+  const heldBytes = JSON.stringify(receipt(held.url)); fs.writeFileSync(heldFile, heldBytes);
+  const selectedFile = path.join(directory, "bridge_transport.v1.json");
+  fs.writeFileSync(selectedFile, JSON.stringify(receipt(selected.url)));
+  const authorityFile = path.join(directory, "bridge_authority.v1.json");
+  const authority = { schema: "revit-operator.native-instance-authority.v1", instance_id: process.env.OPERATOR_NATIVE_INSTANCE_ID,
+    workspace_root: path.resolve(process.env.OPERATOR_WORKSPACE_ROOT).toLowerCase(), url: selected.url, server_epoch: SERVER_EPOCH };
+  fs.writeFileSync(authorityFile, JSON.stringify(authority));
+  const options = { method: "GET", __testHooks: {
+    inspectRevitBridgeListener: async url => listenerIdentity(url),
+    authorizeDirectRevitExecution: async () => new Response('{"ok":true}', { status: 200 })
+  }};
+  assert.equal((await desktop.fetchRevitBridge("/revit/capabilities", options)).status, 200);
+  assert.equal(selected.outerRequests.length, 1); assert.equal(held.outerRequests.length, 0);
+  fs.writeFileSync(authorityFile, JSON.stringify({ ...authority, workspace_root: "wrong-authority" }));
+  await assert.rejects(desktop.fetchRevitBridge("/revit/capabilities", options));
+  fs.writeFileSync(authorityFile, JSON.stringify(authority)); fs.unlinkSync(selectedFile);
+  await assert.rejects(desktop.fetchRevitBridge("/revit/capabilities", options));
+  assert.equal(selected.outerRequests.length, 1); assert.equal(held.outerRequests.length, 0);
+  assert.equal(fs.readFileSync(heldFile, "utf8"), heldBytes);
+});
+
+test("instance selection rejects malformed IDs and mismatched authority before routing", () => {
+  const env = { LOCALAPPDATA: path.resolve("test-local"), OPERATOR_WORKSPACE_ROOT: path.resolve("test-workspace") };
+  assert.equal(nativeDiscoveryDirectory(env), path.join(env.LOCALAPPDATA, "RevitOperator"));
+  for (const id of ["", "../other", "11111111-2222-3333-4444-555555555555\n", "ABCDEFAB-2222-3333-4444-555555555555"])
+    assert.throws(() => nativeInstanceId({ ...env, OPERATOR_NATIVE_INSTANCE_ID: id }));
+  const selected = { ...env, OPERATOR_NATIVE_INSTANCE_ID: "11111111-2222-3333-4444-555555555555" };
+  assert.throws(() => nativeInstanceId({ ...selected, OPERATOR_WORKSPACE_ROOT: undefined }));
+  assert.throws(() => nativeInstanceId({ ...selected, OPERATOR_TOKEN_FILE: path.resolve("other-token.txt") }));
+});
 
 async function listen(handler) {
   const server = http.createServer(handler);

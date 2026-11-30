@@ -7,6 +7,7 @@ function Invoke-OperatorNativeCaptionActivation {
  # Never synthesize an extra click, task-switch, or deliver model-area input
  # when the expected Revit window is not already foreground.
  if($ExpectedRevitProcessId -le 0 -or $MouseButton -ne 'left'){return $false}
+ Assert-OperatorNativeInputAuthority
  $point=Get-PointWindowMetadata -PointX $PointX -PointY $PointY
  if($point.isOperatorDesktopController){Throw-ControllerInputBlocked -Target 'point' -Window $point}
  if(!$point.available -or $point.processId -ne $ExpectedRevitProcessId -or $point.processName -ne 'Revit'){
@@ -20,6 +21,7 @@ function Invoke-OperatorNativeCaptionActivation {
  if($handleValue -le 0){throw 'NATIVE_INTERACTIVE_WINDOW_HANDLE_UNVERIFIED'}
  $handle=[IntPtr]$handleValue
  if((Get-OperatorNativeWindowHitTest -Handle $handle -PointX $PointX -PointY $PointY) -ne 2){return $false}
+ Assert-OperatorNativeInputAuthority
  if(!(Set-OperatorNativeCursorPosition -PointX $PointX -PointY $PointY)){throw 'NATIVE_INTERACTIVE_CURSOR_POSITION_REFUSED'}
  # Recheck after cursor motion and immediately before the one requested click.
  $point=Get-PointWindowMetadata -PointX $PointX -PointY $PointY
@@ -28,6 +30,7 @@ function Invoke-OperatorNativeCaptionActivation {
     $point.processName -ne 'Revit' -or (Get-OperatorNativeWindowHitTest -Handle $handle -PointX $PointX -PointY $PointY) -ne 2){
   throw 'NATIVE_INTERACTIVE_CAPTION_TARGET_CHANGED'
  }
+ Assert-OperatorNativeInputAuthority
  Send-OperatorNativeLeftClick
  $point=Get-PointWindowMetadata -PointX $PointX -PointY $PointY
  $front=Get-ForegroundWindowMetadata
@@ -42,6 +45,7 @@ function Invoke-OperatorNativeCaptionActivation {
 
 function Assert-OperatorNativePointInput {
  param([int]$PointX,[int]$PointY)
+ if($ExpectedRevitProcessId -gt 0){Assert-OperatorNativeInputAuthority}
  $metadata=Get-PointWindowMetadata -PointX $PointX -PointY $PointY
  if($metadata.isOperatorDesktopController){Throw-ControllerInputBlocked -Target 'point' -Window $metadata}
  if($ExpectedRevitProcessId -gt 0){
@@ -56,6 +60,7 @@ function Assert-OperatorNativePointInput {
    if($handleText -notmatch '^0x[0-9a-fA-F]{1,16}$'){throw 'NATIVE_INTERACTIVE_WINDOW_HANDLE_UNVERIFIED'}
    $handleValue=[Convert]::ToInt64($handleText.Substring(2),16)
    if($handleValue -le 0){throw 'NATIVE_INTERACTIVE_WINDOW_HANDLE_UNVERIFIED'}
+   Assert-OperatorNativeInputAuthority
    if(!(Set-OperatorNativeWindowForeground -Handle ([IntPtr]$handleValue))){throw 'NATIVE_INTERACTIVE_FOREGROUND_ACTIVATION_REFUSED'}
    $metadata=Get-PointWindowMetadata -PointX $PointX -PointY $PointY
    $foreground=Get-ForegroundWindowMetadata

@@ -270,6 +270,7 @@
     "speed_config.test.ts",
     "openai_brain_model_call_receipts.test.ts",
     "desktop_computer_telemetry.test.ts",
+    "desktop_provider_diagnostic.test.ts",
     "parameter_drafting_readback.test.ts",
     "air_device_retained_replay.test.ts",
     "family_session_open_v1.test.ts",
@@ -400,7 +401,15 @@
     "provider_token_runway.test.ts",
     "drafting_frontier.test.ts",
     "desktop_native_interactive_transport.test.ts",
-    "drafting_observation_transport.test.ts"
+    "drafting_observation_transport.test.ts",
+    "native_instance_transport.test.ts",
+    "desktop_pdf_save_boundary.test.ts",
+    "desktop_delivery_obligation.test.ts",
+    "screenshot_history.test.ts",
+    "image_capacity.test.ts",
+    "image_retention.test.ts",
+    "desktop_prompt_cache.test.ts",
+    "desktop_prompt_cache_transport.test.ts"
   ],
   "mcp_tests": [
     "lib/dynamicProgramPresentation.test.ts",
@@ -489,7 +498,23 @@
     "test/prepared_visual_review.test.js",
     "test/terminal_handoff_readiness.test.js",
     "test/dispatch_control_projection.test.js",
-    "test/execution_reserve_feedback.test.mjs"
+    "test/execution_reserve_feedback.test.mjs",
+    "test/provider_failure_diagnostic.test.js",
+    "test/computer_text.test.mjs",
+    "test/computer_text_key_stream.test.mjs",
+    "test/computer_api_actions.test.mjs",
+    "test/computer_point_geometry.test.mjs",
+    "test/computer_button_mapping.test.mjs",
+    "test/computer_double_click.test.mjs",
+    "test/computer_drag_motion.test.mjs",
+    "test/mouse_modifiers.test.mjs",
+    "test/special_keys.test.mjs",
+    "test/general_desktop_input.test.mjs",
+    "test/desktop_input_authority.test.mjs",
+    "test/desktop_owner_chain.test.mjs",
+    "test/local_app_launch.test.mjs",
+    "test/desktop_pdf_destination.test.mjs",
+    "test/image_storage_preflight.test.js"
   ],
   "dotnet_test_classes": [
     "FamilyLabelBindingObservationTests",
@@ -654,13 +679,54 @@
     "OperatorNativeProgramEvidenceTransportTests",
     "NativeCapturedFailureObservationTests",
     "ElementLocationObservationTests",
-    "OperatorDeletedTypeContextTests"
+    "OperatorDeletedTypeContextTests",
+    "NativeInstanceLauncherTests"
   ],
   "failure_families": [
-    {"id":"verified_refinement_report_preserves_historical_proof_and_unchecked_warnings", "coverage":["backend:native_program_effect_postcondition_v2.test.ts","backend:current_work_packet_verification.test.ts"]},
-    {"id":"desktop_screenshot_transport_compaction", "coverage":["backend:desktop_compaction.test.ts","backend:desktop_durable_window.test.ts"]},
-    {"id":"canonical_pause_interrupts_typing_and_export_discovery", "coverage":["backend:desktop_native_tools.test.ts","javascript:app/operator-desktop/test/computer_pause_input.test.mjs","javascript:app/operator-desktop/test/computer_control_indicator.test.mjs"]},
-    {"id": "desktop_only_report_without_revit_document", "coverage": ["backend:task_review_policy.test.ts", "javascript:package/operator-assistant-ui/work_report.test.mjs"]},
+    {
+      "id": "provider_transport_cause_diagnostic_loss_20261127",
+      "coverage": [
+        "backend:desktop_computer_telemetry.test.ts",
+        "backend:desktop_provider_diagnostic.test.ts",
+        "desktop:test/provider_failure_diagnostic.test.js"
+      ]
+    },
+    {
+      "id": "literal_multiline_text_cannot_submit_email_20261127",
+      "coverage": [
+        "javascript:app/operator-desktop/test/computer_text.test.mjs",
+        "javascript:app/operator-desktop/test/computer_text_key_stream.test.mjs"
+      ]
+    },
+    {
+      "id": "verified_refinement_report_preserves_historical_proof_and_unchecked_warnings",
+      "coverage": [
+        "backend:native_program_effect_postcondition_v2.test.ts",
+        "backend:current_work_packet_verification.test.ts"
+      ]
+    },
+    {
+      "id": "desktop_screenshot_transport_compaction",
+      "coverage": [
+        "backend:desktop_compaction.test.ts",
+        "backend:desktop_durable_window.test.ts"
+      ]
+    },
+    {
+      "id": "canonical_pause_interrupts_typing_and_export_discovery",
+      "coverage": [
+        "backend:desktop_native_tools.test.ts",
+        "javascript:app/operator-desktop/test/computer_pause_input.test.mjs",
+        "javascript:app/operator-desktop/test/computer_control_indicator.test.mjs"
+      ]
+    },
+    {
+      "id": "desktop_only_report_without_revit_document",
+      "coverage": [
+        "backend:task_review_policy.test.ts",
+        "javascript:package/operator-assistant-ui/work_report.test.mjs"
+      ]
+    },
     {
       "id": "settled_document_unbound_export_to_edit_in_same_chat",
       "coverage": [
@@ -5830,6 +5896,72 @@
         "dotnet:OperatorWorkbookPresentationTests",
         "javascript:app/operator-desktop/test/artifact_open_path.test.mjs"
       ]
+    },
+    {
+      "id": "explicit_native_instance_workspace_authority_20261127",
+      "coverage": [
+        "backend:native_instance_transport.test.ts",
+        "mcp:lib/dynamicRevitProgramRunner.test.ts",
+        "desktop:test/sidecar_revit_listener_identity.test.js",
+        "dotnet:NativeInstanceLauncherTests",
+        "dynamic:NativeInstanceSelectionTests"
+      ]
+    },
+    {
+      "id": "literal_multiline_text_never_sends_shortcuts",
+      "coverage": [
+        "desktop:test/computer_text.test.mjs",
+        "desktop:test/computer_text_key_stream.test.mjs"
+      ]
+    },
+    {
+      "id": "provider_pointer_mapping_and_real_emitter_geometry",
+      "coverage": [
+        "desktop:test/computer_api_actions.test.mjs",
+        "desktop:test/computer_point_geometry.test.mjs",
+        "desktop:test/computer_button_mapping.test.mjs",
+        "desktop:test/computer_double_click.test.mjs",
+        "desktop:test/computer_drag_motion.test.mjs",
+        "desktop:test/mouse_modifiers.test.mjs",
+        "desktop:test/special_keys.test.mjs"
+      ]
+    },
+    {
+      "id": "ordinary_desktop_binding_dialog_and_application_switch",
+      "coverage": [
+        "desktop:test/general_desktop_input.test.mjs",
+        "desktop:test/desktop_input_authority.test.mjs",
+        "desktop:test/desktop_owner_chain.test.mjs",
+        "desktop:test/local_app_launch.test.mjs"
+      ]
+    },
+    {
+      "id": "current_run_pdf_persistence_and_closeout",
+      "coverage": [
+        "backend:desktop_pdf_save_boundary.test.ts",
+        "backend:desktop_delivery_obligation.test.ts",
+        "desktop:test/desktop_pdf_destination.test.mjs"
+      ]
+    },
+    {
+      "id": "idle_screenshot_capacity_and_startup_maintenance",
+      "coverage": [
+        "backend:screenshot_history.test.ts",
+        "backend:image_capacity.test.ts",
+        "backend:image_retention.test.ts",
+        "backend:evidence_http_routes.test.ts",
+        "desktop:test/image_storage_preflight.test.js"
+      ]
+    },
+    {
+      "id": "provider_diagnostic_usage_and_cache_transport",
+      "coverage": [
+        "backend:desktop_provider_diagnostic.test.ts",
+        "backend:external_provider_lifecycle.test.ts",
+        "backend:desktop_prompt_cache.test.ts",
+        "backend:desktop_prompt_cache_transport.test.ts",
+        "desktop:test/provider_failure_diagnostic.test.js"
+      ]
     }
   ],
   "dynamic_runtime_test_classes": [
@@ -5841,9 +5973,12 @@
     "BootstrapReadRetryTests",
     "NativeProgramVersionTests",
     "NativeProgramCompilerTests",
-    "NativeCompileTransportTests"
+    "NativeCompileTransportTests",
+    "NativeInstanceSelectionTests"
   ],
   "javascript_tests": [
+    "app/operator-desktop/test/computer_text.test.mjs",
+    "app/operator-desktop/test/computer_text_key_stream.test.mjs",
     "app/operator-desktop/test/computer_pause_input.test.mjs",
     "package/operator-assistant-ui/document_navigation.test.mjs",
     "app/operator-desktop/test/new_document_handoff.test.mjs",

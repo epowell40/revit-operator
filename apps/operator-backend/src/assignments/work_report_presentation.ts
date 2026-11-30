@@ -31,9 +31,12 @@ export function workReportPresentation(snapshot: AssignmentSnapshotV2) {
       ? `${omitted.length} additional ${omitted.length === 1 ? 'note' : 'notes'} in Details.`
       : `${label}: ${summarize(omitted)}`);
   }
-  const evidence = checked.length ? `${checked.length} model change${checked.length === 1 ? '' : 's'} verified by current native readback.`
-    : 'No current native model-change check is recorded for this report.';
-  const details = [evidence, ...(refined.length ? [`${refined.length} earlier checked edit${refined.length===1?' was':'s were'} refined by later verified edits. The earlier proof remains historical.`] : []), 'Native checks cover the referenced changes. Other report claims are agent-authored; this is not independent certification of the entire task.',
+  const evidence = checked.length ? [`${checked.length} model change${checked.length === 1 ? '' : 's'} verified by current native readback.`]
+    : applied.length ? ['No current native model-change check is recorded for this report.'] : [];
+  const qualification = checked.length || refined.length
+    ? 'Native checks cover the referenced changes. Other report claims are agent-authored; this is not independent certification of the entire task.'
+    : 'Report claims are agent-authored; this is not independent certification of the entire task.';
+  const details = [...evidence, ...(refined.length ? [`${refined.length} earlier checked edit${refined.length===1?' was':'s were'} refined by later verified edits. The earlier proof remains historical.`] : []), qualification,
     ...[['Work reported', proposal.claimed_completed], ['Remaining work', proposal.remaining_work], ['Notes', proposal.uncertainties]]
       .filter(([,items]) => (items as readonly string[]).length)
       .map(([label,items]) => `### ${label}\n\n` + (items as readonly string[]).map(item => '- ' + item.replace(/\r?\n/g,'\n  ')).join('\n'))].join('\n\n');

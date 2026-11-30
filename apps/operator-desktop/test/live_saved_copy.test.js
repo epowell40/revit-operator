@@ -1,3 +1,4 @@
+import {imageCapacityResponse,dispatchControlResponse} from './fixtures/desktop_startup.mjs';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -24,7 +25,7 @@ test('the running conversation can show a checked copy while a model response is
  const desktop=await import('../server.js');
  const session='live-checked-copy',assignment='live-review-assignment';
  const file='Reviewed copy.rvt';
- let pauseNext,releaseNext,providerCalls=0;
+ let pauseNext,releaseNext,providerCalls=0,runId;
  const waitingForModel=new Promise(resolve=>{pauseNext=resolve;});
  const nextResponse=new Promise(resolve=>{releaseNext=resolve;});
  const context={revit:{schema:'revit-operator.context.v1',observed_at_utc:new Date().toISOString(),
@@ -33,15 +34,17 @@ test('the running conversation can show a checked copy while a model response is
    activeView:{id:45,name:'M001',type:'DrawingSheet'},selection:[]}}};
  desktop.configureOperatorDesktopTestHooks({computerRunTestHooks:{
   enableSidecarAssignment:true,ensureComputerBackendSession:async()=>session,buildHybridBackendContext:async()=>context,
-  resolveSemanticAecTransport:async()=>null,readBackendComputerConfig:async()=>({available:true,model:'gpt-6.1-terra',reasoning_effort:'medium',desktop_native_tools:true}),
+  resolveSemanticAecTransport:async()=>null,prepareComputerImageStorage:()=>desktop.prepareComputerImageStorage(async()=>imageCapacityResponse()),
+  readBackendComputerConfig:async()=>({available:true,model:'gpt-6.1-terra',reasoning_effort:'medium',desktop_native_tools:true}),
   captureScreenshot:async()=>'AAAA',tryFastConfirmedScheduleOpen:async()=>null,tryFastEnlargedPlanPlacementFromPrompt:async()=>null,
   tryFastSheetNameUpdate:async()=>null,tryFastSheetParameterUpdateFromPrompt:async()=>null,tryFastPanelParameterUpdateFromPrompt:async()=>null,
   retainAndProjectFunctionOutput:async(_call,output)=>({model_output:output.native_model_output,evidence_ref:null}),
   readBackendJson:async(route,opts)=>{
    const body=opts?.body?JSON.parse(opts.body):{};
    if(route==='/chat/intake')return {routing_status:'accepted',route:'task'};
-   if(route==='/api/agent-goal')return {goal:{id:assignment,work_budget:{requested_effect:'apply'}},
-    assignment_run:{kernel_version:2,assignment_id:assignment,run_id:body.assignment_run_id,generation:1}};
+   if(route==='/api/assignments/v2/'+assignment)return dispatchControlResponse({assignment_id:assignment,session_id:session,run_id:runId,generation:1});
+   if(route==='/api/agent-goal'){runId=body.assignment_run_id;return {goal:{id:assignment,work_budget:{requested_effect:'apply'}},
+    assignment_run:{kernel_version:2,assignment_id:assignment,run_id:body.assignment_run_id,generation:1}};}
    if(route.endsWith('/catalog'))return {schema:'operator.desktop-native-tools.v1',guidance:'Inspect the saved copy.',
     tools:[{type:'function',name:'native__revit_inspect_exported_files',description:'Inspect',parameters:{type:'object'},strict:false}]};
    if(route.endsWith('/desktop-native/call')){

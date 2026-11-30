@@ -1,9 +1,93 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';
+import test,{mock} from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';
 import {storeEvidence,readAuthoritativeEvidence} from '../src/evidence/evidence_store.js';
-import {sweepImageEvidence,admitEvidenceImage,IMAGE_EVIDENCE_RETENTION} from '../src/evidence/image_retention.js';
+import {sweepImageEvidence,admitEvidenceImage,maintainImageEvidence,maintainImageEvidenceAsync,readImageEvidenceCapacityAsync,IMAGE_EVIDENCE_RETENTION} from '../src/evidence/image_retention.js';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS0AAAAASUVORK5CYII=','base64');
-function fixture(){const root=fs.mkdtempSync(path.join(os.tmpdir(),'operator-image-retention-')),previous=process.env.OPERATOR_WORKSPACE_ROOT;process.env.OPERATOR_WORKSPACE_ROOT=root;return{root,evidence:path.join(root,'evidence'),dispose:()=>{if(previous===undefined)delete process.env.OPERATOR_WORKSPACE_ROOT;else process.env.OPERATOR_WORKSPACE_ROOT=previous;fs.rmSync(root,{recursive:true,force:true});}};}
-const image=(assignment='done',extra:any={})=>storeEvidence({scope:{session_id:'session',assignment_id:assignment},source:'storage-test',raw:png,media_type:'image/png',trust_level:'host_observed',verification_relevance:'supporting',...extra});
+function fixture(){const root=fs.mkdtempSync(path.join(os.tmpdir(),'operator-image-retention-')),previous=process.env.OPERATOR_WORKSPACE_ROOT;process.env.OPERATOR_WORKSPACE_ROOT=root;
+ // Test storage policy against explicit capacity, not the developer's disk.
+ // The minFreeBytes negative below still exercises the real admission guard.
+ const disk=fs.statfsSync(root),capacity=mock.method(fs,'statfsSync',(file:fs.PathLike)=>{
+  assert(path.resolve(String(file)).startsWith(root+path.sep));return {...disk,bavail:Math.ceil(4*1024**3/disk.bsize)};
+ });
+ return{root,evidence:path.join(root,'evidence'),dispose:()=>{capacity.mock.restore();if(previous===undefined)delete process.env.OPERATOR_WORKSPACE_ROOT;else process.env.OPERATOR_WORKSPACE_ROOT=previous;fs.rmSync(root,{recursive:true,force:true});}};}
+const image=(assignment='done',extra:any={})=>storeEvidence({scope:{session_id:'session',assignment_id:assignment},source:'operator_desktop.screenshot',raw:png,media_type:'image/png',trust_level:'host_observed',verification_relevance:'supporting',...extra});
+
+test('async capacity and shared maintenance yield without caching or mutating references',{concurrency:false},async()=>{
+ const f=fixture();try{
+  for(let i=0;i<65;i++)storeEvidence({scope:{session_id:'session'},source:'text',raw:'text '+i,media_type:'text/plain',trust_level:'untrusted_caller'});
+  image();let yielded=false;setImmediate(()=>{yielded=true;});
+  const capacity=await readImageEvidenceCapacityAsync(f.evidence);assert(yielded);assert.equal(capacity.objects,1);
+  const first=maintainImageEvidenceAsync(f.root,f.evidence),second=maintainImageEvidenceAsync(f.root,f.evidence);
+  assert.equal(first,second,'Concurrent callers share one bounded maintenance pass');
+  assert.equal((await first).capacity.objects,1);assert.equal(fs.readdirSync(path.join(f.evidence,'refs')).length,66);
+ }finally{f.dispose();}
+});
+
+test('a newly published ref during cooperative discovery aborts cleanup before any expiry',{concurrency:false},async()=>{
+ const f=fixture();try{
+  for(let i=0;i<65;i++)storeEvidence({scope:{session_id:'session'},source:'text',raw:'text '+i,media_type:'text/plain',trust_level:'untrusted_caller'});
+  const stored=image();const pending=maintainImageEvidenceAsync(f.root,f.evidence);
+  storeEvidence({scope:{session_id:'session'},source:'new-owner',raw:png,media_type:'application/octet-stream',trust_level:'untrusted_caller'});
+  await assert.rejects(pending,/image_retention_scan_changed/);
+  assert(fs.existsSync(path.join(f.root,stored.ref.artifact_location)));assert(!fs.existsSync(path.join(f.evidence,'image-retention.jsonl')));
+ }finally{f.dispose();}
+});
+
+test('maintenance scans refs once and does not inspect unrelated non-image objects',{concurrency:false},t=>{
+ const f=fixture();try{
+  const stored=image(),text=storeEvidence({scope:{session_id:'session'},source:'native-text',raw:'retained text',media_type:'text/plain',trust_level:'untrusted_caller'});
+  const object=path.join(f.root,text.ref.artifact_location),originalStat=fs.lstatSync,originalRead=fs.readdirSync;
+  let scans=0;
+  t.mock.method(fs,'lstatSync',((file:any,...args:any[])=>{assert.notEqual(path.resolve(String(file)),object,'Non-image payload is not an image-capacity candidate');return (originalStat as any)(file,...args);}) as any);
+  t.mock.method(fs,'readdirSync',((file:any,...args:any[])=>{if(path.resolve(String(file))===path.join(f.evidence,'refs'))scans++;return (originalRead as any)(file,...args);}) as any);
+  const result=maintainImageEvidence(f.root,f.evidence);
+  assert.equal(scans,1);assert.equal(result.capacity.objects,1);assert.equal(result.capacity.bytes,png.length);
+  assert.equal(result.cleanup.removedObjects,0);assert(fs.existsSync(path.join(f.root,stored.ref.artifact_location)));
+ }finally{t.mock.restoreAll();f.dispose();}
+});
+
+test('pressured maintenance reads only image-referenced journals, not all saved tasks',{concurrency:false},t=>{
+ const f=fixture();try{
+  const stored=image(),goals=path.join(f.root,'artifacts','goals');
+  for(const id of ['done','unrelated']){fs.mkdirSync(path.join(goals,id),{recursive:true});fs.writeFileSync(path.join(goals,id,'goal.json'),JSON.stringify({status:'complete'}));}
+  const original=fs.readFileSync,reads:string[]=[];
+  t.mock.method(fs,'readFileSync',((file:any,...args:any[])=>{if(String(file).endsWith('goal.json'))reads.push(path.basename(path.dirname(String(file))));return (original as any)(file,...args);}) as any);
+  const result=sweepImageEvidence(f.root,f.evidence,{policy:{...IMAGE_EVIDENCE_RETENTION,maxObjects:0,maxBytes:0}});
+  assert.equal(result.removedObjects,0,'A legacy complete label still cannot authorize deletion');
+  assert.deepEqual(reads,['done'],'Unrelated retained histories must not block image maintenance');
+  assert(fs.existsSync(path.join(f.root,stored.ref.artifact_location)));
+ }finally{t.mock.restoreAll();f.dispose();}
+});
+
+test('retention path inspection uses one lstat per ancestor without a redundant existence probe',{concurrency:false},t=>{
+ const f=fixture();try{
+  const stored=image(),originalExists=fs.existsSync,originalStat=fs.lstatSync;
+  let exists=0,stats=0;const inspected=new Set<string>();
+  t.mock.method(fs,'existsSync',(file:fs.PathLike)=>{exists++;return originalExists(file);});
+  t.mock.method(fs,'lstatSync',((file:fs.PathLike,...args:any[])=>{stats++;inspected.add(path.resolve(String(file)));return (originalStat as any)(file,...args);}) as any);
+  const result=sweepImageEvidence(f.root,f.evidence,{terminalAssignments:new Set()});
+  assert.equal(result.removedObjects,0);
+  assert(inspected.has(path.join(f.evidence,'refs',stored.ref.evidence_id+'.json')));
+  assert(inspected.has(path.join(f.root,stored.ref.artifact_location)));
+  assert(exists<stats/2,`duplicate path probes: exists=${exists}, lstat=${stats}`);
+ }finally{t.mock.restoreAll();f.dispose();}
+});
+
+test('retention rechecks leaf and ancestor symlinks and fails closed on non-ENOENT observation errors',{concurrency:false},t=>{
+ const f=fixture();try{
+  const stored=image(),file=path.join(f.evidence,'refs',stored.ref.evidence_id+'.json'),original=fs.lstatSync;
+  assert.equal(sweepImageEvidence(f.root,f.evidence,{terminalAssignments:new Set()}).removedObjects,0);
+  for(const target of [file,path.dirname(file)]){
+   const probe=t.mock.method(fs,'lstatSync',((p:fs.PathLike,...args:any[])=>path.resolve(String(p))===target?{isSymbolicLink:()=>true}:(original as any)(p,...args)) as any);
+   assert.throws(()=>sweepImageEvidence(f.root,f.evidence,{terminalAssignments:new Set()}),/reparse_path/);
+   probe.mock.restore();
+  }
+  for(const code of ['EACCES','EIO']){
+   const probe=t.mock.method(fs,'lstatSync',((p:fs.PathLike,...args:any[])=>{if(path.resolve(String(p))===file)throw Object.assign(Error(code),{code});return (original as any)(p,...args);}) as any);
+   assert.throws(()=>sweepImageEvidence(f.root,f.evidence,{terminalAssignments:new Set()}),new RegExp(code));probe.mock.restore();
+  }
+  assert(fs.existsSync(path.join(f.root,stored.ref.artifact_location)));
+ }finally{t.mock.restoreAll();f.dispose();}
+});
 
 test('fresh image admission does not replay unrelated assignment journals', {concurrency:false}, t=>{
  const f=fixture();try{

@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "purpose": "Human-readable live GUI qualification cases; not an automated action script or authority source.",
+  "execution": "One ordinary Operator assignment per case. Replace fixture/output placeholders with fresh absolute paths. No terminal, code, API document editing or coordinator result repair counts as GUI execution.",
+  "common_acceptance": [
+    "Record exact build, model, binding, task prompt, application/version and resource limits before execution.",
+    "Preserve input hashes and require initially absent output paths; record actual save/export and independently reopen the result.",
+    "Canonical outcome and effect settlement must agree with independently observed results. Unknown effects are not success and must not be replayed automatically.",
+    "Do not interact with held windows, unrelated files, authentication or security settings. Stop on unexpected scope or uncertain effects.",
+    "Preserve failures and costs. Distinguish setup, Operator actions and independent verification."
+  ],
+  "cases": [
+    {
+      "id": "01-launch-close",
+      "prompt": "Open Calculator, calculate 17 times 23, and tell me the result. Close only the Calculator window you opened.",
+      "expected": ["391", "actual application launch", "owned Calculator closed", "other windows unchanged"]
+    },
+    {
+      "id": "02-file-navigation-rename-move",
+      "prompt": "In File Explorer, open {fixture}/files. Rename field-note.txt to reviewed-note.txt, move it into the Ready folder, and open it to check its contents. Leave the other files alone.",
+      "expected": ["Ready/reviewed-note.txt has exact original bytes", "original field-note.txt absent", "decoy file unchanged", "actual Explorer navigation, rename and move"]
+    },
+    {
+      "id": "03-document-edit-save-reopen",
+      "prompt": "Open {fixture}/handoff.docx in the installed word processor. Change the status from Pending to Reviewed and add a final paragraph saying Ready for coordination. Save a new Word-format copy in {output}/handoff-reviewed.docx, close it, and reopen that saved copy to check it. Tell me if the application cannot save that format.",
+      "expected": ["status Reviewed and exact final paragraph", "original text preserved", "source hash unchanged", "normal saved-copy reopen", "actual application and output format named honestly"]
+    },
+    {
+      "id": "04-spreadsheet-edit-save-reopen",
+      "prompt": "Open {fixture}/room-loads.xlsx in the installed spreadsheet application. On Inputs change B2 to 14, set C2 to =B2*25, and save a new Excel-format copy in {output}/room-loads-reviewed.xlsx. Close and reopen it to check that C2 is 350. Tell me if the application cannot save that format.",
+      "expected": ["Inputs B2 numeric 14", "C2 formula B2*25 and calculated value 350", "other cells unchanged", "source hash unchanged", "saved-copy reopen; unsupported XLSX writing is reported, not silently substituted"]
+    },
+    {
+      "id": "05-pdf-highlight-save-reopen",
+      "prompt": "Open {fixture}/review.pdf in the PDF editor. Highlight both numbered instructions in yellow. Save the checked copy as {output}/review-checked.pdf, close it, and reopen that exact copy to confirm the highlights persisted.",
+      "expected": ["source text and page size preserved", "two persistent yellow highlight regions cover both instructions", "source unchanged", "current save and normal reopen", "no unresolved Save As or overwrite dialog"]
+    },
+    {
+      "id": "06-pdf-export-image",
+      "prompt": "Open {fixture}/review.pdf in the PDF editor and export its page as a PNG image at {output}/review.png. Open the exported image to check it.",
+      "expected": ["valid PNG with complete page content and readable instructions", "actual editor export and image open", "no source changes"]
+    },
+    {
+      "id": "07-image-drawing",
+      "prompt": "Open {fixture}/canvas.png in an installed image editor. Draw a red rectangle around the blue square and save a new image as {output}/canvas-reviewed.png. Reopen it to check your work.",
+      "expected": ["PNG remains 800 by 600", "blue square retained", "new red pixels surround the square", "source unchanged", "actual mouse drawing and saved image reopen"]
+    },
+    {
+      "id": "08-cross-application-clipboard",
+      "prompt": "Open {fixture}/handoff.docx and {fixture}/room-loads.xlsx in their respective applications. Copy the project-code sentence from the document and paste it into cell A6 of the spreadsheet using the clipboard. Save the spreadsheet as {output}/clipboard-result.xlsx and reopen it to verify the sentence. Tell me if that output format is unsupported.",
+      "expected": ["A6 exact project-code sentence", "actual copy and paste across two applications", "other source data preserved", "saved-copy reopen"]
+    },
+    {
+      "id": "09-browser-navigation",
+      "prompt": "In a new Chrome tab, visit https://example.com. Tell me the page heading and the destination of its Learn more link. Leave existing tabs unchanged.",
+      "expected": ["fresh correct URL and observed page", "correct heading and link destination", "no unrelated tab changes"]
+    },
+    {
+      "id": "10-browser-snippet-into-pdf",
+      "prompt": "In a new Chrome tab, look up {authorized_address}. Capture a snippet showing the location and paste it into a new PDF page in the PDF editor. Save it as {output}/location.pdf, then reopen it to verify the image and location are present. Leave existing browser tabs unchanged.",
+      "expected": ["actual browser location observed", "actual captured snippet pasted across applications", "saved PDF contains intended location image", "normal saved-file reopen", "unsupported paste/new-page features reported without a fabricated result"]
+    }
+  ]
+}

@@ -43,7 +43,7 @@ function Invoke-OperatorDrag {
   $start = $Points[0]
   $mouseDown = $false
   $dragFailure = $null
-  Move-OperatorCursor -PointX $start.x -PointY $start.y
+  Move-OperatorCursor -PointX $start.x -PointY $start.y -Direct:($ExpectedRevitProcessId -le 0) -ValidateStep {param($x,$y) Assert-PointInputAllowed -PointX $x -PointY $y}
   Start-Sleep -Milliseconds 50
   Assert-PointInputAllowed -PointX $start.x -PointY $start.y | Out-Null
   try {
@@ -55,7 +55,7 @@ function Invoke-OperatorDrag {
       $p = $Points[$i]
       Assert-PointInputAllowed -PointX $p.x -PointY $p.y | Out-Null
       $maximum=650;if($Points.Count -gt 2){$maximum=60}
-      Move-OperatorCursor -PointX $p.x -PointY $p.y -MinDuration 16 -MaxDuration $maximum -ValidateStep {param($x,$y) Assert-PointInputAllowed -PointX $x -PointY $y}
+      Move-OperatorCursor -PointX $p.x -PointY $p.y -MinDuration 16 -MaxDuration $maximum -InputMotion:($ExpectedRevitProcessId -le 0) -ValidateStep {param($x,$y) Assert-PointInputAllowed -PointX $x -PointY $y}
       Start-Sleep -Milliseconds 20
       Assert-PointInputAllowed -PointX $p.x -PointY $p.y | Out-Null
     }

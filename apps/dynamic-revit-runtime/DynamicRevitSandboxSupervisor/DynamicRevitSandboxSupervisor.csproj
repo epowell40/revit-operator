@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\revit-bridge-addin\RevitBridge.Common\NativeDiscoveryPaths.cs" Link="NativeDiscoveryPaths.cs" />
     <ProjectReference Include="..\DynamicRevitSdk\DynamicRevitSdk.csproj" />
     <ProjectReference Include="..\DynamicRevit.RuntimePackaging\DynamicRevit.RuntimePackaging.csproj" />
     <PackageReference Include="System.IO.Pipes.AccessControl" Version="5.0.0" />

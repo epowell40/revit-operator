@@ -1,3 +1,4 @@
+import {imageCapacityResponse} from './fixtures/desktop_startup.mjs';
 import {mkdtemp,rm,writeFile} from 'node:fs/promises';import os from 'node:os';
 import assert from 'node:assert/strict';import test from 'node:test';import {once} from 'node:events';import http from 'node:http';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';
 const appDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');const OPERATOR_TOKEN='synthetic-local-token';

@@ -3,6 +3,7 @@ import { operationUsesCurrentInputsV2 } from "./input_result_freshness.js";
 import { operationHasAppliedNativeArtifactV2 } from "./semantic_admissibility.js";
 import { appliedOperationHasVerifiedPostconditionV2 } from "./outcome.js";
 import { sameAssignmentBindingV2 } from "./identity.js";
+import {DESKTOP_PDF_READBACK,selectDesktopPdfArtifact} from './desktop_pdf_save.js';
 
 export interface AssignmentResultItemV2 {
   label: string;
@@ -69,8 +70,18 @@ export function resultObservationEligibilityV2(snapshot: AssignmentSnapshotV2, o
   const observation = snapshot.observations[observationId];
   const operation = observation ? snapshot.operations[observation.operation_id] : undefined;
   if (!observation || !operation || !sameAssignmentBindingV2(snapshot.current_binding, observation.binding)
-      || !["native-host", "dynamic-runtime"].includes(observation.authority)
       || operation.settlement_state !== "settled") return "ineligible";
+  if(observation.authority==='desktop-host'){
+    // Only the current independent readback may present a saved desktop file.
+    // Save receipts and content-only observations never acquire result authority.
+    if(operation.capability_id!==DESKTOP_PDF_READBACK||operation.requested_effect!=='read'
+      ||operation.result?.status!=='succeeded'||operation.persistent_effect!=='none'
+      ||!sameAssignmentBindingV2(operation.binding,snapshot.current_binding))return 'ineligible';
+    const proof=selectDesktopPdfArtifact(snapshot,String(operation.input.save_operation_id));
+    return proof&&operation.result.desktop_pdf_receipt?.readback?.observation_id===proof.readback?.observation_id
+      &&observation.raw_payload_hash===operation.result.raw_payload_hash?'result':'ineligible';
+  }
+  if(!["native-host", "dynamic-runtime"].includes(observation.authority))return 'ineligible';
   const applied = operation.requested_effect === "apply" ? operation
     : operation.verification_of_operation_id ? snapshot.operations[operation.verification_of_operation_id] : undefined;
   if (!operationUsesCurrentInputsV2(snapshot, operation) || (applied && !operationUsesCurrentInputsV2(snapshot, applied))) return "ineligible";
@@ -115,6 +126,11 @@ export function validateResultDeliveryV2(snapshot: AssignmentSnapshotV2, deliver
         || item.evidence_ref !== observation.raw_payload_ref || item.payload_hash !== observation.raw_payload_hash) {
       throw new Error("assignment_result_observation_ineligible");
     }
+    if(observation.authority==='desktop-host'&&(item.value_source==='deterministic_projection'
+      ||item.path.length!==4||item.path[0]!=='desktop_pdf_receipt'||item.path[1]!=='save'
+      ||!(item.path[2]==='file'&&['key','identity','sha256','bytes'].includes(String(item.path[3]))
+        ||item.path[2]==='intent'&&item.path[3]==='artifact_role')))
+      throw Error('desktop_pdf_result_select_verified_file_fields');
   }
   if (snapshot.spec.result_assessment_required && !delivery.assessment) throw new Error("assignment_result_assessment_required");
   if (delivery.assessment !== undefined) validateAssignmentAssessmentV2(delivery.assessment, delivery.items);

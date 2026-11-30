@@ -1,3 +1,4 @@
+import {imageCapacityResponse} from './fixtures/desktop_startup.mjs';
 import {runInNewContext} from 'node:vm';import {writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';import test,{after} from 'node:test';import {once} from 'node:events';import path from 'node:path';import {fileURLToPath,pathToFileURL} from 'node:url';import {mkdtemp,rm,readFile} from 'node:fs/promises';import os from 'node:os';
 const appDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -191,11 +192,18 @@ test("benchmark model-health route holds its fixture lease and blocks competing 
   assert.equal(gate.isBusy(), false);
 });
 
-test("computer run forwards GPT-6 selection rather than silently using the fallback", async (t) => {
+test("computer run forwards GPT-6.2 Sol selection rather than silently using the fallback", async (t) => {
   const desktop = await loadDelegatedDesktopModule("computer-run-gpt6-selection");
   const requests = [];
   desktop.configureOperatorDesktopTestHooks({ computerRunTestHooks: {
+    ...delegatedHooks(async(route,opts)=>{
+      if(route==='/api/agent-goal')return boundSidecarGoalResponse('model-selection',JSON.parse(opts.body),'active',{requestedEffect:'read'});
+      if(route==='/api/agent-goal/sidecar-settle')return {ok:true,goal:{id:'model-selection',status:'complete'}};
+      throw Error('Unexpected model-selection route '+route);
+    },async()=>{throw Error('No native effect in model selection fixture');}),
+    enableSidecarAssignment:true,
     resolveSemanticAecTransport: async () => null,
+    prepareComputerImageStorage:()=>desktop.prepareComputerImageStorage(async()=>imageCapacityResponse()),
     readBackendComputerConfig: async () => ({ available: true, model: "gpt-5.6-sol", reasoning_effort: "medium" }),
     captureScreenshot: async () => "AA==",
     requestComputerResponse: async (request) => {
@@ -213,14 +221,14 @@ test("computer run forwards GPT-6 selection rather than silently using the fallb
   const run = await fetch(`${baseUrl}/api/computer/run`, {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ prompt: "Summarize the desktop.", speed_settings: {
-      agent_model: "gpt-6-sol", agent_reasoning_effort: "medium"
+      agent_model: "gpt-6.2-sol", agent_reasoning_effort: "medium"
     } })
   });
   assert.equal(run.status, 200);
   await waitUntil(async () => !(await (await fetch(`${baseUrl}/api/computer/state`)).json()).running);
   const state = await (await fetch(`${baseUrl}/api/computer/state`)).json();
-  assert.equal(state.requestedSpeedSettings.agent_model, "gpt-6-sol");
-  assert.equal(requests[0]?.model, "gpt-6-sol");
+  assert.equal(state.requestedSpeedSettings.agent_model, "gpt-6.2-sol");
+  assert.equal(requests[0]?.model, "gpt-6.2-sol",state.error);
 });
 
 test("Sidecar refuses to execute when the backend omits canonical run binding", async () => {
@@ -722,10 +730,15 @@ test("Revit UI dialog requests reach computer observation without a deterministi
   const prompt = "Use computer use to open Revit's Print dialog for the current view, inspect and report the selected printer and print range, then Cancel the dialog and verify that Revit is usable again. Do not submit a print job or modify the model.";
   assert.equal(desktop.revitLaunchDirective(prompt), "");
   assert.equal(desktop.parseRevitLaunchRequest(prompt), null);
+  await desktop.beginSidecarComputerAssignment(prompt,[],{
+    ensureComputerBackendSession:async()=>'dialog-session',
+    readBackendJson:async(_route,opts)=>boundSidecarGoalResponse('dialog-observation',JSON.parse(opts.body),'active',{requestedEffect:'read'})
+  });
   let launches = 0;
   let captures = 0;
   let requests = 0;
   await assert.rejects(desktop.executeComputerLoopForTest(prompt, {
+    prepareComputerImageStorage:()=>desktop.prepareComputerImageStorage(async()=>imageCapacityResponse()),
     readBackendComputerConfig: async () => ({available:true, model:"mock", reasoning_effort:"low"}),
     tryFastEnlargedPlanPlacementFromPrompt: async () => null,
     parseFastSheetNameCapsFollowup: () => null,

@@ -1,4 +1,5 @@
 import { REUSED_DETAIL_GUIDANCE } from "./brains/redline_package_guidance.js";
+import OpenAI from 'openai';
 import { imageInputManifest, retainImageInputDelivery } from './desktop_image_delivery.js';
 import { parseProviderResponseUsageV1, type ProviderResponseUsageV1 } from "@revitoperator/assignment-kernel-v2-contracts/provider-turn-usage";
 import { createOpenAiClient, resolveOpenAiApiKey } from "./openai_client.js";
@@ -28,7 +29,7 @@ import {withSerializedProviderTurn} from './provider_turn_queue.js';
 import {prepareDesktopProviderInput,desktopModelInputPackage,desktopResponseOwnsContext,desktopCompactionThreshold} from './desktop_response_store.js';
 import {resolveOpenAiDataPolicy} from './openai_data_policy.js';
 import {getWorkspaceRoot} from './workspace.js';
-import {desktopToolHistoryCache,boundedPromptCacheDiagnostic} from './desktop_prompt_cache.js';
+import {desktopToolHistoryCache,boundedPromptCacheDiagnostic,desktopInstructionPrefix} from './desktop_prompt_cache.js';
 import {desktopNativeInteractionTools,retainNativeInteractiveProviderResponse,withDesktopNativeProviderReadiness} from './assignments/desktop_native_tools.js';
 import {assertExternalDesktopModel, availableExternalDesktopModels, externalDesktopProvider,
   ExternalDesktopResponseError, requestExternalDesktopModel} from './external_desktop_models.js';
@@ -78,16 +79,20 @@ export function getDesktopComputerProviderErrorReceipt(error: unknown): ModelCal
 type ProviderFailureDiagnostic = {
   status: number | null; type: string | null; reason: string;
   parameter: string | null; request_id: string | null;
+  failure_kind: 'timeout' | 'connection' | 'aborted' | 'http' | 'response_parse' | 'unclassified';
+  transport_code: string | null;
 };
 
 // Only this bound relay can attest that its provider callback was never entered.
 // Error text, foreign objects and failures after invocation cannot acquire it.
 const unstartedProviderRequests = new WeakMap<ExternalProviderAdmissionError, ProviderResponseUsageV1>();
 /** Content-free troubleshooting only. Neither a retry grant nor task/effect proof. */
-function providerFailureDiagnostic(cause: unknown): ProviderFailureDiagnostic {
+export function providerFailureDiagnostic(cause: unknown): ProviderFailureDiagnostic {
   const value = cause && typeof cause === 'object' ? cause as Record<string, unknown> : {};
-  const message = typeof value.message === 'string' && value.message.length <= 8192 ? value.message : '';
-  const requestId = value.requestID ?? value.request_id;
+  const field = (key: string): unknown => { try { return value[key]; } catch { return undefined; } };
+  const rawMessage = field('message'), status = field('status'), type = field('type'), param = field('param');
+  const message = typeof rawMessage === 'string' && rawMessage.length <= 8192 ? rawMessage : '';
+  const requestId = field('requestID') ?? field('request_id');
   const reasons: [RegExp, string][] = [
     [/computer tool cannot use multiple image inputs/i, 'computer_multiple_image_inputs'],
     [/provided without its required ['"]reasoning['"] item/i, 'missing_reasoning_item'],
@@ -98,11 +103,34 @@ function providerFailureDiagnostic(cause: unknown): ProviderFailureDiagnostic {
     [/(?:invalid image|invalid_image)/i, 'invalid_image'],
     [/unsupported parameter/i, 'unsupported_parameter']
   ];
+  // SDK transport subclasses inherit name='Error'. Inspect actual identities,
+  // never constructor-name/message guesses. Retain only allowlisted codes,
+  // not arbitrary messages, addresses, headers, bodies or stack traces.
+  const failure_kind: ProviderFailureDiagnostic['failure_kind'] =
+    cause instanceof OpenAI.APIConnectionTimeoutError ? 'timeout' :
+    cause instanceof OpenAI.APIUserAbortError ? 'aborted' :
+    cause instanceof OpenAI.APIConnectionError ? 'connection' :
+    cause instanceof OpenAI.APIError ? 'http' :
+    cause instanceof SyntaxError ? 'response_parse' : 'unclassified';
+  const codes = new Set(['ECONNRESET','ECONNREFUSED','ENOTFOUND','EAI_AGAIN','ETIMEDOUT',
+    'UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET',
+    'CERT_HAS_EXPIRED','DEPTH_ZERO_SELF_SIGNED_CERT','UNABLE_TO_VERIFY_LEAF_SIGNATURE','ERR_TLS_CERT_ALTNAME_INVALID']);
+  let transport_code: string | null = null;
+  const seen = new Set<unknown>();
+  for (let node: unknown = cause, depth = 0; node && typeof node === 'object' && depth < 4 && !seen.has(node); depth++) {
+    seen.add(node);
+    try {
+      const code = (node as Record<string, unknown>).code;
+      if (typeof code === 'string' && codes.has(code) && transport_code === null) transport_code = code;
+      node = (node as Record<string, unknown>).cause;
+    } catch { break; }
+  }
   return {
-    status: Number.isInteger(value.status) && Number(value.status) >= 400 && Number(value.status) <= 599 ? Number(value.status) : null,
-    type: ['invalid_request_error', 'authentication_error', 'permission_error', 'rate_limit_error', 'server_error'].includes(String(value.type)) ? String(value.type) : null,
+    failure_kind, transport_code,
+    status: typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599 ? status : null,
+    type: typeof type === 'string' && ['invalid_request_error', 'authentication_error', 'permission_error', 'rate_limit_error', 'server_error'].includes(type) ? type : null,
     reason: reasons.find(([pattern]) => pattern.test(message))?.[1] ?? 'unclassified',
-    parameter: typeof value.param === 'string' && /^(?:input|tools|previous_response_id|context_management|model|reasoning)(?:\[\d{1,5}\]|\.(?:content|type|image_url|output|call_id|name|parameters|compact_threshold|effort)){0,6}$/.test(value.param) ? value.param : null,
+    parameter: typeof param === 'string' && /^(?:input|tools|previous_response_id|context_management|model|reasoning)(?:\[\d{1,5}\]|\.(?:content|type|image_url|output|call_id|name|parameters|compact_threshold|effort)){0,6}$/.test(param) ? param : null,
     request_id: typeof requestId === 'string' && /^req_[A-Za-z0-9]{1,96}$/.test(requestId) ? requestId : null
   };
 }
@@ -267,7 +295,8 @@ export async function relayDesktopComputerResponse(rawBody: unknown,
   const cache=desktopToolHistoryCache(body.input,model,Boolean(internal.cacheToolHistory&&!body.previous_response_id));
   const cacheOptions=cache.options&&internal.comparisonResponseId&&/^resp_[A-Za-z0-9]{1,200}$/.test(internal.comparisonResponseId)
     ? {...cache.options,comparison_response_id:internal.comparisonResponseId}:cache.options;
-  const contextPackage = {...desktopModelInputPackage({...body,input:cache.input,instructions}),prompt_cache:cache.diagnostic};
+  const wire = desktopInstructionPrefix(cache.input,instructions,model,Boolean(internal.cacheToolHistory&&!body.previous_response_id));
+  const contextPackage = {...desktopModelInputPackage({...body,input:wire.input,instructions:wire.instructions}),prompt_cache:cache.diagnostic,instruction_cache:wire.diagnostic};
   let response: unknown;
   try {
     if (alternate && body.previous_response_id) throw Error('external_model_exact_input_window_required');
@@ -284,9 +313,9 @@ export async function relayDesktopComputerResponse(rawBody: unknown,
       // long-context price boundary; this does not grant task calls or tokens.
       context_management: [{ type: "compaction", compact_threshold: desktopCompactionThreshold(model, contextPackage.input_utf8_bytes) }],
       include: ['reasoning.encrypted_content'],
-      instructions,
+      instructions:wire.instructions,
       tools: body.tools,
-      input: cache.input,
+      input: wire.input,
       ...(cacheOptions?{prompt_cache_options:cacheOptions}:{}),
       previous_response_id: body.previous_response_id
     } as any);

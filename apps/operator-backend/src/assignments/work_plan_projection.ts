@@ -1,4 +1,4 @@
-import { inspectionIsCurrentV2, workPlanItemDeferredV2 } from "../domain/assignment-kernel/work_plan.js";
+import { inspectionIsCurrentV2, workPlanItemDeferredV2,workPlanItemPendingV2 } from "../domain/assignment-kernel/work_plan.js";
 import { projectCompactWorkPlanLocationV2 } from '../domain/assignment-kernel/work_plan_location.js';
 import { advisoryVerificationV2 } from "../domain/assignment-kernel/execution_policy.js";
 import type { AssignmentSnapshotV2 } from "../domain/assignment-kernel/snapshot.js";
@@ -7,6 +7,32 @@ import { appliedOperationHasVerifiedPostconditionV2, verificationOperationHasVer
 import { verifiedNativeWorkTargetIdentitiesV2 } from '../domain/assignment-kernel/verified_work_targets.js';
 import { sameAssignmentBindingV2 } from '../domain/assignment-kernel/identity.js';
 import { deletionRequestV2 } from '../verification/deletion_contract_v2.js';
+import {DESKTOP_PDF_SAVE,selectDesktopPdfArtifact,validDesktopPdfIntent} from '../domain/assignment-kernel/desktop_pdf_save.js';
+
+/** Bounded current canonical evidence for the existing next-request context.
+ * This does not discover omitted scope, certify engineering, or authorize input. */
+export function projectCheckedPdfProgress(snapshot:AssignmentSnapshotV2) {
+  const saves=Object.values(snapshot.operations).filter(op=>op.capability_id===DESKTOP_PDF_SAVE
+    &&sameAssignmentBindingV2(op.binding,snapshot.current_binding)
+    &&validDesktopPdfIntent(op.input.desktop_pdf_intent)&&op.input.desktop_pdf_intent.artifact_role==='checked-markup')
+    .sort((a,b)=>(b.admitted_assignment_version??0)-(a.admitted_assignment_version??0));
+  const required=snapshot.work_plan?.items.filter(item=>item.artifact?.role==='checked-markup')??[];
+  const hashes=[...new Set([...required.map(item=>item.artifact!.source_sha256),...saves.map(op=>(op.input.desktop_pdf_intent as {source_sha256:string}).source_sha256)])];
+  const rows=hashes.map(source_sha256=>{
+    const op=saves.find(op=>(op.input.desktop_pdf_intent as {source_sha256:string}).source_sha256===source_sha256);
+    const proof=op?selectDesktopPdfArtifact(snapshot,op.operation_id):null;
+    const obligations=required.filter(item=>item.artifact!.source_sha256===source_sha256);
+    const pending=obligations.filter(item=>workPlanItemPendingV2(snapshot,item));
+    return {source_sha256,required_items:obligations.map(i=>i.item_id),pending_items:pending.map(i=>i.item_id),
+      stage:proof?'persisted_and_read_back':!op?'save_not_attempted':op.persistent_effect==='none'?'save_not_completed':'readback_unverified',
+      save_operation_id:op?.operation_id??null,
+      ...(proof?{file:proof.save.file}:{}),
+      scope_complete:false as const};
+  });
+  const items:typeof rows=[];
+  for(const row of rows){if(items.length>=8||Buffer.byteLength(JSON.stringify([...items,row]),'utf8')>12000)break;items.push(row);}
+  return {schema:'operator.checked-pdf-progress.v1' as const,items,total:rows.length,truncated:items.length<rows.length};
+}
 
 /** Actionable pointers derived from verified dependencies, never inspection
  * proof. Keep the final semantic/preservation comparison and owner review. */
@@ -83,12 +109,12 @@ export function boundedWorkPlanPage<T>(rows: readonly T[], start: number, byteBu
 
 export function projectWorkPlan(plan: AssignmentWorkPlanV2 | undefined, start?: number, assumptionStart = 0, snapshot?: AssignmentSnapshotV2) {
   if (!plan) return null;
-  const current = (item: AssignmentWorkPlanV2["items"][number]) => Boolean(item.completed_at && (item.kind !== "inspection" || !snapshot || inspectionIsCurrentV2(snapshot,item)));
+  const current = (item: AssignmentWorkPlanV2["items"][number]) => snapshot?!workPlanItemPendingV2(snapshot,item):Boolean(item.completed_at);
   const firstPending = plan.items.findIndex(item => !current(item));
   const claimed = (id: string) => {
     if (!snapshot || !advisoryVerificationV2(snapshot)) return false;
     const item = plan.items.find(candidate => candidate.item_id === id);
-    if (!item || workPlanItemDeferredV2(item)) return false;
+    if (!item || item.artifact || workPlanItemDeferredV2(item)) return false;
     const claims = (snapshot.work_plan_claims ?? []).filter(claim => claim.item_id === id);
     const deferral = item.deferrals?.at(-1);
     if (!deferral) return claims.length > 0;
@@ -104,6 +130,7 @@ export function projectWorkPlan(plan: AssignmentWorkPlanV2 | undefined, start?: 
   const scopeBudget = 4000;
   const scopeRows = plan.items.map((item,index) => {
     const row = { item_id: item.item_id, review_ref:`R${index+1}`,
+      ...(item.artifact?{artifact:item.artifact}:{}),
       ...(workPlanItemDeferredV2(item)?{question_ref:`Q${index+1}`} : {}), description: item.location_history?.at(-1)?.drafting?item.description.slice(0,160):item.description,
       source_basis: item.location_history?.at(-1)?.drafting?item.source_basis.slice(0,160):item.source_basis, kind: item.kind ?? "edit", depends_on: item.depends_on ?? [], waiting_on: waiting(item),
       ...(item.location_history?.length ? {location_hint:projectCompactWorkPlanLocationV2(item,snapshot)} : {}),

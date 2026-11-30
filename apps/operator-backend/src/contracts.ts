@@ -3,6 +3,7 @@ export const OPERATOR_BACKEND_CONTRACT_VERSION = "operator.backend.v1";
 import type { EvidenceProjectionV1, EvidenceRefV1 } from "./evidence/evidence_ref.js";
 import type { AssignmentSnapshotV2 } from "./domain/assignment-kernel/index.js";
 import type { TerminalResultV2 } from "./assignments/assignment_kernel_v2_terminal_result.js";
+import type { ProviderServiceTierV1 } from "@revitoperator/assignment-kernel-v2-contracts";
 
 export type HttpMethod = "GET" | "POST";
 
@@ -119,6 +120,8 @@ export type ModelCallReceipt = {
   duration_ms: number | null;
   success: boolean;
   response_status: string | null;
+  /** Allowlisted tier explicitly returned by the provider; never inferred from request/defaults. */
+  service_tier?: ProviderServiceTierV1;
   error_code: string | null;
   tokens: ModelCallTokenUsage;
   usage_source?: "responses_api_response" | "responses_api_raw_completion";

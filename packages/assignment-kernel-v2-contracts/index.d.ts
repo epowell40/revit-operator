@@ -5,6 +5,9 @@ export * from "./native-artifact.js";
 export * from "./native-completion.js";
 export * from "./input-schema-gap.js";
 export * from "./native-affected-targets.js";
+export type ProviderServiceTierV1 = "auto" | "default" | "flex" | "scale" | "priority" | "fast" | "ultrafast";
+/** Validate explicit response metadata; does not infer pricing or a requested tier. */
+export function isProviderServiceTierV1(value: unknown): value is ProviderServiceTierV1;
 export const ASSIGNMENT_KERNEL_V2_SESSION_INDEX_SCHEMA: "revit-operator.assignment-kernel-session-index/v2";
 export const ASSIGNMENT_KERNEL_V2_SESSION_INDEX_RESPONSE_SCHEMA: "revit-operator.assignment-kernel-session-index-response/v2";
 export const ASSIGNMENT_KERNEL_V2_SESSION_INDEX_FIELD: "assignment_kernel_v2_session_index";
