@@ -42,7 +42,7 @@ test('launch preflight verifies the whole sealed app payload and rejects mutatio
   const files=['OwnedScratchEditor.exe','OwnedScratchEditor.dll','OwnedScratchEditor.deps.json','OwnedScratchEditor.runtimeconfig.json'].map(name=>{
    const bytes=Buffer.from('test bytes: not executable');fs.writeFileSync(path.join(directory,name),bytes);return {name,sha256:createHash('sha256').update(bytes).digest('hex')};
   });
-  const manifest={kind:'operator.owned-scratch-build.v1',directory,files};assert.equal(await verifyOwnedScratchBuild(manifest),directory);
+  const manifest={kind:'operator.owned-scratch-build.v1',directory,files};assert.equal(await verifyOwnedScratchBuild(manifest),fs.realpathSync(directory));
   fs.writeFileSync(path.join(directory,files[1].name),'changed');await assert.rejects(verifyOwnedScratchBuild(manifest),/payload_changed/);
   await assert.rejects(verifyOwnedScratchBuild({...manifest,files:files.slice(1)}),/sealed_build_required/);
  }finally{for(const name of fs.readdirSync(directory))fs.unlinkSync(path.join(directory,name));fs.rmdirSync(directory);}
