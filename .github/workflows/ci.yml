@@ -77,6 +77,9 @@ jobs:
       - name: Build sibling MCP server for backend integration tests
         working-directory: apps/mcp-server
         run: npm ci && npm run build
+      - name: Install Sidecar dependencies for cross-component integration tests
+        working-directory: apps/operator-desktop
+        run: npm ci
       - run: npm ci
       - run: npm run build
       - run: npm test
