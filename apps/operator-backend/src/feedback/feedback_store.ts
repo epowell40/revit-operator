@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { diagnosticId } from "../persistence/diagnostic_identity.js";
 import path from "node:path";
 import { ensureWorkspaceLayout } from "../workspace.js";
 import { atomicAppendJsonlLine } from "../persistence/jsonl.js";
@@ -59,6 +60,7 @@ export function appendFeedbackAndMaybePromote(args: {
 
   const session_id = (args.session_id ?? "").toString().trim();
   if (!session_id) throw new Error("Missing session_id");
+  diagnosticId(session_id);
   const taskBinding=validateFeedbackTaskBinding(session_id,args.task_binding);
 
   const ratingRaw = (args.rating ?? "").toString().trim().toLowerCase();
