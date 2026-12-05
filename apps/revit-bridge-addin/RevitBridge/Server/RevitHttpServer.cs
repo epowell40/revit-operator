@@ -38,6 +38,7 @@ namespace RevitBridge.Server
         private OperatorNativeCompletionStore? _nativeCompletionStore;
         private bool _isRunning;
         private string _activeUrl = "";
+        internal string ActiveUrl => _activeUrl;
         private string _nativeTransportEpoch = "";
         private bool _ownsActiveDiscoveryReceipt;
         private const string DefaultUrl = "http://127.0.0.1:5000/";
@@ -56,6 +57,9 @@ namespace RevitBridge.Server
                 { "/revit/dynamic-runtime/bootstrap", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicRuntimeBootstrapHandler() },
                 { "/revit/dynamic-runtime/register", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicRuntimeRegistrationHandler() },
                 { "/revit/dynamic-runtime/snapshot", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicRuntimeSnapshotHandler() },
+                { "/revit/dynamic-runtime/native-program-prepare-v1", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicNativeProgramPreparationHandler(RevitDocumentChangeObservations.CaptureVersion) },
+                { "/revit/dynamic-runtime/native-program-read-v1", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicNativeProgramExecutionHandler(RevitDocumentChangeObservations.CaptureVersion, true) },
+                { "/revit/dynamic-runtime/native-program-apply-v1", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicNativeProgramExecutionHandler(RevitDocumentChangeObservations.CaptureVersion, false, (app, result) => RevitBridge.Logic.NativeProgramEffectObservation.AttachCommitted(app, result, RevitDocumentChangeObservations.CaptureVersion)) },
                 { "/revit/dynamic-runtime/preview", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicRuntimePreviewHandler() },
                 { "/revit/dynamic-runtime/authorize-apply", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicRuntimeApplyAuthorizationHandler() },
                 { "/revit/dynamic-runtime/apply", new RevitBridge.Logic.Handlers.DynamicRuntime.DynamicRuntimeApplyHandler() },
@@ -107,6 +111,7 @@ namespace RevitBridge.Server
                 { "/revit/inspect-drawing-spec", new InspectDrawingSpecHandler() },
                 { "/revit/inspect-excel-source", new InspectExcelSourceHandler() },
                 { "/revit/import-vector-detail", new ImportVectorDetailHandler() },
+                { "/revit/import-vector-annotations", new ImportVectorAnnotationsHandler() },
                 { "/revit/inspect-vector-detail", new InspectVectorDetailHandler() },
                 { "/revit/import-excel-output", new ImportExcelOutputHandler() },
                 { "/revit/inspect-excel-import", new InspectExcelImportHandler() },
@@ -131,7 +136,7 @@ namespace RevitBridge.Server
                 { "/revit/create-family-instance", new CreateFamilyInstanceHandler() },
 
                 // EPIC-0002: Safety primitives (Plan / Apply / Validate) + element summary ("Eyes/Hands")
-                { "/revit/get-element-summary", new GetElementSummaryHandler() },
+                { "/revit/get-element-summary", new RevitBridge.Logic.Handlers.GetElementSummaryHandler(RevitDocumentChangeObservations.CaptureVersion) },
                 { "/revit/transaction-plan", new TransactionPlanHandler() },
                 { "/revit/transaction-apply", new TransactionApplyHandler() },
                 { "/revit/transaction-validate", new TransactionValidateHandler() },
@@ -178,6 +183,7 @@ namespace RevitBridge.Server
                 { "/revit/create-mep-route", new CreateMepRouteHandler() },
                 { "/revit/connect-mep-branch", new ConnectMepBranchHandler() },
                 { "/revit/connect-existing-mep-branch", new ConnectExistingMepBranchHandler() },
+                { "/revit/place-mep-accessory-interactively", new RevitBridge.Logic.Handlers.MEP.PlaceMepAccessoryInteractivelyHandler() },
                 { "/revit/connect-mep-elements", new RevitBridge.Logic.Handlers.MEP.ConnectMepElementsHandler() },
                 { "/revit/create-pipe-between-connectors", new RevitBridge.Logic.Handlers.MEP.CreatePipeBetweenConnectorsHandler() },
                 { "/revit/existing-conditions-mep-draft-workflow", new RevitBridge.Logic.Handlers.MEP.ExistingConditionsMepDraftWorkflowHandler() },
@@ -257,6 +263,8 @@ namespace RevitBridge.Server
 
                 { "/revit/edit-family-from-instance", new EditFamilyFromInstanceHandler() },
                 { "/revit/inspect-family-content", new InspectFamilyContentHandler() },
+                { "/revit/inspect-family-label-styles", new InspectFamilyLabelStylesHandler() },
+                { "/revit/set-family-label-style", new SetFamilyLabelStyleHandler() },
                 { "/revit/find-family-text-notes", new FindFamilyTextNotesHandler() },
                 { "/revit/set-text-note-text", new SetTextNoteTextHandler() },
                 { "/revit/reload-family-edit-session", new ReloadFamilyEditSessionHandler() },
@@ -306,6 +314,7 @@ namespace RevitBridge.Server
         {
             if (_isRunning) return;
             WriteStartupLog("HTTP server Start begin.");
+            NativeDiscoveryPaths.SelectedInstanceId(); // Validate before binding a listener.
             _nativeTransportEpoch = OperatorNativeTransportCodec.CreateServerEpoch();
 
             foreach (var candidateUrl in ResolveCandidateUrls())
@@ -394,9 +403,7 @@ namespace RevitBridge.Server
         {
             try
             {
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RevitOperator");
+                var root = NativeDiscoveryPaths.DirectoryPath();
                 Directory.CreateDirectory(root);
                 File.WriteAllText(Path.Combine(root, "bridge_url.txt"), (url ?? "").TrimEnd('/') + Environment.NewLine);
             }
@@ -407,9 +414,7 @@ namespace RevitBridge.Server
         {
             try
             {
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RevitOperator");
+                var root = NativeDiscoveryPaths.DirectoryPath();
                 Directory.CreateDirectory(root);
                 var receipt = JsonSerializer.Serialize(new
                 {
@@ -448,9 +453,7 @@ namespace RevitBridge.Server
                         pid = process.Id,
                         created_utc = process.StartTime.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)
                     });
-                    var root = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "RevitOperator");
+                    var root = NativeDiscoveryPaths.DirectoryPath();
                     Directory.CreateDirectory(root);
                     var receiptPath = Path.Combine(root, "bridge_listener_identity.v1.json");
                     var pendingPath = receiptPath + ".pending";
@@ -468,17 +471,33 @@ namespace RevitBridge.Server
             catch { }
         }
 
+        private static void WriteActiveAuthorityReceipt(string url, string serverEpoch)
+        {
+            var instanceId = NativeDiscoveryPaths.SelectedInstanceId();
+            if (instanceId == null) return;
+            var receipt = JsonSerializer.Serialize(new
+            {
+                schema = "revit-operator.native-instance-authority.v1",
+                instance_id = instanceId,
+                workspace_root = Path.GetFullPath(WorkspacePaths.GetWorkspaceRootPath()).TrimEnd(Path.DirectorySeparatorChar).ToLowerInvariant(),
+                url = url.TrimEnd('/'), server_epoch = serverEpoch
+            });
+            var receiptPath = Path.Combine(NativeDiscoveryPaths.DirectoryPath(), "bridge_authority.v1.json");
+            var pendingPath = receiptPath + ".pending";
+            File.WriteAllText(pendingPath, receipt + Environment.NewLine);
+            if (File.Exists(receiptPath)) File.Replace(pendingPath, receiptPath, null);
+            else File.Move(pendingPath, receiptPath);
+        }
+
         private static bool TryPublishActiveDiscoveryReceipts(string url, string serverEpoch)
         {
             var ownsMutex = false;
             Mutex? mutex = null;
             try
             {
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RevitOperator");
+                var root = NativeDiscoveryPaths.DirectoryPath();
                 Directory.CreateDirectory(root);
-                mutex = new Mutex(false, DiscoveryMutexName);
+                mutex = new Mutex(false, NativeDiscoveryPaths.MutexName());
                 try
                 {
                     ownsMutex = mutex.WaitOne(TimeSpan.FromSeconds(5));
@@ -495,6 +514,7 @@ namespace RevitBridge.Server
                 WriteActiveUrlFile(url);
                 WriteActiveTransportReceipt(url, serverEpoch);
                 WriteActiveListenerIdentityReceipt(url, serverEpoch);
+                WriteActiveAuthorityReceipt(url, serverEpoch);
                 return true;
             }
             catch { return false; }
@@ -514,7 +534,7 @@ namespace RevitBridge.Server
             Mutex? mutex = null;
             try
             {
-                mutex = new Mutex(false, DiscoveryMutexName);
+                mutex = new Mutex(false, NativeDiscoveryPaths.MutexName());
                 try
                 {
                     ownsMutex = mutex.WaitOne(TimeSpan.FromSeconds(5));
@@ -525,9 +545,7 @@ namespace RevitBridge.Server
                 }
                 if (!ownsMutex) return;
 
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RevitOperator");
+                var root = NativeDiscoveryPaths.DirectoryPath();
                 var listenerPath = Path.Combine(root, "bridge_listener_identity.v1.json");
                 if (!IsExactDiscoveryOwner(listenerPath, url, serverEpoch)) return;
 
@@ -536,6 +554,11 @@ namespace RevitBridge.Server
                 File.Delete(Path.Combine(root, "bridge_transport.v1.json.pending"));
                 File.Delete(listenerPath);
                 File.Delete(listenerPath + ".pending");
+                if (NativeDiscoveryPaths.SelectedInstanceId() != null)
+                {
+                    File.Delete(Path.Combine(root, "bridge_authority.v1.json"));
+                    File.Delete(Path.Combine(root, "bridge_authority.v1.json.pending"));
+                }
             }
             catch { }
             finally
@@ -948,6 +971,13 @@ namespace RevitBridge.Server
                             throw new ArgumentException(workbookError);
                     }
 
+                    if (path == "/revit/save-family-doc")
+                    {
+                        using var familySaveRequest = JsonDocument.Parse(body);
+                        if (!OperatorFamilySavePath.TryValidateRequest(WorkspacePaths.GetWorkspaceRootPath(), familySaveRequest.RootElement, out var familySaveError))
+                            throw new ArgumentException(familySaveError);
+                    }
+
                     // Support GET query-string style for documentation endpoints (human/tooling convenience).
                     // Operator tool calls from the agent typically use POST bodies (no query support in action runner).
                     var isDocEndpoint =
@@ -972,6 +1002,7 @@ namespace RevitBridge.Server
                     }
                     else
                     {
+                        OperatorDialogComputerUse.RequireReadyForNativeModelOpen(effectiveMethod, path);
                         var risk = GetRequestRisk(effectiveMethod, path, body);
                         var deadline = OperatorActionDeadlinePolicy.Resolve(effectiveMethod, path, risk.ToString());
                         using var localDeadline = new CancellationTokenSource(deadline.Budget);
@@ -1020,7 +1051,9 @@ namespace RevitBridge.Server
                                     try
                                     {
                                         nativeDispatchStarted = true;
-                                        nativeResult = handler.Handle(app, dispatchBody).GetAwaiter().GetResult();
+                                        nativeResult = handler is IInteractiveRequestHandler interactive
+                                            ? interactive.HandleInteractive(app, dispatchBody, localDeadline.Token).GetAwaiter().GetResult()
+                                            : handler.Handle(app, dispatchBody).GetAwaiter().GetResult();
                                     }
                                     catch (Exception error) when (executionStart?.Phase == "apply"
                                         || laboratoryMoveExecutionStart?.Phase == "apply")
@@ -1081,7 +1114,8 @@ namespace RevitBridge.Server
                                 },
                                 localDeadline.Token,
                                 correlationId,
-                                "http:" + effectiveMethod + ":" + path);
+                                "http:" + effectiveMethod + ":" + path,
+                                externalEventOnly: RevitEventService.RequiresExternalEvent(effectiveMethod, path));
                         }
                         catch (OperationCanceledException ex) when (localDeadline.IsCancellationRequested)
                         {

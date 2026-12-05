@@ -1,6 +1,7 @@
 import { readJsonWithBackup as readJson } from "./content_verified_projection.js";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { renameStagedFile } from '../rename_staged_file.js';
 import path from "node:path";
 import { ensureWorkspaceLayout } from "../workspace.js";
 import { listCachedGoals, observeListedGoal, resetGoalListCaches } from "./list_cache.js";
@@ -267,22 +268,7 @@ function writeJson(filePath: string, value: unknown): void {
     fs.closeSync(handle);
     handle = null;
     if (fs.existsSync(filePath)) fs.copyFileSync(filePath, backupPath);
-    // Windows can hold a reader's destination handle briefly while a large
-    // goal journal is being inspected. Preserve the same temp and backup and
-    // retry only that transient replace; never generate a second revision.
-    const retryDelaysMs = [0, 25, 75, 150];
-    for (let attempt = 0; attempt < retryDelaysMs.length; attempt++) {
-      if (retryDelaysMs[attempt]) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, retryDelaysMs[attempt]);
-      }
-      try {
-        fs.renameSync(tempPath, filePath);
-        break;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (attempt === retryDelaysMs.length - 1 || !["EPERM", "EACCES", "EBUSY"].includes(code ?? "")) throw error;
-      }
-    }
+    renameStagedFile(tempPath, filePath);
   } finally {
     if (handle !== null) fs.closeSync(handle);
     if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
@@ -790,7 +776,9 @@ export function mutateGoalRecord(goalId: string, mutator: (goal: GoalRecord) => 
   });
 }
 
-export function createGoal(input: GoalCreateInput): GoalRecord {
+export function createGoal(input: GoalCreateInput, internalId?: string): GoalRecord {
+  if(internalId!==undefined&&(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-a[a-f0-9]{3}-[a-f0-9]{12}$/.test(internalId)||getGoal(internalId)))
+    throw new Error('goal_internal_identity_conflict');
   const title = clip(input.title, 180);
   const objective = objectiveText(input.objective);
   const acceptanceCriteria = asStringList(input.acceptance_criteria ?? input.acceptanceCriteria, 80, 1200);
@@ -802,7 +790,7 @@ export function createGoal(input: GoalCreateInput): GoalRecord {
   const requestedStatus = normalizeStatus(input.status);
   const status: GoalStatus = requestedStatus === "active" ? "active" : "draft";
   const goal: GoalRecord = {
-    id: randomUUID(),
+    id: internalId ?? randomUUID(),
     revision: 1,
     title,
     objective,

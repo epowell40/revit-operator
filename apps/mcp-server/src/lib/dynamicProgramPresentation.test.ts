@@ -2,6 +2,61 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { presentDynamicProgramResult } from "./dynamicProgramPresentation.js";
 
+test("confirmed invalid-object rollback explains stable IDs; unknown or successful outcomes gain no repair hint", () => {
+  const outcome = { persistent_effect: "none", native_transaction_state: "rolled_back",
+    error: "The referenced object is not valid, possibly because it has been deleted from the database." };
+  const value = { execution_lane: "native", requested_mode: "apply", execution_status: "failed", execution_ok: false,
+    native_outcome: outcome, diagnostics: [] };
+  const shown: any = presentDynamicProgramResult(value);
+  assert.match(shown.guidance, /materialize.*ElementId/i);
+  assert.match(shown.guidance, /IsValidObject/);
+  assert.equal(shown.native_outcome.task_verified, false);
+  for (const changed of [{ ...outcome, persistent_effect: "unknown" }, { ...outcome, native_transaction_state: "committed" },
+    { ...outcome, error: "Unrelated parameter failure" }]) {
+    assert.doesNotMatch(String(presentDynamicProgramResult({ ...value, native_outcome: changed }).guidance), /IsValidObject/);
+  }
+});
+
+test("native reflection admission failure gives type-safe correction guidance without changing diagnostics", () => {
+  const diagnostics = [{code:"POLICY_SOURCE_FORBIDDEN",phase:"source_admission",severity:"error",message:"Generated code may not use GetType(.",repair_action:"remove_forbidden_api"},
+    {code:"POLICY_SYMBOL_FORBIDDEN",phase:"source_admission",severity:"error",message:"Generated code may not bind to System.Reflection.MemberInfo."}];
+  const payload={execution_lane:"native",requested_mode:"apply",execution_status:"failed",execution_ok:false,native_outcome:null,diagnostics};
+  const before=JSON.stringify(payload),view:any=presentDynamicProgramResult(payload);
+  assert.match(view.guidance,/GetType\(\)\.Name/);assert.match(view.guidance,/is DetailCurve/);
+  assert.deepEqual(view.diagnostics,diagnostics);assert.equal(view.execution_ok,false);assert.equal(view.native_outcome,null);assert.equal(JSON.stringify(payload),before);
+});
+
+test("confirmed native rollback points correction at observed identities instead of assuming unique endpoints", () => {
+  const error="Expected one curve, found 2 at the requested endpoints";
+  const view:any=presentDynamicProgramResult({execution_lane:"native",requested_mode:"apply",execution_status:"failed",execution_ok:false,
+    native_outcome:{persistent_effect:"none",native_transaction_state:"rolled_back",error},diagnostics:[{code:"NATIVE_PROGRAM_FAILED",phase:"native",message:error}]});
+  assert.match(view.guidance,/UniqueId/);assert.match(view.guidance,/coincident/);assert.match(view.guidance,/read-only/);
+  assert.equal(view.native_outcome.error,error);assert.equal(view.native_outcome.task_verified,false);assert.equal(view.native_outcome.native_transaction_state,"rolled_back");
+});
+
+test("unknown native effect and unrelated compile errors do not acquire corrective retry guidance", () => {
+  for(const native_outcome of [{persistent_effect:"unknown",native_transaction_state:"unknown"},null]){
+    const view:any=presentDynamicProgramResult({execution_lane:"native",requested_mode:"apply",execution_status:"failed",execution_ok:false,native_outcome,
+      diagnostics:[{code:"CS0103",phase:"compile",severity:"error",message:"Name missing"}]});
+    assert.doesNotMatch(view.guidance,/is DetailCurve|coincident/);assert.equal(view.execution_ok,false);
+  }
+});
+
+test("successful custom read presents the filtered answer without repeating thousands of input rows", () => {
+  const payload = { requested_mode: "read", execution_status: "completed", execution_ok: true,
+    report: { MatchingRooms: "20", MissingNames: "3", Scope: "Complete active-document category; missing names unknown; links excluded" },
+    verification: { evidence_sha256: "sha256:" + "a".repeat(64) },
+    evidence: { snapshotReceipt: JSON.stringify({ elements: Array.from({ length: 2000 }, (_, i) => ({ id: i, name: "Office", detail: "x".repeat(500) })) }) } };
+  const original = JSON.stringify(payload);
+  const view: any = presentDynamicProgramResult(payload);
+  assert.deepEqual(view.report, payload.report);
+  assert.equal(view.execution_ok, true);
+  assert.equal(view.retained_evidence.evidence_sha256, payload.verification.evidence_sha256);
+  assert.equal(view.evidence, undefined);
+  assert.ok(Buffer.byteLength(JSON.stringify(view)) < 3000);
+  assert.equal(JSON.stringify(payload), original, "canonical evidence and original hash input remain unchanged");
+});
+
 test("affected-element failure leads with native cause and stays bounded despite a large snapshot", () => {
   const payload = { execution_status: "failed", evidence: {
     failure: "SUPERVISOR_FAILURE: opaque hash",
@@ -66,4 +121,30 @@ test("partial output stays valid and explicitly unverified in the model-facing f
   assert.match(view.guidance, /not proof of inspected targets/);
   assert.equal(view.native_preview.ok, false);
   assert.deepEqual(view.program_report_not_completion_evidence, {});
+});
+
+test("wrong MEP connector owner redirects a confirmed rollback to compatible native tools", () => {
+  const error = "The owner should be (flex) duct or pipe.\r\nParameter name: connector [Native C# last executed statement: submitted source line 1, column 389.]";
+  const outcome = { persistent_effect: "none", native_transaction_state: "rolled_back", error };
+  const diagnostics = [{ code: "NATIVE_PROGRAM_FAILED", phase: "native", message: error }];
+  const payload = { execution_lane: "native", requested_mode: "apply", execution_status: "failed", execution_ok: false,
+    native_outcome: outcome, diagnostics };
+  const before = JSON.stringify(payload);
+  const view = presentDynamicProgramResult(payload);
+  assert.match(String(view.guidance), /NewTakeoffFitting.*air_terminal_on_duct/);
+  assert.match(String(view.guidance), /inspect.*connector.*rigid duct/i);
+  assert.doesNotMatch(String(view.guidance), /coincident curves/);
+  assert.deepEqual(view.diagnostics, diagnostics);
+  assert.equal(JSON.stringify(payload), before);
+
+  const rejected = [
+    { ...payload, native_outcome: { ...outcome, persistent_effect: "unknown" } },
+    { ...payload, native_outcome: { ...outcome, native_transaction_state: "committed" } },
+    { ...payload, native_outcome: { ...outcome, error: "The owner should be (flex) duct or pipe. Parameter name: main" } },
+    { ...payload, requested_mode: "read" },
+    { ...payload, execution_status: "completed", execution_ok: true },
+  ];
+  for (const input of rejected) {
+    assert.doesNotMatch(String(presentDynamicProgramResult(input).guidance), /air_terminal_on_duct/);
+  }
 });

@@ -1,8 +1,13 @@
 import {verifiedDeliverableTargetGroupsV2} from "../verification/verified_deliverable_targets_v2.js";
+import {desktopPdfCapability,validDesktopPdfIntent} from '../domain/assignment-kernel/desktop_pdf_save.js';
+import {assertDesktopPdfHost} from './desktop_pdf_host_authority.js';
+import {nativeObservedPhysicalTargetsV1} from '../verification/native_observed_work_v1.js';
+import {NATIVE_OBSERVED_PHYSICAL_TARGETS_V1} from '../domain/assignment-kernel/progress/native_work_progress.js';
 import { drawingSpecImportPostconditionSatisfiedV2 } from "../verification/drawing_spec_import_v2.js";
 import {excelTableImportPostconditionSatisfiedV2} from '../verification/excel_table_import_v2.js';
-import {vectorDetailImportPostconditionSatisfiedV2,VECTOR_DETAIL_SOURCE_FACT_V2} from '../verification/vector_detail_import_v2.js';
+import {vectorDetailImportPostconditionSatisfiedV2,VECTOR_DETAIL_SOURCE_FACT_V2,vectorDetailReadSubjectMatchesV2} from '../verification/vector_detail_import_v2.js';
 import {vectorSourceProofRecordV2,type PreparedVectorSourceProofV2} from '../verification/vector_detail_source_proof_v2.js';
+import {vectorStrokeCadPostconditionSatisfiedV2,isVectorStrokeCadSourcePathV2,vectorStrokeCadReadSubjectMatchesV2} from '../verification/vector_stroke_cad_readback_v2.js';
 import { operationNeedsReadbackV2 } from '../verification/regular_schedule_recheck_v2.js';
 import {createdSchedulePostconditionSatisfiedV2,isNativeScheduleDuplicateV2} from '../verification/created_schedule_postcondition_v2.js';
 import {NATIVE_PROPERTY_COMPARISON_FACT_V2}from '../verification/native_property_comparison_v2.js';
@@ -14,28 +19,34 @@ import { familyCapacityRetryV2 } from "../domain/assignment-kernel/family_capaci
 import { COMPLETE_NATIVE_CHANGE_INVENTORY_FACT_V2, nativeChangeInventoryCompleteV2 } from "../verification/native_change_inventory_v2.js";
 import { validBoundOperationScope } from "../domain/assignment-kernel/operation_scope.js";
 import { committedTargetChangeRetryV2 } from "../domain/assignment-kernel/committed_target_retry.js";
+import { nativeCommittedReadRefreshV2 } from './native_committed_read_refresh_v2.js';
 import { templateReassignmentV1 } from "../domain/assignment-kernel/template_reassignment.js";
 import { scheduleFilterRestorationV1 } from '../domain/assignment-kernel/schedule_filter_restoration.js';
 import { documentCheckpointContinuationV2 } from "../domain/assignment-kernel/document_checkpoint.js";
-import { nativeDocumentCheckpointResultV2 } from "@revitoperator/assignment-kernel-v2-contracts";
-import { trustedLocalExperimentHost } from "./local_advisory_policy.js";
+import { isDetachedFamilyLabelEditV2, nativeDocumentCheckpointResultV2 } from "@revitoperator/assignment-kernel-v2-contracts";
+import {assertTaskExecutionHost} from './task_review_policy.js';
 import { advisoryVerificationV2 } from "../domain/assignment-kernel/execution_policy.js";
 import { openDuctPostconditionSatisfiedV2 } from "../verification/open_duct_postcondition_v2.js";
-import { existingMepConnectionPostconditionSatisfiedV2 } from "../verification/existing_mep_connection_readback_v2.js";
+import { existingMepConnectionPostconditionSatisfiedV2,existingMepConnectionReadRequestMatchesV2 } from "../verification/existing_mep_connection_readback_v2.js";
+import {inlineAccessoryIncomingPostconditionV2,inlineAccessoryReadRequestMatchesV2} from '../verification/inline_accessory_evidence_v2.js';
+import {NATIVE_ACCESSORY_BRANCH_COMPARISON_V2,nativeAccessoryIncomingAssessmentV2,nativeAccessoryReadRequestMatchesV2} from '../verification/native_accessory_evidence_v2.js';
+import {teeTakeoffIncomingPostconditionV2,teeTakeoffReadRequestMatchesV2} from '../verification/tee_takeoff_evidence_v2.js';
 import { familyPlacementPostconditionSatisfiedV2 } from "../verification/family_placement_postcondition_v2.js";
 import { sheetMovePostconditionSatisfiedV2 } from "../verification/sheet_move_postcondition_v2.js";
 import { nativeAnnotationPostconditionSatisfiedV2 } from "../verification/native_annotation_postcondition_v2.js";
+import {isNativeDetailLineGraphEditV2,nativeDetailLinePostconditionSatisfiedV2}from'../verification/native_detail_line_graph_v2.js';
 import { scheduleCellBackgroundPostconditionSatisfiedV2, isScheduleCellBackgroundEditV2 } from "../verification/schedule_cell_appearance_v2.js";
 import { isNativeSchedulePresentationEditV2, nativeSchedulePresentationPostconditionSatisfiedV2 } from "../verification/native_schedule_presentation_v2.js";
 import {isNativePhaseFilterEditV2,nativePhaseFilterPostconditionSatisfiedV2}from '../verification/native_phase_filter_v2.js';
 import {deletionRequestV2}from '../verification/deletion_contract_v2.js';
 import {deletedElementsPostconditionSatisfiedV2}from '../verification/deleted_elements_postcondition_v2.js';
-import {isVisibilityPhasingEditV2}from '../verification/visibility_view_contract_v2.js';
+import {isVisibilityPhasingEditV2,isVisibilityTemplateEditV2}from '../verification/visibility_view_contract_v2.js';
 import { modelPointMovePostconditionSatisfiedV2 } from "../verification/model_point_move_postcondition_v2.js";
 import { VERIFIED_DELIVERABLE_TARGETS_FACT_V2 } from "../domain/assignment-kernel/verified_work_targets.js";
 import { workPlanPendingV2 } from "../domain/assignment-kernel/work_plan.js";
 import { createHash } from "node:crypto";
 import { authorizedArtifactExportPath } from "../artifact_export_intent.js";
+import { reviewedTeammateNativeAliasRequest } from "../teammate_native_aliases.js";
 import { isExplicitNoWriteRequest } from "../teammate_loop_runtime.js";
 import { completionRecoveryOrderV2 } from "./assignment_kernel_v2_recovery_order.js";
 import {
@@ -91,11 +102,12 @@ import {
   getAssignmentKernelSnapshotV2
 } from "./assignment_kernel_v2_store.js";
 import { deriveAndSettleAssignmentKernelV2 } from "./assignment_kernel_v2_lifecycle.js";
+import {familySessionPostconditionSatisfiedV2} from '../verification/family_session_verification_v2.js';
 import { postconditionSatisfiedByPayloadV2 } from "../postcondition_verification_v2.js";
 import { existingTagRepairRequestV2 } from "../verification/tag_property_readback_v2.js";
 import { preDispatchReadRetryV2 } from '../domain/assignment-kernel/pre_dispatch_read_retry.js';
 
-import { generatedParameterPostconditionSatisfiedV2 } from "../verification/generated_parameter_postcondition_v2.js";
+import {dynamicProgramParameterPostconditionSatisfiedV2} from '../verification/native_program_parameter_postcondition_v2.js';
 import { duplicatedTypePostconditionSatisfiedV2 } from "../verification/duplicated_type_postcondition_v2.js";
 import { createdTagPostconditionSatisfiedV2 } from "../verification/created_tag_postcondition_v2.js";
 
@@ -261,7 +273,16 @@ function verificationSubject(snapshot: AssignmentSnapshotV2, targetTokens: reado
       && operation.settlement_state === "settled"
       && sameAssignmentBindingV2(operation.binding, snapshot.current_binding)
       && operationNeedsReadbackV2(snapshot,operation)
-      && verificationReadTargetsCovered(operation, targetTokens, identity)
+      && vectorDetailReadSubjectMatchesV2(snapshot,operation,args)
+      && vectorStrokeCadReadSubjectMatchesV2(snapshot,operation,args)
+      && (operation.request_identity?.path==='/revit/place-mep-accessory-interactively'
+        ?nativeAccessoryReadRequestMatchesV2(snapshot,operation,args)
+        :object(operation.input.body).connectionMode==='insert_inline_accessory'&&operation.request_identity?.path==='/revit/connect-existing-mep-branch'
+        ?inlineAccessoryReadRequestMatchesV2(snapshot,operation,args)
+        :object(operation.input.body).connectionMode==='replace_tee_with_takeoff'&&operation.request_identity?.path==='/revit/connect-existing-mep-branch'
+          ?teeTakeoffReadRequestMatchesV2(snapshot,operation,args)
+        :object(operation.input.body).connectionMode==='air_terminal_on_duct'&&operation.request_identity?.path==='/revit/connect-existing-mep-branch'
+          ?existingMepConnectionReadRequestMatchesV2(snapshot,operation,args):verificationReadTargetsCovered(operation, targetTokens, identity))
       && verificationCapabilityAdmissionV2({
         apply: { capability_id: operation.capability_id, method: operation.request_identity?.method,
           path: operation.request_identity?.path, tool: operation.input.tool, arguments: operation.input },
@@ -327,25 +348,35 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
   target_tokens?: readonly string[];
   arguments: unknown;
   opened_at?: string;
-}>): AssignmentKernelOperationLeaseV2 {
+}>, desktopHost?:object): AssignmentKernelOperationLeaseV2 {
+  if(desktopPdfCapability(input.capability_id)){
+    const host=assertDesktopPdfHost(desktopHost,input.snapshot.current_binding);
+    const intent=object(input.arguments).desktop_pdf_intent;
+    if(!validDesktopPdfIntent(intent)||intent.host_id!==host.host_id||intent.scope_id!==host.scope_id||(host.scope_revision!==undefined&&intent.scope_revision!==host.scope_revision))throw Error('desktop_pdf_intent_invalid');
+  }
   const snapshot = getAssignmentKernelSnapshotV2(input.snapshot.current_binding.assignment_id);
   if (!snapshot || !sameAssignmentBindingV2(snapshot.current_binding, input.snapshot.current_binding)) {
     throw new Error("assignment_kernel_v2_binding_stale_or_mismatched");
   }
-  if (snapshot.spec.execution_policy && !trustedLocalExperimentHost()) throw new Error("advisory_execution_requires_local_host");
+  assertTaskExecutionHost(snapshot.spec);
   if (snapshot.terminal || snapshot.outcome !== "active") {
     throw new Error("assignment_kernel_v2_operation_admission_after_terminal_outcome");
   }
   const suggestedEffect = operationEffect(input.classified_effect);
-  assertInterpretedModelEffect(snapshot,suggestedEffect,requestIdentity({capability_id:input.capability_id,arguments:input.arguments}).path);
+  // Resolve a reviewed wrapper's destination only for authority checks. Keep
+  // its persisted request identity unchanged: native children own dispatch
+  // identity and existing retry/reassignment evidence depends on that split.
+  const admissionPath = reviewedTeammateNativeAliasRequest(input.capability_id, canonicalInput(input.arguments))?.path
+    ?? requestIdentity({ capability_id: input.capability_id, arguments: input.arguments }).path;
+  assertInterpretedModelEffect(snapshot, suggestedEffect, admissionPath);
   if (suggestedEffect === "apply" && !advisoryVerificationV2(snapshot) && snapshot.spec.work_plan_required && !snapshot.work_plan)
     throw new Error("assignment_kernel_v2_declare_work_plan_before_apply");
-  if (suggestedEffect === "apply" && requestIdentity({ capability_id: input.capability_id, arguments: input.arguments }).path === "/revit/export-elements-xlsx"
+  if (suggestedEffect === "apply" && admissionPath === "/revit/export-elements-xlsx"
       && !authorizedArtifactExportPath(snapshot.spec.source_user_request, "/revit/export-elements-xlsx")) {
     throw new Error("assignment_kernel_v2_explicit_workbook_export_authority_required");
   }
   if (suggestedEffect === "apply" && !validBoundOperationScope(snapshot.spec) && isExplicitNoWriteRequest(snapshot.spec.source_user_request)
-      && !authorizedArtifactExportPath(snapshot.spec.source_user_request, requestIdentity({ capability_id: input.capability_id, arguments: input.arguments }).path)) {
+      && !authorizedArtifactExportPath(snapshot.spec.source_user_request, admissionPath)) {
     throw new Error("assignment_kernel_v2_user_no_model_write_limit");
   }
   const targetTokens = [...new Set((input.target_tokens ?? []).map(String).filter(Boolean))].sort();
@@ -373,7 +404,7 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
     controller_request_id: String(input.controller_request_id),
     capability_id: input.capability_id
   })}`;
-  // A view comparison or circuit membership read also inspects the admitted
+  // A view, circuit, or native placement preservation read also inspects the admitted
   // source as context. Keep that full request in the input, while binding only
   // changed targets as the verification subject. The semantic comparator
   // separately checks the exact source relationship.
@@ -381,7 +412,12 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
     && currentIdentity.path === "/revit/view-owned-detailing"
     || verifies?.request_identity?.path === "/revit/assign-electrical-circuit"
       && currentIdentity.path === "/revit/get-element-summary"
-      && Number.isSafeInteger(object(verifies.input.body).sourceElementId);
+      && Number.isSafeInteger(object(verifies.input.body).sourceElementId)
+    || verifies?.request_identity?.path === "/revit/place-mep-accessory-interactively"
+      && nativeAccessoryReadRequestMatchesV2(snapshot, verifies, input.arguments)
+    || verifies?.request_identity?.path === '/revit/connect-existing-mep-branch'
+      && object(verifies.input.body).connectionMode==='air_terminal_on_duct'
+      && existingMepConnectionReadRequestMatchesV2(snapshot,verifies,input.arguments);
   const boundTargetTokens = comparisonIncludesReference
     ? targetTokens.filter(token => verificationTargetMatchesAppliedOperation(verifies, [token]))
     : targetTokens;
@@ -500,7 +536,7 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
   };
   assertOperationDoesNotRepeatSchemaRejectedInputV2({ snapshot, operation });
   if (!operation.retry_of_operation_id) {
-    const correction = preDispatchReadRetryV2(snapshot, operation) ?? familyCapacityRetryV2(snapshot, operation) ?? committedTargetChangeRetryV2(snapshot, operation);
+    const correction = preDispatchReadRetryV2(snapshot, operation) ?? nativeCommittedReadRefreshV2(snapshot, operation) ?? familyCapacityRetryV2(snapshot, operation) ?? committedTargetChangeRetryV2(snapshot, operation);
     if (correction) Object.assign(operation, correction);
     const checkpoint = documentCheckpointContinuationV2(snapshot, operation, nativeDocumentCheckpointResultV2);
     if (checkpoint) Object.assign(operation, checkpoint);
@@ -554,10 +590,11 @@ export function openAssignmentKernelChildOperationV2(input: Readonly<{
   opened_at?: string;
 }>): AssignmentKernelOperationLeaseV2 {
   const snapshot = getAssignmentKernelSnapshotV2(input.binding.assignment_id);
+  if(desktopPdfCapability(input.capability_id))throw Error('desktop_pdf_child_dispatch_forbidden');
   if (!snapshot || !sameAssignmentBindingV2(snapshot.current_binding, input.binding)) {
     throw new Error("assignment_kernel_v2_binding_stale_or_mismatched");
   }
-  if (snapshot.spec.execution_policy && !trustedLocalExperimentHost()) throw new Error("advisory_execution_requires_local_host");
+  assertTaskExecutionHost(snapshot.spec);
   if (snapshot.terminal || snapshot.outcome !== "active") {
     throw new Error("assignment_kernel_v2_operation_admission_after_terminal_outcome");
   }
@@ -692,6 +729,11 @@ function commitInput(
 ): ObservationCommitInputV2 | undefined {
   if (!result.observation_required) return undefined;
   if (!envelope.observation) throw new Error("assignment_kernel_v2_observation_payload_missing");
+  if (result.native_lifecycle_receipt !== undefined) {
+    const raw = envelope.observation.raw_payload as Record<string, unknown>;
+    if (canonicalJsonV2(raw?.lifecycle_receipt ?? null) !== canonicalJsonV2(result.native_lifecycle_receipt))
+      throw new Error("assignment_kernel_v2_lifecycle_receipt_payload_mismatch");
+  }
   if (result.native_artifact_receipt !== undefined) {
     const raw = envelope.observation.raw_payload;
     const receipt = raw && typeof raw === "object" && !Array.isArray(raw)
@@ -702,10 +744,18 @@ function commitInput(
   }
   // Proof and inventory completeness are host-derived, never producer claims.
   const semanticFacts = [...validateFacts(envelope.observation.semantic_facts)]
-    .filter(f => f.fact_id !== COMPLETE_NATIVE_CHANGE_INVENTORY_FACT_V2 && f.fact_id !== VERIFIED_DELIVERABLE_TARGETS_FACT_V2
-      && f.fact_id !== NATIVE_PROPERTY_COMPARISON_FACT_V2 && f.fact_id !== VECTOR_DETAIL_SOURCE_FACT_V2 && f.fact_id !== 'verification.postcondition_satisfied');
+    .filter(f => f.fact_id !== NATIVE_OBSERVED_PHYSICAL_TARGETS_V1 && f.fact_id !== COMPLETE_NATIVE_CHANGE_INVENTORY_FACT_V2 && f.fact_id !== VERIFIED_DELIVERABLE_TARGETS_FACT_V2
+      && f.fact_id !== NATIVE_PROPERTY_COMPARISON_FACT_V2 && f.fact_id !== NATIVE_ACCESSORY_BRANCH_COMPARISON_V2
+      && f.fact_id !== VECTOR_DETAIL_SOURCE_FACT_V2 && f.fact_id !== 'verification.postcondition_satisfied')
+    // Retain the actual child effect and its independent verification, while
+    // refusing a producer claim that it already fulfills the project task.
+    .filter(f => !isDetachedFamilyLabelEditV2(lease.request_identity.method, lease.request_identity.path)
+      || !['task.result_available','task.preview_valid'].includes(f.fact_id));
   const snapshot = getAssignmentKernelSnapshotV2(lease.assignment_id);
   const operation = snapshot?.operations[lease.operation_id];
+  const observedPhysicalTargets=nativeObservedPhysicalTargetsV1(snapshot??undefined,operation,result,envelope.observation.raw_payload);
+  if(observedPhysicalTargets.length)semanticFacts.push({fact_id:NATIVE_OBSERVED_PHYSICAL_TARGETS_V1,fact_class:'control',
+    value:observedPhysicalTargets,cardinality:'many'});
   if (nativeChangeInventoryCompleteV2(operation, result, envelope.observation.raw_payload)) {
     semanticFacts.push({ fact_id: COMPLETE_NATIVE_CHANGE_INVENTORY_FACT_V2, fact_class: 'control', value: true });
   }
@@ -737,17 +787,31 @@ function commitInput(
       || Boolean(verificationSubject
         && observedTarget.principal_target_tokens.length > 0
         && operationMatchesTargetIdentityV2(verificationSubject, observedTarget.principal_target_tokens));
+  const accessoryAssessment=snapshot&&lease.purpose==='verification'&&lease.fulfillment_role==='verification'
+    &&deterministicallyTargetBound&&verificationSubject?.request_identity?.path==='/revit/place-mep-accessory-interactively'
+    ?nativeAccessoryIncomingAssessmentV2(snapshot,verificationSubject,result,envelope.observation.raw_payload):null;
   const deterministicallySatisfied = Boolean(
     lease.purpose === "verification"
       && lease.fulfillment_role === "verification"
       && verificationSubject?.requested_effect === "apply"
       && verificationSubject.persistent_effect === "applied"
       && deterministicallyTargetBound
-      && (verificationSubject.request_identity?.path!=='/revit/visibility'||!isVisibilityPhasingEditV2(verificationSubject.input)
+      && (verificationSubject.request_identity?.path !== '/revit/set-family-label-style'
+        || (nativePropertyReadIsFreshNativeV2(verificationSubject, operation, result, '/revit/inspect-family-label-styles')
+          && Boolean(result.receipt_id && result.native_correlation_id)
+          && !snapshot?.unresolved_unknown_operation_ids.length
+          && !snapshot?.input_invalidated_operation_ids?.some(id => id === verificationSubject.operation_id || id === operation?.operation_id)))
+      && (verificationSubject.request_identity?.path!=='/revit/visibility'||!(isVisibilityPhasingEditV2(verificationSubject.input)||isVisibilityTemplateEditV2(verificationSubject.input))
         || (nativePropertyReadIsFreshNativeV2(verificationSubject,operation,result,'/revit/visibility')
           && result.native_transaction_state==='not_applicable'&&Boolean(result.receipt_id&&result.native_correlation_id)
           && !snapshot?.unresolved_unknown_operation_ids.length
           && !snapshot?.input_invalidated_operation_ids?.some(id=>id===verificationSubject.operation_id||id===operation?.operation_id)))
+      && (!isVisibilityTemplateEditV2(verificationSubject.input)
+        || object(verificationSubject.input.body).templateName?.toString().trim()===''
+        || (verificationSubject.native_template_state?.result_id===verificationSubject.result?.result_id
+          && verificationSubject.native_template_state?.raw_payload_hash===verificationSubject.result?.raw_payload_hash
+          && verificationSubject.native_template_state?.view_id===object(object(envelope.observation.raw_payload).view).id
+          && verificationSubject.native_template_state?.template_id===object(object(envelope.observation.raw_payload).view).viewTemplateId))
       && (verificationSubject.request_identity?.path !== "/revit/update-schedule-cell" || scheduleCellReadIsFreshNativeV2(verificationSubject, operation, result))
       && (verificationSubject.request_identity?.path !== "/revit/set-parameter" || parameterReadIsFreshNativeV2(verificationSubject, operation, result))
       && (verificationSubject.request_identity?.path !== "/revit/change-element-type" || parameterReadIsFreshNativeV2(verificationSubject, operation, result))
@@ -759,7 +823,7 @@ function commitInput(
       && (verificationSubject.request_identity?.path !== "/revit/tag-elements" || !existingTagRepairRequestV2(verificationSubject.input)
         || nativePropertyReadIsFreshNativeV2(verificationSubject, operation, result))
       && (verificationSubject.capability_id === "operator_run_dynamic_revit_program"
-        ? generatedParameterPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
+        ? dynamicProgramParameterPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
         : verificationSubject.request_identity?.path === "/revit/duplicate-type-and-swap-instance"
           ? duplicatedTypePostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
         : verificationSubject.request_identity?.path === "/revit/tag-elements" && !existingTagRepairRequestV2(verificationSubject.input)
@@ -774,12 +838,16 @@ function commitInput(
           ? drawingSpecImportPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
         : verificationSubject.request_identity?.path === '/revit/import-excel-output'
           ? excelTableImportPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
-        : verificationSubject.request_identity?.path === '/revit/import-vector-detail'
+        : ['/revit/import-vector-detail','/revit/import-vector-annotations'].includes(verificationSubject.request_identity?.path??'')
           ? vectorDetailImportPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload, sourceProof)
+        : verificationSubject.request_identity?.path==='/revit/link-cad'&&isVectorStrokeCadSourcePathV2(object(verificationSubject.input.body).sourcePath)
+          ? vectorStrokeCadPostconditionSatisfiedV2(snapshot!,verificationSubject,result,envelope.observation.raw_payload,vectorSourceProofRecordV2(sourceProof,result))
         : deletionRequestV2(verificationSubject.input)
           ? deletedElementsPostconditionSatisfiedV2(snapshot!,verificationSubject,result,envelope.observation.raw_payload)
         : verificationSubject.request_identity?.path === "/revit/project-parameters"
           ? projectParameterBindingPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
+        : verificationSubject.request_identity?.path === '/revit/native-api-mutation-ops' && isNativeDetailLineGraphEditV2(verificationSubject.input)
+          ? nativeDetailLinePostconditionSatisfiedV2(snapshot!,verificationSubject,result,envelope.observation.raw_payload)
         : verificationSubject.request_identity?.path === "/revit/native-api-mutation-ops" && isNativeSchedulePresentationEditV2(verificationSubject.input)
           ? nativeSchedulePresentationPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
         : verificationSubject.request_identity?.path === '/revit/create-schedule' || isNativeScheduleDuplicateV2(snapshot!,verificationSubject)
@@ -792,10 +860,18 @@ function commitInput(
           ? nativeAnnotationPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
         : verificationSubject.request_identity?.path === "/revit/move-elements"
           ? modelPointMovePostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
+        : verificationSubject.request_identity?.path === '/revit/place-mep-accessory-interactively'
+          ? accessoryAssessment?.preservation
         : verificationSubject.request_identity?.path === "/revit/connect-existing-mep-branch"
-          ? existingMepConnectionPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
+          ? (object(verificationSubject.input.body).connectionMode==='insert_inline_accessory'
+            ?inlineAccessoryIncomingPostconditionV2(snapshot!,verificationSubject,result,envelope.observation.raw_payload)
+            :object(verificationSubject.input.body).connectionMode==='replace_tee_with_takeoff'
+              ?teeTakeoffIncomingPostconditionV2(snapshot!,verificationSubject,result,envelope.observation.raw_payload)
+            :existingMepConnectionPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload))
         : ["/revit/mep-route-workflow", "/revit/create-duct", "/revit/create-mep-route", "/revit/existing-conditions-mep-draft-workflow"].includes(verificationSubject.request_identity?.path ?? "")
           ? openDuctPostconditionSatisfiedV2(snapshot!, verificationSubject, result, envelope.observation.raw_payload)
+        : ['/revit/save-family-doc','/revit/load-family-doc','/revit/reload-family-edit-session','/revit/load-family'].includes(verificationSubject.request_identity?.path ?? '')
+          ? familySessionPostconditionSatisfiedV2(snapshot!,verificationSubject,result,envelope.observation.raw_payload)
         : postconditionSatisfiedByPayloadV2(
         verificationSubject.input,
         envelope.observation.raw_payload,
@@ -809,6 +885,8 @@ function commitInput(
   const comparisonFact = nativePropertyComparisonControlFactV2(snapshot, operation, verificationSubject, result,
     lease, envelope.observation.raw_payload, deterministicallyTargetBound, deterministicallySatisfied);
   if (comparisonFact) semanticFacts.push(comparisonFact);
+  if(!deterministicallySatisfied&&accessoryAssessment?.connectedBranch)semanticFacts.push({fact_id:NATIVE_ACCESSORY_BRANCH_COMPARISON_V2,
+    fact_class:'control',value:JSON.stringify({state:'branch_connected',preservation_state:'not_established',...accessoryAssessment.connectedBranch})});
   const originalSourceComparison = vectorSourceProofRecordV2(sourceProof,result);
   if (originalSourceComparison && sourceProof) semanticFacts.push({fact_id:VECTOR_DETAIL_SOURCE_FACT_V2,fact_class:'control',
     value:JSON.stringify({state:originalSourceComparison.matches?'matched':'mismatch',evidence_id:sourceProof.evidence.evidence_id,
@@ -851,6 +929,7 @@ function commitInput(
 
 function recordNativeDispatchIfNeeded(lease: AssignmentKernelOperationLeaseV2, result: OperationResultV2): void {
   if (result.dispatch_state !== "dispatched") return;
+  if(result.authority==='desktop-host'&&lease.requested_effect==='apply')return; // already durable BEFORE desktop input
   const native = result.authority === "native-host" || result.authority === "dynamic-runtime";
   appendCurrentAssignmentKernelEventV2({
     goal_id: lease.assignment_id, binding: lease.binding,
@@ -858,7 +937,7 @@ function recordNativeDispatchIfNeeded(lease: AssignmentKernelOperationLeaseV2, r
     actor: result.authority,
     body: native
       ? { event_type: "native_dispatch_recorded", operation_id: lease.operation_id, ...(result.native_correlation_id ? { native_correlation_id: result.native_correlation_id } : {}) }
-      : { event_type: "operation_dispatch_recorded", operation_id: lease.operation_id, authority: "mcp", ...(result.native_correlation_id ? { correlation_id: result.native_correlation_id } : {}) }
+      : { event_type: "operation_dispatch_recorded", operation_id: lease.operation_id, authority: result.authority==='desktop-host'?'desktop_host':"mcp", ...(result.native_correlation_id ? { correlation_id: result.native_correlation_id } : {}) }
   });
 }
 
@@ -867,10 +946,16 @@ export function settleAssignmentKernelOperationV2(
   rawResult: unknown,
   observationCommitRuntime: AssignmentKernelObservationCommitRuntimeV2 = DEFAULT_OBSERVATION_COMMIT_RUNTIME,
   trustedVerification?: AssignmentKernelTrustedVerificationV2 | null,
-  sourceProof?: PreparedVectorSourceProofV2 | null
+  sourceProof?: PreparedVectorSourceProofV2 | null,
+  desktopHost?:object
 ): AssignmentKernelOperationSettlementV2 {
   const envelope = explicitMcpEnvelope(rawResult);
   const result = unwrapOperationResultV2({ transport: "typed_mcp", structured_content: { operation_result_v2: envelope.operation_result_v2 } });
+  if(desktopPdfCapability(lease.capability_id)||result.authority==='desktop-host'||result.desktop_pdf_receipt){
+    const host=assertDesktopPdfHost(desktopHost,lease.binding,result.status==='succeeded');
+    const intent=getAssignmentKernelSnapshotV2(lease.assignment_id)?.operations[lease.operation_id]?.input.desktop_pdf_intent;
+    if(!validDesktopPdfIntent(intent)||intent.host_id!==host.host_id||intent.scope_id!==host.scope_id||(host.scope_revision!==undefined&&intent.scope_revision!==host.scope_revision))throw Error('desktop_pdf_intent_invalid');
+  }
   if (result.operation_id !== lease.operation_id || !sameAssignmentBindingV2(result.binding, lease.binding)) {
     throw new Error("assignment_kernel_v2_result_binding_mismatch");
   }

@@ -34,6 +34,7 @@ import { observationAdmissibilityForCriterionV2 } from "../src/domain/assignment
 import { DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2 } from "../src/assignments/assignment_kernel_v2_progress.js";
 import { defaultAssignmentWorkBudgetV2 } from "../src/assignments/assignment_work_allowance_v2.js";
 import { buildHostProgressEpochV2 as buildProgressEpochV2 } from "../src/assignments/supporting_discovery_progress.js";
+import { canonicalJsonV2, utf8TextSha256V2 } from "../src/domain/assignment-kernel/canonical.js";
 
 const binding: AssignmentBindingV2 = {
   assignment_id: "assignment-progress",
@@ -122,6 +123,56 @@ function journal(withCriteria = true): AssignmentJournalV2 {
   result.append(event(result, { event_type: "assignment_created", spec: spec(withCriteria) }));
   return result;
 }
+
+test("progress identities stay bounded as retained drawing gaps and observations grow", () => {
+  const before = journal().snapshot();
+  const gaps = Array.from({ length: 500 }, (_, i) => `drawing-area-${i}:` + "remaining-visible-work".repeat(12));
+  const input = { before, after: before, stated_gap_ids: gaps, recorded_at: "2026-08-26T20:00:02.000Z" };
+  const epoch = buildKernelProgressEpochV2(input);
+  assert.match(epoch.epoch_id, /^epoch:[a-f0-9]{64}$/);
+  assert.match(epoch.progress_fingerprint, /^sha256:[a-f0-9]{64}$/);
+  const identity = { assignment_id: before.current_binding.assignment_id, before: before.assignment_version,
+    after: before.assignment_version, gaps };
+  assert.equal(epoch.epoch_id, `epoch:${utf8TextSha256V2(canonicalJsonV2(identity))}`);
+  assert.deepEqual(epoch.unresolved_gap_ids, [...gaps].sort(), "the actual gaps remain available once");
+  assert.equal(epoch.genuine_progress, false, "smaller metadata does not manufacture progress");
+  assert.deepEqual(epoch.progress_reasons, []);
+  assert.deepEqual(buildKernelProgressEpochV2(JSON.parse(JSON.stringify(input))), epoch, "restart is deterministic");
+  assert.notEqual(buildKernelProgressEpochV2({ ...input, stated_gap_ids: gaps.slice(1) }).epoch_id, epoch.epoch_id);
+  assert.notEqual(buildKernelProgressEpochV2({ ...input, after: { ...before, assignment_version: 2 } }).epoch_id, epoch.epoch_id);
+  assert.notEqual(buildKernelProgressEpochV2({ ...input, after: { ...before,
+    current_binding: { ...before.current_binding, generation: 2 } } }).progress_fingerprint, epoch.progress_fingerprint);
+  assert.notEqual(buildKernelProgressEpochV2({ ...input, after: { ...before,
+    work_unit_states: { ...before.work_unit_states, "work-inventory": "active" } } }).progress_fingerprint, epoch.progress_fingerprint);
+  const settled = journal(); settleObservation(settled);
+  const observed = buildKernelProgressEpochV2({ ...input, after: settled.snapshot() });
+  assert.notEqual(observed.progress_fingerprint, epoch.progress_fingerprint);
+  assert.equal(observed.genuine_progress, true, "native observation progress keeps its existing semantics");
+});
+
+test("retained legacy progress and new bounded identities replay together without rewriting history", () => {
+  const j = journal();
+  const before = j.snapshot();
+  j.append(event(j, { event_type: "provider_call_recorded", call_id: "legacy-call", provider: "openai", model: "model", reasoning_effort: "medium", success: true }));
+  const after = j.snapshot();
+  const input = { before, after, stated_gap_ids: ["criterion:criterion-inventory"], recorded_at: "2026-08-26T20:00:02.000Z" };
+  const legacy = { ...buildKernelProgressEpochV2(input),
+    epoch_id: canonicalJsonV2({ assignment_id: binding.assignment_id, before: 1, after: 2, gaps: input.stated_gap_ids }),
+    progress_fingerprint: canonicalJsonV2({ gaps: deriveProgressGapsV2(before).map(g => g.gap_id), criteria: before.criteria,
+      observations: [], work_units: before.work_unit_states, generation: 1 }) };
+  j.append(event(j, { event_type: "progress_epoch_recorded", epoch: legacy }));
+  const next = j.snapshot();
+  j.append(event(j, { event_type: "provider_call_recorded", call_id: "next-call", provider: "openai", model: "model", reasoning_effort: "medium", success: true }));
+  const bounded = buildKernelProgressEpochV2({ ...input, before: next, after: j.snapshot() });
+  j.append(event(j, { event_type: "progress_epoch_recorded", epoch: bounded }));
+  assert.deepEqual(j.snapshot().progress_epochs, [legacy, bounded]);
+  assert.throws(() => j.append(event(j, { event_type: "progress_epoch_recorded", epoch: bounded })), /identity already exists/);
+  const replay = new AssignmentJournalV2();
+  for (const retained of JSON.parse(JSON.stringify(j.events()))) replay.append(retained);
+  assert.deepEqual(replay.snapshot().progress_epochs, [legacy, bounded]);
+  assert.deepEqual(replay.snapshot().execution_control, j.snapshot().execution_control);
+  assert.deepEqual(replay.snapshot().unresolved_unknown_operation_ids, []);
+});
 
 function operation(id = "operation-inventory"): OperationV2 {
   return {
@@ -1330,6 +1381,51 @@ test("seven retained room pages progress through the real store and controller b
   }
 });
 
+test("projected retained columns progress through the real store without crediting rereads or completing work", { concurrency: false }, () => {
+  const prior=process.env.OPERATOR_WORKSPACE_ROOT;
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"operator-column-progress-"));
+  process.env.OPERATOR_WORKSPACE_ROOT=root;
+  try {
+    const stored=storeEvidence({scope:binding,source:"regression:column-inventory",trust_level:"authoritative_native",
+      raw:{items:[{name:"Equipment",typeName:"Transformer",point:{x:1}},{name:"Device",typeName:"Sensor",point:{x:2}}]}},4096);
+    let snapshot=journal().snapshot();let index=0;
+    const step=(fields:string[]|undefined,start:number,count:number,expected:boolean)=>{
+      const retrieved=retrieveEvidence({scope:binding,evidence_id:stored.ref.evidence_id,purpose:"Inspect actual retained columns",
+        item_range:{path:"items",start,count,...(fields?{fields}:{})},max_bytes:50000});
+      const id=`column-${index++}`;
+      const obs:ObservationV2={...observation(id,`observation-${id}`),authority:"operator-evidence-store",
+        result_schema_id:"operator-capability/operator_retrieve_evidence/v2",
+        facts:assignmentKernelControlEvidenceFactsV2("operator_retrieve_evidence",{ok:true,result:retrieved}),
+        verification_relevance:["control"],fulfillment_role:"supporting_control",evidence_class:"control",
+        capability_id:"operator_retrieve_evidence",eligible_criterion_ids:[]};
+      const op:OperationV2={...operation(id),capability_id:"operator_retrieve_evidence",purpose:"evidence_read",
+        fulfillment_role:"supporting_control",delegation_authority_id:undefined,advances_criterion_ids:[],eligible_criterion_ids:[],
+        input:{evidenceId:stored.ref.evidence_id,itemRange:{path:"items",start,count,fields}},
+        dispatch_state:"dispatched",dispatch_authority:"mcp",settlement_state:"settled",observation_ids:[obs.observation_id],
+        result:{...result(id),authority:obs.authority,result_schema_id:obs.result_schema_id},settled_at:"2026-08-26T20:00:05.000Z"};
+      const after={...snapshot,operations:{...snapshot.operations,[id]:op},observations:{...snapshot.observations,[obs.observation_id]:obs},
+        observation_versions:{...snapshot.observation_versions,[obs.observation_id]:index+2},in_flight_operation_ids:[],quiescent:true};
+      const epoch=buildProgressEpochV2({before:snapshot,after,stated_gap_ids:["criterion:criterion-inventory"],
+        admitted_operation_ids:[id],recorded_at:"2026-08-26T20:00:06.000Z"});
+      assert.equal(epoch.genuine_progress,expected,`${id}:${JSON.stringify(fields)}`);
+      assert.ok(obs.facts.every(f=>f.fact_class==="control"));
+      snapshot={...after,progress_epochs:[...snapshot.progress_epochs,epoch]};
+      assert.deepEqual(snapshot.criteria,{});assert.equal(snapshot.terminal,false);
+    };
+    step(["name"],0,1,true);
+    step(["typeName"],0,1,true);
+    step(["typeName","name"],0,1,false);
+    step(["absent"],0,1,false);
+    step(undefined,0,1,true);
+    step(["point.x"],0,1,false); // Full prior row already included this cell.
+    step(["name"],0,2,true); // Overlap adds only the actual second row.
+    step(["name"],1,1,false);
+  } finally {
+    __closeForTests();if(prior===undefined)delete process.env.OPERATOR_WORKSPACE_ROOT;else process.env.OPERATOR_WORKSPACE_ROOT=prior;
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+});
+
 test("continued drawing task retains raw token costs without exhausting the default budget during SDK discovery", () => {
   const j = journal();
   for (let i = 0; i < 8; i++) {
@@ -1440,16 +1536,15 @@ test("advisory handoff shows bounded whole items while canonical Details retains
   const j = advisoryHandoffJournal(proposal), snapshot = j.snapshot();
   const before = JSON.stringify(snapshot), events = structuredClone(j.events());
   const message = finalCodexAssignmentMessageV2(snapshot, "Everything is verified.");
-  assert.match(message, /^Ready for review \(not independently verified\)\./);
-  assert.equal((message.match(/not independently verified/g) ?? []).length, 1);
+  assert.match(message, /^Prepared the comparison table/);
+  assert.match(message, /not independent certification of the entire task/);
   const summary = message.split("\n\n## Details\n\n")[0]!;
   for (const items of Object.values(proposal)) {
     assert.ok(summary.includes(items[0]!)); assert.ok(summary.includes(items[1]!));
-    assert.ok(!summary.includes(items[2]!));
+    assert.ok(summary.includes(items[2]!));
     for (const item of items) assert.ok(message.includes(`- ${item}`), "full wording is retained below Details");
   }
-  assert.match(message, /Full handoff in Details below\./);
-  assert.equal((summary.match(/1 more in Details/g) ?? []).length, 3);
+  assert.doesNotMatch(summary, /Full handoff|not independently verified/);
   assert.doesNotMatch(message, /Reported work:|Everything is verified/);
   assert.equal(JSON.stringify(snapshot), before); assert.deepEqual(j.events(), events);
   const publication = buildAssignmentKernelPublicationV2(j.snapshot());
@@ -1466,7 +1561,7 @@ test("advisory handoff does not truncate a long item before its qualification or
   const message = finalCodexAssignmentMessageV2(snapshot, "All done.");
   const summary = message.split("\n\n## Details\n\n")[0]!;
   assert.doesNotMatch(summary, /Prepared a provisional|Saved a copy|All done/);
-  assert.match(summary, /Work: 2 items in Details/); assert.match(summary, /Newly reported uncertainty: 1 item in Details/);
+  assert.match(summary, /2 items retained in Details/); assert.match(summary, /Notes: 1 item retained in Details/);
   assert.match(summary, /1 saved unfinished report remains/);
   assert.ok(message.includes(long)); assert.ok(message.includes("Saved a copy."));
   assert.ok(summary.length < 400); assert.deepEqual(snapshot.completion_proposal!.claimed_completed, proposal.claimed_completed);
@@ -1479,6 +1574,19 @@ test("advisory handoff with no completed work does not invent success or certain
   assert.match(message, /No completed work was reported/); assert.match(message, /Wait for the corrected source/);
   assert.doesNotMatch(message, /Completed everything|Nothing remains|No uncertainties|Work:/);
   assert.equal(snapshot.terminal, false); assert.equal(snapshot.completion_proposal!.verified, false);
+});
+
+test("file export closeout retains notes without claiming an unchecked model edit", () => {
+  const snapshot = structuredClone(advisoryHandoffJournal({claimed_completed:["Exported 78 rooms."],remaining_work:[],
+    uncertainties:["Two rooms have unset measurements."]}).snapshot());
+  (snapshot.operations as any).export = {operation_id:"export",requested_effect:"apply",persistent_effect:"applied",
+    request_identity:{method:"POST",path:"/revit/export-elements-xlsx"},verification_operation_ids:[]};
+  (snapshot.completion_proposal as any).user_facing_text = "Created the room workbook; missing values are flagged in Issues.";
+  const before=JSON.stringify(snapshot), message=finalCodexAssignmentMessageV2(snapshot,"Everything is certified.");
+  const summary=message.split("\n\n## Details\n\n")[0]!;
+  assert.match(summary,/Created the room workbook/);assert.match(summary,/1 additional note in Details/);
+  assert.doesNotMatch(summary,/model changes still need checking|Everything is certified|Notes:/);
+  assert.match(message,/Two rooms have unset measurements/);assert.equal(JSON.stringify(snapshot),before);
 });
 
 test("advisory handoff cannot hide unknown effects, Pause, failure, budget, missing input or unsettled work", () => {

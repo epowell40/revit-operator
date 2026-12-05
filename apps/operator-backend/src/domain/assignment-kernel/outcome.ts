@@ -1,10 +1,12 @@
 import { advisoryVerificationV2 } from "./execution_policy.js";
+import {pendingDesktopPdfSaves,selectDesktopPdfArtifact,DESKTOP_PDF_SAVE} from './desktop_pdf_save.js';
 import { assignmentInputVariablesV2 } from "./input_registry.js";
-import { workPlanPendingV2 } from "./work_plan.js";
+import { workPlanPendingV2,pendingWorkPlanArtifactsV2 } from "./work_plan.js";
 import type { AssignmentInputVariableV2 } from "./assignment_spec.js";
 import type { AssignmentOutcomeV2, CriterionEvaluationV2 } from "./criteria.js";
 import type { AssignmentSnapshotV2 } from "./snapshot.js";
 import { executionFailureOutcomeV2 } from "./progress/execution_failure.js";
+import { verifiedSavedPartialV2 } from "./verified_saved_partial.js";
 
 function requiredInputsKnown(snapshot: AssignmentSnapshotV2): boolean {
   return assignmentInputVariablesV2(snapshot).every((input: AssignmentInputVariableV2) => !input.required
@@ -37,6 +39,7 @@ export function appliedOperationHasVerifiedPostconditionV2(
       || operation.requested_effect !== "apply"
       || operation.persistent_effect !== "applied"
       || operation.settlement_state !== "settled") return false;
+  if(operation.capability_id===DESKTOP_PDF_SAVE)return Boolean(selectDesktopPdfArtifact(snapshot,appliedOperationId));
   return operation.verification_operation_ids.some((verificationId) =>
     snapshot.operations[verificationId]?.verification_of_operation_id === operation.operation_id
       && verificationOperationHasVerifiedPostconditionV2(snapshot, verificationId));
@@ -62,7 +65,7 @@ export function verificationOperationHasVerifiedPostconditionV2(
     && provesAppliedPostcondition(snapshot, verificationOperationId));
 }
 
-export function deriveAssignmentOutcomeV2(snapshot: AssignmentSnapshotV2): AssignmentOutcomeV2 {
+function deriveOutcomeBeforeDesktopSaveBarrier(snapshot: AssignmentSnapshotV2): AssignmentOutcomeV2 {
   if (snapshot.pending_input_variable_ids.length > 0 || !requiredInputsKnown(snapshot)) {
     return "awaiting_user_input";
   }
@@ -94,7 +97,7 @@ export function deriveAssignmentOutcomeV2(snapshot: AssignmentSnapshotV2): Assig
   }
   if (evaluations.some((evaluation) => evaluation.status === "partial")) {
     const workFinished = Object.values(snapshot.work_unit_states).every((state) => ["complete", "blocked", "failed", "retained"].includes(state));
-    return workFinished ? "complete_with_issues" : "active";
+    return workFinished || verifiedSavedPartialV2(snapshot) ? "complete_with_issues" : "active";
   }
   if (!evaluations.every((evaluation) => evaluation.status === "pass" || evaluation.status === "not_applicable")) return "active";
 
@@ -111,4 +114,10 @@ export function deriveAssignmentOutcomeV2(snapshot: AssignmentSnapshotV2): Assig
   if (appliedOperations.length > 0) return "active";
   const equivalenceProven = evaluations.some((evaluation) => evaluation.basis === "desired_state_equivalence");
   return equivalenceProven ? "verified_noop" : "active";
+}
+
+export function deriveAssignmentOutcomeV2(snapshot:AssignmentSnapshotV2):AssignmentOutcomeV2 {
+  const outcome=deriveOutcomeBeforeDesktopSaveBarrier(snapshot);
+  return ['complete','complete_with_issues','verified_noop'].includes(outcome)
+    &&(pendingDesktopPdfSaves(snapshot).length||pendingWorkPlanArtifactsV2(snapshot).length)?'active':outcome;
 }

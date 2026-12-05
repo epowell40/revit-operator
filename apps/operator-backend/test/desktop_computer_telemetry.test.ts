@@ -1,20 +1,26 @@
 import assert from "node:assert/strict";
+import {FOCUSED_EVIDENCE_TOOL_V1} from "@revitoperator/assignment-kernel-v2-contracts/focused-evidence";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import OpenAI from 'openai';
 import {
   getDesktopComputerProviderErrorReceipt,
   relayDesktopComputerResponse,
+  desktopComputerErrorResponse,
   relayBoundDesktopComputerResponse
+  , providerFailureDiagnostic
 } from "../src/desktop_computer.js";
 import { storeEvidence } from "../src/evidence/evidence_store.js";
 import { modelEvidenceEnvelope } from "../src/evidence/model_context_budget.js";
 import { createGoal, __testOnlyResetGoalListCache } from "../src/goals/service.js";
 import { createAssignmentKernelForGoalV2 } from "../src/assignments/assignment_kernel_v2_factory.js";
 import { getAssignmentKernelSnapshotV2 } from "../src/assignments/assignment_kernel_v2_store.js";
+import {desktopNativeModelTools} from '../src/assignments/desktop_native_tools.js';
+import {controlAssignmentExecutionV2} from '../src/assignments/assignment_kernel_v2_controls.js';
 
 test("bound desktop HTTP relay retains canonical in-flight and usage without verifying work", async () => {
   const previous = { key: process.env.OPERATOR_OPENAI_API_KEY, base: process.env.OPERATOR_OPENAI_BASE_URL,
@@ -33,7 +39,7 @@ test("bound desktop HTTP relay retains canonical in-flight and usage without ver
       assert.equal(snapshot.in_flight_provider_call_ids.length, 1);
       assert.equal(snapshot.quiescent, false);
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ id: "bound-upstream", status: "completed", model: "gpt-6.1-sol", output: [],
+      response.end(JSON.stringify({ id: "bound-upstream", status: "completed", model: "gpt-6.1-sol", service_tier: "priority", output: [],
         usage: { input_tokens: 21, output_tokens: 5, total_tokens: 26 } }));
     });
   });
@@ -47,9 +53,36 @@ test("bound desktop HTTP relay retains canonical in-flight and usage without ver
       work_budget: { requested_effect: "read" } });
     goalId = goal.id;
     const binding = createAssignmentKernelForGoalV2({ goal, run_id: "bound-desktop-run" });
-    const result = await relayBoundDesktopComputerResponse({ model: "gpt-6.1-sol", reasoning_effort: "medium", input: "Inspect PDF", message_id: "direct-request-a" },
+    const filename='desktop-native-program-contract293.json';
+    const fixture=[path.join(import.meta.dirname,'fixtures',filename),path.resolve(import.meta.dirname,'../../test/fixtures',filename)].find(p=>fs.existsSync(p));
+    assert(fixture);
+    const program=JSON.parse(fs.readFileSync(fixture,'utf8')).tool;
+    const supplementalName='desktop-owner-supplemental-tools298.json';
+    const supplementalFile=[path.join(import.meta.dirname,'fixtures',supplementalName),path.resolve(import.meta.dirname,'../../test/fixtures',supplementalName)].find(p=>fs.existsSync(p));
+    assert(supplementalFile);
+    const supplemental=JSON.parse(fs.readFileSync(supplementalFile,'utf8').replace(/^\uFEFF/,'')).tools;
+    const modelTools=[FOCUSED_EVIDENCE_TOOL_V1,...desktopNativeModelTools([program,...supplemental])];
+    const result = await relayBoundDesktopComputerResponse({ model: "gpt-6.1-sol", reasoning_effort: "medium", input: "Inspect PDF", message_id: "direct-request-a", tools:modelTools },
       { ...binding, kernelVersion: 2 });
     assert.equal(requests, 1);
+    assert.equal(result.model_call_receipt.service_tier,'priority','actual SDK response survives relay simplification');
+    assert.equal(upstreamRequest.service_tier,undefined,'observation must not change the requested processing tier');
+    for(const tool of supplemental){
+      const sent=upstreamRequest.tools.find((t:any)=>t.name==='native__'+tool.name);
+      if(tool.name==='operator_manage_work_plan'){
+        assert(sent,'frequently used work-plan schema must reach the actual provider request');
+        assert.deepEqual(sent.parameters,tool.inputSchema,'direct exposure preserves the full current contract');
+      }else assert(!sent,'remaining supplemental schemas stay deferred in the actual request');
+    }
+    assert.deepEqual(upstreamRequest.tools,modelTools);
+    const submittedProgram=upstreamRequest.tools.find((tool:any)=>tool.name==='native__'+program.name);
+    assert(submittedProgram,'full executor SDK must reach the actual provider HTTP request');
+    assert.deepEqual(submittedProgram.parameters,program.inputSchema);
+    assert.equal(submittedProgram.description,program.description);
+    assert.equal(submittedProgram.strict,false);
+    assert.equal(upstreamRequest.tools[0].strict,false,
+      'The Responses API must preserve omitted mutually exclusive selectors, rather than normalize every selector into a required field.');
+    assert.deepEqual(upstreamRequest.tools[0].parameters.required,['evidenceId','purpose']);
     assert.match(upstreamRequest.instructions, /normally omit source revision clouds and revision tags/);
     assert.match(upstreamRequest.instructions, /actual authorized project revision/);
     assert.match(JSON.stringify(upstreamRequest.input), /operator.desktop-assignment-feedback.v1/);
@@ -66,10 +99,20 @@ test("bound desktop HTTP relay retains canonical in-flight and usage without ver
     assert.equal(snapshot.provider_call_ids.length, 1);
     assert.equal(Object.values(snapshot.provider_calls)[0]!.usage!.total_tokens, 26);
     assert.equal(Object.values(snapshot.provider_calls)[0]!.model, "gpt-6.1-sol");
+    controlAssignmentExecutionV2({binding,command_id:'pause-test',expected_command_id:null,action:'pause'});
+    let refusal:unknown;
+    try { await relayBoundDesktopComputerResponse({model:'gpt-6.1-sol',reasoning_effort:'medium',input:'Inspect PDF',message_id:'not-started',tools:modelTools},{...binding,kernelVersion:2}); }
+    catch(error){refusal=error;}
+    assert(refusal);assert.equal(requests,1,'admission refusal never reaches the provider');
+    assert.deepEqual(desktopComputerErrorResponse(refusal).provider_response_usage,{
+      schema:'revit-operator.provider-response-usage/v1',session_id:binding.session_id,message_id:'not-started',disposition:'not_started',raw_response_ids:[]});
+    assert.equal(desktopComputerErrorResponse(new Error('external_provider_admission_denied:blocked:provider_call_budget_exhausted')).provider_response_usage,undefined,
+      'matching error prose alone cannot prove non-dispatch');
     assert.deepEqual(Object.values(snapshot.provider_calls)[0]!.upstream_receipt, {
       call_id: result.model_call_receipt.call_id, route: "desktop_computer",
       model: result.model_call_receipt.model, requested_model: result.model_call_receipt.requested_model,
-      started_at_utc: result.model_call_receipt.started_at_utc, duration_ms: result.model_call_receipt.duration_ms
+      started_at_utc: result.model_call_receipt.started_at_utc, duration_ms: result.model_call_receipt.duration_ms,
+      service_tier: 'priority'
     });
   } finally {
     if (previous.key === undefined) delete process.env.OPERATOR_OPENAI_API_KEY; else process.env.OPERATOR_OPENAI_API_KEY = previous.key;
@@ -354,6 +397,7 @@ test("desktop endpoint returns one content-free failed receipt for a dispatched 
   const responseText = await response.text();
   const payload = JSON.parse(responseText) as any;
   assert.equal(payload.error, "Desktop computer provider request failed.");
+  assert.deepEqual(payload.provider_diagnostic, {status:400,type:'invalid_request_error',reason:'unclassified',parameter:null,request_id:null,failure_kind:'http',transport_code:null});
   assert.equal(providerCalls, 1);
   assert.equal(payload.model_call_receipts.length, 1);
   assert.deepEqual(payload.model_call_receipts[0], {
@@ -392,6 +436,7 @@ test("desktop endpoint returns one content-free failed receipt for a dispatched 
   const saved = await recovered.json() as any;
   assert.equal(saved.status, "error");
   assert.deepEqual(saved.failure.model_call_receipts, payload.model_call_receipts);
+  assert.deepEqual(saved.failure.provider_diagnostic, payload.provider_diagnostic);
   assert.notEqual((await recover(recoveryBody, "wrong-token")).status, 200);
   assert.notEqual((await recover({ ...recoveryBody, assignment_generation: binding.generation + 1 })).status, 200);
   assert.notEqual((await recover({ ...recoveryBody, session_id: "wrong-session" })).status, 200);
@@ -427,4 +472,38 @@ test("desktop endpoint returns one content-free failed receipt for a dispatched 
   const duplicate = await fetch(`http://127.0.0.1:${backendPort}/desktop/computer/respond`, {
     method: "POST", headers: { "content-type": "application/json", "x-operator-token": token }, body: JSON.stringify(lateBody) });
   assert.notEqual(duplicate.status, 200); assert.equal(providerCalls, 2);
+});
+
+test('provider diagnostics distinguish real SDK transport classes without leaking causes or changing usage', () => {
+  const secret='sk-private https://private.invalid/path?token=private body=private';
+  const cases: [Error,string][] = [
+    [new OpenAI.APIConnectionTimeoutError(), 'timeout'],
+    [new OpenAI.APIConnectionError({cause:new TypeError(secret)}), 'connection'],
+    [new OpenAI.APIUserAbortError(), 'aborted'],
+    [new SyntaxError(secret), 'response_parse'],
+    [new Error(secret), 'unclassified']
+  ];
+  for(const [error,kind] of cases){
+    const diagnostic=providerFailureDiagnostic(error);
+    assert.equal(diagnostic.failure_kind,kind);
+    assert.equal(JSON.stringify(diagnostic).includes('private'),false);
+    assert.equal(diagnostic.request_id,null);
+    if(kind==='timeout'||kind==='connection')assert.equal(error.name,'Error');
+  }
+  for(const code of ['ECONNRESET','ENOTFOUND','CERT_HAS_EXPIRED','UND_ERR_BODY_TIMEOUT']){
+    const cause=Object.assign(new Error(secret),{code});
+    const error=new OpenAI.APIConnectionError({cause:new TypeError(secret,{cause})});
+    assert.equal(providerFailureDiagnostic(error).transport_code,code);
+  }
+  for(const status of [400,429,500]){
+    const error=OpenAI.APIError.generate(status,{error:{type:'invalid_request_error',message:secret,param:'input[0].content'}},secret,new Headers({'x-request-id':'req_test123'}));
+    assert.deepEqual(providerFailureDiagnostic(error),{failure_kind:'http',transport_code:null,status,type:'invalid_request_error',reason:'unclassified',parameter:'input[0].content',request_id:'req_test123'});
+  }
+  const cyclic:any={name:'APIConnectionTimeoutError',message:secret,code:secret};cyclic.cause=cyclic;
+  assert.equal(providerFailureDiagnostic(cyclic).failure_kind,'unclassified');
+  assert.equal(providerFailureDiagnostic(cyclic).transport_code,null);
+  const throwing:any={};for(const key of ['message','cause','code','status','param','type','requestID','request_id'])Object.defineProperty(throwing,key,{get(){throw Error(secret);}});
+  assert.equal(providerFailureDiagnostic(throwing).failure_kind,'unclassified');
+  let deep:any={code:'ECONNRESET'};for(let i=0;i<5;i++)deep={cause:deep};
+  assert.equal(providerFailureDiagnostic(deep).transport_code,null);
 });

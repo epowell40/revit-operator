@@ -1,6 +1,7 @@
 import type { AssignmentSpecV2 } from "./assignment_spec.js";
 import type { AssignmentSnapshotV2 } from "./snapshot.js";
 import {utf8TextSha256V2} from './canonical.js';
+import {DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2} from './progress/contracts.js';
 
 export type PdfWorkAllowanceV1 = {
   mode: "marked_pdf_sheets_v1";
@@ -29,25 +30,39 @@ export interface LocalAdvisoryExecutionPolicyV1 {
   };
   /** Frozen at creation; credit never changes write authority or completion truth. */
   progress_allowance?: {
-    mode: "verified_native_changes_v1";
+    mode: "verified_native_changes_v1" | "observed_native_work_v1";
     max_provider_calls: number;
     max_operations: number;
     max_total_tokens: number;
     /** Optional creation-time ceiling; absent in historical fixed-clock policies. */
     max_wall_clock_ms?: number;
     /** Absent means historical operation-batch credits. Frozen for new tasks only. */
-    credit_unit?: 'distinct_verified_targets_v1';
+    credit_unit?: 'distinct_verified_targets_v1' | 'distinct_observed_physical_targets_v1';
   };
 }
+
+/** Product selection is explicit and separately authenticated. Legacy local
+ * experiment provenance must never be relabelled as authenticated product work. */
+export interface SingleActorReviewExecutionPolicyV1 extends Omit<LocalAdvisoryExecutionPolicyV1,'mode'|'selected_by'|'document_fingerprint'> {
+  mode: 'single_actor_review_v1';
+  selected_by: 'trusted_runtime_host';
+  principal_id: string;
+  /** Desktop-only work has no Revit document. Native admission remains separate. */
+  document_fingerprint?: string;
+}
+export type AssignmentExecutionPolicyV1 = LocalAdvisoryExecutionPolicyV1 | SingleActorReviewExecutionPolicyV1;
 
 export interface AdvisoryCompletionProposalV1 {
   claimed_completed: readonly string[];
   remaining_work: readonly string[];
   uncertainties: readonly string[];
+  /** Optional unverified presentation only; never a completion or native fact. */
+  user_facing_text?: string;
 }
 
 export function advisoryVerificationV2(snapshot: Pick<AssignmentSnapshotV2, "spec">): boolean {
-  return snapshot.spec.execution_policy?.mode === "local_advisory_v1";
+  return snapshot.spec.execution_policy?.mode === "local_advisory_v1"
+    || snapshot.spec.execution_policy?.mode === 'single_actor_review_v1';
 }
 
 export function validLocalAdvisoryPolicyV1(spec: AssignmentSpecV2): boolean {
@@ -64,8 +79,21 @@ export function validLocalAdvisoryPolicyV1(spec: AssignmentSpecV2): boolean {
         && Number.isSafeInteger(p.comments) && p.comments>=0 && p.units===Math.max(1,Math.ceil(p.comments/5))))
     && source.units===source.sources.reduce((n,s)=>n+s.sheets.reduce((sum,p)=>sum+p.units,0),0));
   const callCeiling=source?2048:256,operationCeiling=source?8192:1024,tokenCeiling=source?256_000_000:32_000_000;
-  return policy.mode === "local_advisory_v1" && policy.selected_by === "trusted_local_host"
-    && policy.session_id === spec.binding.session_id && Boolean(policy.document_fingerprint)
+  const product = policy.mode === 'single_actor_review_v1';
+  const selectionValid = product
+    ? policy.selected_by === 'trusted_runtime_host' && Boolean(policy.principal_id)
+      && policy.principal_id === spec.binding.principal_id && ['read','apply'].includes(spec.requested_effect)
+      && (spec.requested_effect === 'apply' ? policy.ready_work_handoff === 'continue_ready_work_v1' : policy.ready_work_handoff === undefined)
+      && policy.source_work_allowance === undefined && policy.native_scope_planning === undefined
+      && policy.progress_allowance === undefined && policy.max_turns <= 8
+      && policy.max_provider_calls <= DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2.max_provider_calls
+      && policy.max_operations <= DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2.max_operations
+      && policy.max_total_tokens <= DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2.max_total_tokens
+      && policy.max_wall_clock_ms <= DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2.max_wall_clock_ms
+    : policy.mode === 'local_advisory_v1' && policy.selected_by === 'trusted_local_host';
+  return selectionValid
+    && policy.session_id === spec.binding.session_id
+    && (Boolean(policy.document_fingerprint) || product && policy.document_fingerprint === undefined && spec.binding.document_fingerprint === undefined)
     && policy.document_fingerprint === spec.binding.document_fingerprint
     && sourceValid && bounded(policy.max_turns, 16) && bounded(policy.max_provider_calls, callCeiling)
     && (policy.ready_work_handoff === undefined
@@ -73,7 +101,11 @@ export function validLocalAdvisoryPolicyV1(spec: AssignmentSpecV2): boolean {
     && (policy.native_scope_planning===undefined||validNativeScopePlanningPolicyV1(spec))
     && bounded(policy.max_operations, operationCeiling) && bounded(policy.max_total_tokens, tokenCeiling)
     && bounded(policy.max_wall_clock_ms, 120 * 60_000)
-    && (!policy.progress_allowance || (policy.progress_allowance.mode === "verified_native_changes_v1"
+    && (!policy.progress_allowance || ((policy.progress_allowance.mode === "verified_native_changes_v1"
+      && (policy.progress_allowance.credit_unit === undefined || policy.progress_allowance.credit_unit === 'distinct_verified_targets_v1')
+      || policy.progress_allowance.mode === 'observed_native_work_v1'
+        && policy.progress_allowance.credit_unit === 'distinct_observed_physical_targets_v1'
+        && policy.ready_work_handoff === 'continue_ready_work_v1')
       && spec.requested_effect === "apply"
       && bounded(policy.progress_allowance.max_provider_calls, callCeiling)
       && policy.progress_allowance.max_provider_calls >= policy.max_provider_calls
@@ -81,8 +113,6 @@ export function validLocalAdvisoryPolicyV1(spec: AssignmentSpecV2): boolean {
       && policy.progress_allowance.max_operations >= policy.max_operations
       && bounded(policy.progress_allowance.max_total_tokens, tokenCeiling)
       && policy.progress_allowance.max_total_tokens >= policy.max_total_tokens
-      && (policy.progress_allowance.credit_unit === undefined
-        || policy.progress_allowance.credit_unit === 'distinct_verified_targets_v1')
       && (policy.progress_allowance.max_wall_clock_ms === undefined
         || (bounded(policy.progress_allowance.max_wall_clock_ms,120*60_000)
           && policy.progress_allowance.max_wall_clock_ms >= policy.max_wall_clock_ms))));
@@ -101,5 +131,7 @@ export function validAdvisoryProposalV1(proposal: AdvisoryCompletionProposalV1):
   const fields = [proposal?.claimed_completed, proposal?.remaining_work, proposal?.uncertainties];
   return fields.every(items => Array.isArray(items) && items.length <= 24
     && items.every(item => typeof item === "string" && item.trim().length > 0 && item.length <= 1000))
-    && fields.some(items => items.length > 0);
+    && fields.some(items => items.length > 0)
+    && (proposal.user_facing_text === undefined || typeof proposal.user_facing_text === 'string'
+      && proposal.user_facing_text.trim().length > 0 && proposal.user_facing_text.length <= 8000);
 }

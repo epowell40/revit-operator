@@ -10,6 +10,24 @@ namespace RevitBridge.Common.Tests
     public class OperatorConditionalRequestContractsTests
     {
         [Fact]
+        public void SavedFamilyInspectionPublishesItsTrackedSessionAndExactSingleRfaMode()
+        {
+            Assert.True(OperatorConditionalRequestContracts.TryGet("/revit/inspect-exported-files", out var schema));
+            Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
+            Assert.Equal(new[] { "paths" }, schema.GetProperty("required").EnumerateArray().Select(x => x.GetString()));
+            var fields = schema.GetProperty("properties");
+            Assert.Equal("^[A-Fa-f0-9]{32}$", fields.GetProperty("familyDocumentId").GetProperty("pattern").GetString());
+            Assert.Equal(2000, fields.GetProperty("paths").GetProperty("maxItems").GetInt32());
+            var modes = schema.GetProperty("oneOf");
+            Assert.Equal(2, modes.GetArrayLength());
+            Assert.False(modes[0].GetProperty("properties").TryGetProperty("familyDocumentId", out _));
+            Assert.False(modes[0].GetProperty("additionalProperties").GetBoolean());
+            Assert.Contains("familyDocumentId", modes[1].GetProperty("required").EnumerateArray().Select(x => x.GetString()));
+            Assert.Equal(1, modes[1].GetProperty("properties").GetProperty("paths").GetProperty("maxItems").GetInt32());
+            Assert.Equal("[.][rR][fF][aA]$", modes[1].GetProperty("properties").GetProperty("paths").GetProperty("items").GetProperty("pattern").GetString());
+        }
+
+        [Fact]
         public void ScheduleDefinitionSnapshotRequiresExplicitExactTargetWithoutExpandingOrdinaryDetail()
         {
             Assert.True(OperatorConditionalRequestContracts.TryGet("/revit/schedules", out var schema));
@@ -76,6 +94,23 @@ namespace RevitBridge.Common.Tests
                     Assert.Contains("frameId", endpoint.GetProperty("anyOf")[4].GetProperty("required").EnumerateArray().Select(x => x.GetString()));
                 }
             }
+        }
+
+        [Fact]
+        public void ConnectorPublicationRequiresAnExplicitScheduleScopeOnlyForTheInlineMode()
+        {
+            var properties = new Dictionary<string, object> { ["includeNativePlacementState"] = new { type = "boolean" } };
+            var root = new Dictionary<string, object> { ["type"] = "object", ["properties"] = properties, ["additionalProperties"] = false };
+            OperatorConditionalRequestContracts.ApplyMepFragments("/revit/get-connectors", root);
+            using var document = JsonDocument.Parse(JsonSerializer.Serialize(root));
+            var schema = document.RootElement;
+            var modes = schema.GetProperty("allOf")[0].GetProperty("anyOf");
+            Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
+            Assert.True(schema.GetProperty("properties").TryGetProperty("includeNativePlacementState", out _));
+            Assert.False(modes[0].TryGetProperty("required", out _));
+            Assert.False(modes[0].GetProperty("properties").GetProperty("includeInlineAccessoryState").GetProperty("enum")[0].GetBoolean());
+            Assert.Contains(modes[1].GetProperty("required").EnumerateArray(), field => field.GetString() == "preservationScheduleIds");
+            Assert.Equal(5, modes[1].GetProperty("properties").GetProperty("elementIds").GetProperty("maxItems").GetInt32());
         }
 
         [Fact]

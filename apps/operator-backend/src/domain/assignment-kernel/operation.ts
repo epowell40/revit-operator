@@ -77,7 +77,7 @@ export interface OperationV2 {
   verification_operation_ids: readonly OperationIdV2[];
   verification_of_operation_id?: OperationIdV2;
   retry_of_operation_id?: OperationIdV2;
-  retry_basis?: "corrected_input" | "corrected_admission" | "new_target" | "reconciled_none" | "changed_plan" | "authorization_restored" | "host_recovered" | "committed_target_change" | "family_session_capacity_released" | "native_pre_dispatch_read";
+  retry_basis?: "corrected_input" | "corrected_admission" | "new_target" | "reconciled_none" | "changed_plan" | "authorization_restored" | "host_recovered" | "committed_target_change" | "family_session_capacity_released" | "native_pre_dispatch_read" | "committed_target_read" | "committed_document_read";
   retry_after_operation_id?: OperationIdV2;
   /** A new same-document save after a later committed edit; not a write retry. */
   checkpoint_of_operation_id?: OperationIdV2;
@@ -97,7 +97,7 @@ export interface OperationV2 {
   opened_at: string;
   dispatch_started_at?: string;
   dispatched_at?: string;
-  dispatch_authority?: "mcp" | "backend" | "native" | "dynamic_runtime" | "courier";
+  dispatch_authority?: "mcp" | "backend" | "native" | "dynamic_runtime" | "courier" | "desktop_host";
   deadline_at: string;
   settled_at?: string;
   observation_retention_error?: string;
@@ -117,6 +117,7 @@ export type OperationResultStatusV2 = "succeeded" | "completed_without_native_di
   | "failed_before_dispatch" | "failed_after_dispatch" | "timed_out" | "canceled";
 
 export interface OperationResultV2 {
+  desktop_pdf_receipt?: import('./desktop_pdf_save.js').DesktopPdfReceipt;
   schema: typeof OPERATION_RESULT_V2_SCHEMA;
   result_id: string;
   operation_id: OperationIdV2;
@@ -126,6 +127,7 @@ export interface OperationResultV2 {
   persistent_effect: PersistentEffectV2;
   native_transaction_state: NativeTransactionStateV2;
   native_artifact_receipt?: NativeArtifactReceiptV1;
+  native_lifecycle_receipt?: import("@revitoperator/assignment-kernel-v2-contracts").NativeLifecycleReceiptV1;
   authority: string;
   result_schema_id: string;
   observation_required: boolean;

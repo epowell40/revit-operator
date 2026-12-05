@@ -23,6 +23,32 @@ on:
         type: boolean
 
 jobs:
+  standalone-ui:
+    name: Standalone UI and local account boundary
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+      - run: npm ci --no-audit --no-fund
+        working-directory: apps/mcp-server
+      - run: npm run build
+        working-directory: apps/mcp-server
+      - run: npm ci --no-audit --no-fund
+        working-directory: apps/operator-backend
+      - run: npm run build
+        working-directory: apps/operator-backend
+      - run: npm ci --no-audit --no-fund
+        working-directory: apps/operator-desktop
+      - name: Build shipping activity indicator for dependency graph checks
+        run: dotnet build indicator/OperatorControlIndicator.csproj -c Release
+        working-directory: apps/operator-desktop
+      - run: npm test
+        working-directory: apps/operator-desktop
+      - name: Open Core setup parser and launcher checks
+        shell: powershell
+        run: ./scripts/opencore/Test-Setup.ps1
   architecture:
     name: Architecture Ratchets
     runs-on: windows-latest
@@ -45,12 +71,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.23.4
           cache: npm
           cache-dependency-path: apps/operator-backend/package-lock.json
       - name: Build sibling MCP server for backend integration tests
         working-directory: apps/mcp-server
         run: npm ci && npm run build
+      - name: Install Sidecar dependencies for cross-component integration tests
+        working-directory: apps/operator-desktop
+        run: npm ci
       - run: npm ci
       - run: npm run build
       - run: npm test
@@ -67,7 +96,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.23.4
           cache: npm
           cache-dependency-path: apps/mcp-server/package-lock.json
       - run: npm ci
@@ -79,6 +108,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+      - name: Install checksum-pinned local scanner
+        run: echo "GITLEAKS_PATH=$(node scripts/install-gitleaks.mjs "$RUNNER_TEMP/operator-gitleaks")" >> "$GITHUB_ENV"
+      - name: Scanner boundary regressions
+        run: node --test scripts/check-secrets.test.mjs
       - run: bash scripts/check-secrets.sh
 
   operator-deploy:
@@ -90,6 +126,14 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet test packages/operator-deploy/OperatorDeploy.Tests/OperatorDeploy.Tests.csproj -c Release
+      - name: Installer recovery across all supported Revit years
+        shell: pwsh
+        run: |
+          ./scripts/deploy/tests/install_operator_recovery.tests.ps1
+          ./scripts/deploy/tests/install_operator_recovery.tests.ps1 -RealEngine
+      - name: Installer recovery on Windows PowerShell
+        shell: powershell
+        run: ./scripts/deploy/tests/install_operator_recovery.tests.ps1
       - run: dotnet publish packages/operator-deploy/OperatorDeploy/OperatorDeploy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false
 
   dynamic-runtime:

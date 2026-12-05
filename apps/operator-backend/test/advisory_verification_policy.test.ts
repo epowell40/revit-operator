@@ -21,6 +21,10 @@ import { getAssignmentKernelSnapshotV2, appendCurrentAssignmentKernelEventV2 } f
 import { openAssignmentKernelOperationV2, markAssignmentKernelOperationDispatchStartedV2, settleAssignmentKernelOperationV2, failAssignmentKernelOperationV2 } from "../src/assignments/assignment_kernel_v2_execution.js";
 import { selectLocalAdvisoryPolicy,nativeScopePlanningIntentV1 } from "../src/assignments/local_advisory_policy.js";
 import { manageAssignmentWorkPlan } from "../src/assignments/assignment_work_plan.js";
+import { assertNextChatRequest } from '../src/assignments/next_chat_request.js';
+import { settleAssignmentKernelExecutionFailureV2 } from '../src/assignments/assignment_kernel_v2_execution_failure.js';
+import { createExternalAssignmentGoal, startExternalAssignmentRun } from '../src/assignments/external_assignment_start.js';
+import { startAutoGoalIfEligible } from '../src/goals/auto_goal_start.js';
 import { advanceAssignmentKernelProgressV2, DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2, recordAssignmentProviderCallStateV2, recordCompletedAssignmentProviderReceiptV2, recordAssignmentProgressEpochV2 } from "../src/assignments/assignment_kernel_v2_progress.js";
 import { defaultAssignmentWorkBudgetV2 } from "../src/assignments/assignment_work_allowance_v2.js";
 import { controlAssignmentExecutionV2 } from "../src/assignments/assignment_kernel_v2_controls.js";
@@ -36,6 +40,7 @@ import { assignmentWorkBudgetStatusV2 } from "../src/assignments/assignment_work
 import {projectWorkReviewV2} from '../src/assignments/work_review_handoff.js';
 import {validLocalAdvisoryPolicyV1} from '../src/domain/assignment-kernel/execution_policy.js';
 import {ADVISORY_HANDOFF_GUIDANCE} from '../src/brains/work_continuation_guidance.js';
+import { taskDecisionContext } from '../src/brains/task_discretion_guidance.js';
 import { pathToFileURL } from 'node:url';
 
 test('shared reporting continuation reaches real advisory review after ready-item rejection without certifying claims',()=>readyWorkFixture(async f=>{
@@ -59,7 +64,28 @@ test('shared reporting continuation reaches real advisory review after ready-ite
  assert.equal(reported.outcome,'awaiting_user_review');assert.equal(f.state().completion_proposal?.verified,false);
  assert.equal(projectWorkReviewV2(f.state()).counts.reported_unverified,2);
  assert.equal(projectWorkReviewV2(f.state()).counts.checked,0);
- assert.match(ui.retainedWorkReportMessage({name:'report_work_for_review'},{output:JSON.stringify(reported)}),/not independently verified/);
+ assert.match(ui.retainedWorkReportMessage({name:'report_work_for_review'},{output:JSON.stringify(reported)}),/not independent certification of the entire task/);
+}));
+
+test('advisory owner written body reaches canonical review without strict retention or native settlement',()=>fixture(true,async f=>{
+ const uiRoot=['../packages/operator-assistant-ui','../../packages/operator-assistant-ui','../operator-desktop'].map(p=>path.resolve(p)).find(p=>fs.existsSync(path.join(p,'work_report.mjs')))!;
+ const ui=await import(pathToFileURL(path.join(uiRoot,'work_report.mjs')).href);
+ const owner={kernel_version:2,session_id:f.binding.session_id,goal_id:f.binding.assignment_id,run_id:f.binding.run_id,generation:f.binding.generation};
+ const written_findings='The connected draft is saved, but return branches and devices remain. This is not a completed reconstruction.';
+ const before=structuredClone(f.state());const actions:string[]=[];
+ const result=await ui.submitWorkReportForReview(owner,{...proposal,written_findings},async(route:string,options:any)=>{
+   assert.equal(route,'/api/assignments/v2/work-plan');const body=JSON.parse(options.body);actions.push(body.action);
+   assert.equal(body.assignment_id,f.binding.assignment_id);assert.equal(body.run_id,f.binding.run_id);
+   return manageAssignmentWorkPlan({binding:f.binding,action:body.action,completion_proposal:body.completion_proposal});
+ },{retainWrittenFindings:()=>assert.fail('strict-only callback')});
+ assert.deepEqual(actions,['status','propose_completion']);assert.equal(result.outcome,'awaiting_user_review');
+ const after=f.state();assert.equal(after.completion_proposal?.verified,false);
+ assert.equal(after.completion_proposal?.user_facing_text,written_findings);
+ assert.deepEqual(after.operations,before.operations);assert.deepEqual(after.criteria,before.criteria);
+ assert.deepEqual(after.completion_proposal?.remaining_work,proposal.remaining_work);
+ for(const message of [finalCodexAssignmentMessageV2(after,'All work complete.'),ui.retainedWorkReportMessage({name:'report_work_for_review'},{output:JSON.stringify(result)})]){
+   assert.ok(message.includes(written_findings));assert.match(message,/not independent certification of the entire task/);assert.doesNotMatch(message,/All work complete/);
+ }
 }));
 
 test('retained74 omitted-reference completion reaches durable advisory claim without inventing an edit or certifying work',()=>fixture(true,f=>{
@@ -106,6 +132,14 @@ import { AssignmentJournalV2, canonicalJsonV2, decideAssignmentProgressV2, deriv
 const local = { operator_backend_auth: createOperatorBackendAuth("shared_token", "test-only", { OPERATOR_API_BASE_URL: "http://127.0.0.1:7007" }) };
 const proposal = { claimed_completed: ["Drafted a useful partial network."], remaining_work: ["Review terminal connections."], uncertainties: ["Drawing elevation is ambiguous."] };
 
+test('optional user-facing report text is delivered without certifying or dropping unfinished advisory work',()=>fixture(true,f=>{
+ const before=f.state(),answer='Review the draft connection layout; the exterior device still needs an engineering decision.';
+ const result=manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:{...proposal,user_facing_text:answer}});
+ assert.equal(result.outcome,'awaiting_user_review');const after=f.state();assert.equal(after.completion_proposal?.verified,false);
+ const message=finalCodexAssignmentMessageV2(after,'Everything is complete.');assert(message.includes(answer));assert.match(message,/not independent certification of the entire task/);assert.match(message,/Review terminal connections/);assert.doesNotMatch(message,/Everything is complete/);
+ assert.deepEqual(after.operations,before.operations);assert.deepEqual(after.criteria,before.criteria);
+}));
+
 test('new-task ready-work policy rejects premature handoff without stopping the dynamic worker, then preserves ordinary review after ready work is addressed',()=>fixture('installation',async legacy=>{
  const prior=process.env.OPERATOR_LOCAL_READY_WORK_HANDOFF;
  process.env.OPERATOR_LOCAL_READY_WORK_HANDOFF='continue_ready_work_v1';
@@ -143,6 +177,43 @@ async function readyWorkFixture(fn:Parameters<typeof fixture>[1]) {
  process.env.OPERATOR_LOCAL_READY_WORK_HANDOFF='continue_ready_work_v1';
  try{await fixture('installation',fn);}finally{if(previous===undefined)delete process.env.OPERATOR_LOCAL_READY_WORK_HANDOFF;else process.env.OPERATOR_LOCAL_READY_WORK_HANDOFF=previous;}
 }
+
+test('optional checklist absence cannot reject an explicitly unverified partial report',()=>readyWorkFixture(async f=>{
+ assert.equal(f.state().work_plan?.items.length??0,0);
+ const before=structuredClone(f.state());
+ const uiRoot=['../packages/operator-assistant-ui','../../packages/operator-assistant-ui','../operator-desktop'].map(p=>path.resolve(p)).find(p=>fs.existsSync(path.join(p,'work_report.mjs')))!;
+ const ui=await import(pathToFileURL(path.join(uiRoot,'work_report.mjs')).href);
+ const owner={kernel_version:2,session_id:f.binding.session_id,goal_id:f.binding.assignment_id,run_id:f.binding.run_id,generation:f.binding.generation};
+ const report={claimed_completed:['Moved and saved the two existing equipment labels.'],remaining_work:['Two diffuser connections and their size callouts remain unresolved.'],uncertainties:['The reference does not establish the transition or concealed route.']};
+ const response=await ui.submitWorkReportForReview(owner,report,async(_route:string,options:any)=>{
+  const body=JSON.parse(options.body);return manageAssignmentWorkPlan({binding:f.binding,action:body.action,completion_proposal:body.completion_proposal});
+ });
+ assert.equal(response.outcome,'awaiting_user_review');assert.equal(f.state().terminal,false);
+ assert.equal(f.state().completion_proposal?.verified,false);
+ assert.deepEqual(f.state().completion_proposal?.remaining_work,report.remaining_work);
+ assert.deepEqual(f.state().completion_proposal?.uncertainties,report.uncertainties);
+ assert.deepEqual(f.state().operations,before.operations);assert.deepEqual(f.state().criteria,before.criteria);
+ assert.deepEqual(f.state().provider_calls,before.provider_calls);assert.deepEqual(f.state().work_plan,before.work_plan);
+ assert.equal(f.state().advisory_followups?.filter(x=>x.state==='open').length,2);
+ assert.match(ui.retainedWorkReportMessage({name:'report_work_for_review'},{output:JSON.stringify(response)}),/not independent certification of the entire task/);
+ __testOnlyResetGoalListCache();assert.equal(f.state().outcome,'awaiting_user_review');
+}));
+
+test('an untracked advisory report without remaining work retains ordinary unverified review',()=>readyWorkFixture(f=>{
+ manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:{...proposal,remaining_work:[]}});
+ assert.equal(f.state().outcome,'awaiting_user_review');
+ assert.equal(f.state().completion_proposal?.verified,false);
+}));
+
+test('untracked unfinished work may still stop at a real resource checkpoint',async()=>{
+ const prior=process.env.OPERATOR_ADVISORY_MAX_PROVIDER_CALLS;process.env.OPERATOR_ADVISORY_MAX_PROVIDER_CALLS='4';
+ try{await readyWorkFixture(f=>{
+  for(let i=0;i<3;i++)recordCompletedAssignmentProviderReceiptV2({binding:f.binding,call_id:'untracked-'+i,provider:'fixture',model:'fixture',reasoning_effort:null,gap_ids:[],criterion_ids:[],expected_information:['Fixture-only prior usage'],admitted_at:new Date().toISOString(),provider_duration_ms:null,usage:{input_tokens:1,cached_input_tokens:0,cache_write_input_tokens:0,output_tokens:1,total_tokens:2,reasoning_tokens:null,estimated_cost_usd:null},success:true});
+  assert.equal(assignmentWorkBudgetStatusV2(f.state(),DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2,new Date().toISOString()).checkpoint_recommended,true);
+  manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:proposal});
+  assert.equal(f.state().outcome,'awaiting_user_review');
+ });}finally{if(prior===undefined)delete process.env.OPERATOR_ADVISORY_MAX_PROVIDER_CALLS;else process.env.OPERATOR_ADVISORY_MAX_PROVIDER_CALLS=prior;}
+});
 
 test('ready-work selection and policy validation cannot opt hosted, remote, read or preview work into continued execution',()=>readyWorkFixture(f=>{
  const spec=structuredClone(f.state().spec);
@@ -317,6 +388,48 @@ test("resumed corrections retain claims but require a fresh claim before depende
   assert.equal(f.state().work_plan_claims!.length,2);
 }));
 
+test('mixed engineering scope retains a focused question while refreshed workers see independent work', () => fixture(true, f => {
+  const decision = 'Equipment duty and design airflow are absent. Which approved unit and design airflows should serve this area?';
+  manageAssignmentWorkPlan({binding:f.binding,action:'declare',declaration:{items:[
+    {item_id:'unit',description:'Add the marked recovery unit',source_basis:'M101 page 5 unit arrow'},
+    {item_id:'finish_area',description:'Finish area HVAC',source_basis:'M101 page 5 broad design note',depends_on:['unit']},
+    {item_id:'labels',description:'Correct supported duct labels',source_basis:'M203 page 13 annotations'}],assumptions:[]}});
+  manageAssignmentWorkPlan({binding:f.binding,action:'defer',item_id:'unit',reason:decision});
+  const policy=structuredClone(f.state().spec.execution_policy), operations=structuredClone(f.state().operations);
+  __testOnlyResetGoalListCache();
+  for(const concise of [false,true]) {
+    const result=prepareCodexAssignmentProgressV2(f.binding,concise);
+    assert.match(result.prompt,/SAVED WORK ORDER AND DECISIONS/);
+    assert(result.prompt.includes(decision),'Exact saved question must reach refreshed reasoning, not only final UI.');
+    const queue=JSON.parse(taskDecisionContext(result.snapshot).split('\n').slice(1).join('\n'));
+    assert.deepEqual(queue.ready_items.items,['labels']);
+    assert.deepEqual(queue.questions.items,[{question_ref:'Q1',item_id:'unit',reason:decision,status_start:0}]);
+    assert.equal(result.snapshot.outcome,'active');assert.deepEqual(result.snapshot.pending_input_variable_ids,[]);
+    assert.deepEqual(result.snapshot.operations,operations);assert.deepEqual(result.snapshot.spec.execution_policy,policy);
+    assert.equal(result.snapshot.work_plan!.items.some(item=>item.completed_at),false);
+  }
+  const questionRows=projectWorkReviewV2(f.state()).page.items;
+  assert.equal(questionRows[0]!.question,decision);assert.deepEqual(questionRows[1]!.waiting_on,['unit']);
+  manageAssignmentWorkPlan({binding:f.binding,action:'complete',item_id:'labels',operation_ids:[]});
+  manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:{
+    claimed_completed:['Label review reported; independent verification remains required.'],
+    remaining_work:['Unit selection and dependent area design remain deferred.'],uncertainties:[]}});
+  assert.equal(f.state().outcome,'awaiting_user_review');
+  assert.match(finalCodexAssignmentMessageV2(f.state(),'Complete'),/Q1.*Which approved unit/s);
+}));
+
+test('scoped work-order reminders never override a real whole-assignment input stop', () => fixture(true, f => {
+  manageAssignmentWorkPlan({binding:f.binding,action:'declare',declaration:{items:[
+    {item_id:'one',description:'First change',source_basis:'Mark 1'},
+    {item_id:'two',description:'Independent change',source_basis:'Mark 2'}],assumptions:[]}});
+  requestAssignmentInputV2({binding:f.binding,clarification_id:'required-scope',variable_ids:['approved_design'],
+    new_variable_ids:['approved_design'],question:'Which approved design governs the requested work?'});
+  const stopped=prepareCodexAssignmentProgressV2(f.binding);
+  assert.equal(stopped.snapshot.outcome,'awaiting_user_input');assert.equal(stopped.prompt,'');
+  assert.deepEqual(stopped.snapshot.pending_input_variable_ids,['approved_design']);
+  assert.equal(Object.keys(stopped.snapshot.operations).length,0);
+}));
+
 test("work-plan and provider prompt expose the same host-owned remaining allowance", () => fixture(true, f => {
   const before=structuredClone(f.state().spec.execution_policy);
   const status=manageAssignmentWorkPlan({binding:f.binding,action:"status"});
@@ -340,13 +453,33 @@ async function fixture(advisory: boolean | "installation" | "progress", fn: (f: 
   try { await runWithRequestContext(local, () => fn(setup())); }
   finally { __testOnlyResetGoalListCache(); __closeForTests(); for (const [key, value] of Object.entries(old)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } fs.rmSync(root, { recursive: true, force: true }); }
 }
-function setup(effect: "apply" | "preview" = "apply", sessionId = "experiment") {
-  const goal = createGoal({ title: "Draft rooms", objective: "Draft ductwork in every room from the PDF and inspect connections.",
+function setup(effect: "apply" | "preview" = "apply", sessionId = "experiment", objective = "Draft ductwork in every room from the PDF and inspect connections.") {
+  const goal = createGoal({ title: "Draft rooms", objective,
     acceptance_criteria: ["The drawing is reconstructed."], status: "active", related_session_id: sessionId, created_by: "local-host",
     work_budget: { requested_effect: effect, document_fingerprint: "disposable-linked-model" } });
   const binding = createAssignmentKernelForGoalV2({ goal, run_id: "experiment-run" });
   return { goal, binding, state: () => getAssignmentKernelSnapshotV2(goal.id)! };
 }
+
+test('document-unbound terminal task can admit a fresh model-edit request in its existing chat',()=>fixture(false,()=>{
+ const goal=createGoal({title:'Export rooms',objective:'Export rooms to Excel without changing the model.',
+  acceptance_criteria:['Deliver the workbook'],status:'active',related_session_id:'export-chat',created_by:'local-host',
+  work_budget:{requested_effect:'read'}});
+ const binding=createAssignmentKernelForGoalV2({goal,run_id:'export-run'});
+ const s=settleAssignmentKernelExecutionFailureV2({binding,failure_id:'export-runtime',error_class:'runtime',phase:'response_handoff'}).snapshot;
+ assert.equal(s.current_binding.document_fingerprint,undefined);assert.equal(s.terminal,true);
+ const next={...binding,assignment_version:s.assignment_version,review_id:null,control_command_id:s.execution_control?.command_id??null};
+ assert.equal(assertNextChatRequest(next,getGoal(goal.id),'export-chat').goal.id,goal.id);
+ for(const patch of [{document_fingerprint:'invented'},{session_id:'foreign'},{assignment_version:0},{generation:99}])
+  assert.throws(()=>assertNextChatRequest({...next,...patch},getGoal(goal.id),'export-chat'));
+ const source='Create a room schedule in the active model.';
+ const fresh=startAutoGoalIfEligible({session_id:'export-chat',message_id:'schedule-request',user_text:source,tool_result_count:0,
+  source:'chat',created_by:'local-host',request_context:{ui:{next_request_after:next},revit:{document:{projectIdentity:{fingerprint:'current-model'}}}}})!;
+ assert.notEqual(fresh.id,goal.id);assert.equal(fresh.related_session_id,'export-chat');
+ assert.equal(fresh.work_budget!.previous_assignment_id,goal.id);assert.equal(fresh.work_budget!.requested_effect,'apply');
+ assert.equal(fresh.work_budget!.document_fingerprint,'current-model');
+ assert.deepEqual(getAssignmentKernelSnapshotV2(goal.id),s);
+}));
 function open(f: ReturnType<typeof setup>, id: string, effect: "read" | "apply" = "read", element = 11) {
   return openAssignmentKernelOperationV2({ snapshot: f.state(), provider_turn_id: "turn", controller_request_id: id,
     capability_id: "revit_call_tool", classified_effect: effect, target_tokens: [`id:${element}`],
@@ -373,6 +506,87 @@ function settle(f: ReturnType<typeof setup>, lease: ReturnType<typeof open>, eff
 function decide(snapshot: AssignmentSnapshotV2, overrides: Record<string, number> = {}) {
   return decideAssignmentProgressV2({ snapshot, budget: { ...defaultAssignmentWorkBudgetV2(snapshot, DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2), ...overrides }, now: new Date().toISOString() });
 }
+
+// Source229 contract reuse: these are synthetic canonical receipts, not a native
+// execution or semantic verification. The new lane must retain the same review
+// boundary while allowing independent inspection and the existing save route.
+function openNativeProgram(f: ReturnType<typeof setup>, id: string) {
+  return openAssignmentKernelOperationV2({ snapshot: f.state(), provider_turn_id: "turn", controller_request_id: id,
+    capability_id: "operator_run_dynamic_revit_program", classified_effect: "apply", target_tokens: ["id:11"],
+    arguments: { mode: "apply", source: "native program fixture", native_program: { entry_type: "Program", allowed_existing_unique_ids: ["uid-11"] } } });
+}
+
+test("native program review reuse permits readback and save admission without manufacturing automatic verification", () => fixture(true, f => {
+  const write = openNativeProgram(f, "native-write");
+  settle(f, write, "applied", r => { r.authority = "dynamic-runtime"; r.result_schema_id = "dynamic-revit-worker/evidence/v0"; });
+  const committed = structuredClone(f.state().operations[write.operation_id]!);
+  assert.equal(committed.persistent_effect, "applied");
+  const read = open(f, "independent-native-read"); settle(f, read);
+  assert.equal(f.state().operations[write.operation_id]!.result?.native_transaction_state, "committed");
+  assert.equal(Object.values(f.state().observations).some(o => o.facts.some(x => x.fact_id === "verification.postcondition_satisfied" && x.value === true)), false);
+  const save = openAssignmentKernelOperationV2({ snapshot: f.state(), provider_turn_id: "turn", controller_request_id: "tracked-save",
+    capability_id: "revit_call_tool", classified_effect: "apply", arguments: { method: "POST", path: "/revit/save-as", body: { path: "C:/fixture/Result.rvt" } } });
+  settle(f, save, "applied");
+  const before = structuredClone(f.state());
+  manageAssignmentWorkPlan({ binding: f.binding, action: "propose_completion", completion_proposal: {
+    claimed_completed: ["Created a draft with native code and retained its readback."], remaining_work: [],
+    uncertainties: ["General native-code output has no automatic semantic comparator; review required."],
+    user_facing_text: "Draft saved for review; inspect the dimensions and placement." } });
+  const after = f.state();
+  assert.equal(after.outcome, "awaiting_user_review"); assert.equal(after.terminal, false);
+  assert.equal(after.completion_proposal?.verified, false);
+  assert.deepEqual(after.operations, before.operations); assert.deepEqual(after.criteria, before.criteria);
+  assert.deepEqual(after.provider_calls, before.provider_calls); assert.deepEqual(after.spec, before.spec);
+  assert.match(finalCodexAssignmentMessageV2(after, "Automatically verified."), /not independent certification of the entire task/);
+  assert.doesNotMatch(finalCodexAssignmentMessageV2(after, "Automatically verified."), /Automatically verified/);
+  __testOnlyResetGoalListCache(); assert.deepEqual(f.state(), after);
+}));
+
+for (const stop of ["unknown", "pause", "pending-usage"] as const)
+test(`native program review reuse preserves ${stop} without converting it to completion`, () => fixture(true, f => {
+  const write = openNativeProgram(f, "native-write");
+  if (stop === "unknown") { markAssignmentKernelOperationDispatchStartedV2(write); failAssignmentKernelOperationV2(write, new Error("native acknowledgement missing"), "dispatched"); }
+  else settle(f, write, "applied", r => { r.authority = "dynamic-runtime"; r.result_schema_id = "dynamic-revit-worker/evidence/v0"; });
+  if (stop === "pause") controlAssignmentExecutionV2({ binding: f.binding, action: "pause", command_id: "pause-native", expected_command_id: null });
+  if (stop === "pending-usage") recordAssignmentProviderCallStateV2({ binding: f.binding, call_id: "draining-native", state: "admitted", provider: "fixture", model: "fixture", gap_ids: [], criterion_ids: [], expected_information: ["Retained native result."] });
+  const before = structuredClone(f.state());
+  if (stop === "pending-usage") {
+    manageAssignmentWorkPlan({ binding: f.binding, action: "propose_completion", completion_proposal: proposal });
+    assert.equal(f.state().terminal, false); assert.notEqual(f.state().outcome, "complete");
+    assert.deepEqual(f.state().provider_calls, before.provider_calls);
+  } else {
+    assert.throws(() => manageAssignmentWorkPlan({ binding: f.binding, action: "propose_completion", completion_proposal: proposal }));
+    assert.throws(() => openNativeProgram(f, "no-second-write"));
+    assert.deepEqual(f.state(), before);
+  }
+  assert.deepEqual(f.state().operations, before.operations);
+}));
+
+test("native program review reuse retains a failed-after-commit result as applied and unverified", () => fixture(true, f => {
+  const write = openNativeProgram(f, "committed-error");
+  settle(f, write, "applied", r => { r.authority = "dynamic-runtime"; r.result_schema_id = "dynamic-revit-worker/evidence/v0"; r.status = "failed_after_dispatch"; });
+  const before = structuredClone(f.state());
+  manageAssignmentWorkPlan({ binding: f.binding, action: "propose_completion", completion_proposal: {
+    claimed_completed: [], remaining_work: ["Inspect the committed changes before continuing."],
+    uncertainties: ["Program reported an error after commit; do not replay the write."] } });
+  const retained = f.state().operations[write.operation_id]!;
+  assert.equal(retained.result?.status, "failed_after_dispatch");
+  assert.equal(retained.persistent_effect, "applied"); assert.equal(retained.result?.native_transaction_state, "committed");
+  assert.deepEqual(f.state().operations, before.operations); assert.deepEqual(f.state().criteria, before.criteria);
+  assert.equal(f.state().completion_proposal?.verified, false); assert.equal(f.state().terminal, false);
+}));
+
+test("native program review reuse cannot change a strict task into advisory completion", () => fixture(false, () => {
+  const f = setup("apply", "strict-native", "Create one native space boundary and inspect it.");
+  manageAssignmentWorkPlan({ binding: f.binding, action: "declare", declaration: {
+    items: [{ item_id: "native", description: "Create native geometry", source_basis: "User request" }], assumptions: [] } });
+  const write = openNativeProgram(f, "strict-native-write");
+  settle(f, write, "applied", r => { r.authority = "dynamic-runtime"; r.result_schema_id = "dynamic-revit-worker/evidence/v0"; });
+  const before = structuredClone(f.state());
+  assert.throws(() => manageAssignmentWorkPlan({ binding: f.binding, action: "propose_completion", completion_proposal: proposal }));
+  assert.deepEqual(f.state(), before); assert.equal(f.state().spec.execution_policy, undefined);
+  assert.equal(Object.values(f.state().observations).some(o => o.facts.some(x => x.fact_id === "verification.postcondition_satisfied" && x.value === true)), false);
+}));
 
 test("advisory selection is exact-session local-host only and immutable after journal reload", () => fixture(true, f => {
   const stored = f.state().spec.execution_policy!;
@@ -542,6 +756,70 @@ test("authenticated new work receives a bounded allocation without resetting usa
     await steerAssignment(checkpointCommand(f,"second-idle-direction"));
     assert.equal(defaultAssignmentWorkBudgetV2(f.state(),DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2).max_provider_calls,119,"idle new direction cannot accumulate credit");
   }); } finally { if(previous===undefined)delete process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE;else process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE=previous; }
+});
+
+test('renewed window reaches actor context and preserves ready-work handoff guard after long history',async()=>{
+  const old=process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE;process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE='verified_native_changes_v1';
+  try{await readyWorkFixture(async f=>{
+    manageAssignmentWorkPlan({binding:f.binding,action:'declare',declaration:{items:[
+      {item_id:'next-area',description:'Draft the next visible branch',source_basis:'User PDF'}],assumptions:[]}});
+    // Synthetic retained history tests the controller seam, not paid calls or native proof.
+    for(let i=0;i<200;i++)recordCompletedAssignmentProviderReceiptV2({binding:f.binding,call_id:'history-'+i,
+      provider:'fixture',model:'fixture',reasoning_effort:null,gap_ids:[],criterion_ids:[],expected_information:['Known prior usage'],
+      admitted_at:new Date().toISOString(),provider_duration_ms:0,
+      usage:{input_tokens:100,cached_input_tokens:80,cache_write_input_tokens:0,output_tokens:1,total_tokens:101,reasoning_tokens:null,estimated_cost_usd:null},success:true});
+    manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:proposal});
+    const before=structuredClone(f.state()),base=checkpointCommand(f,'renew-long-history');
+    await steerAssignment({...base,checkpoint:{...base.checkpoint,resource_renewal:{provider_calls:64,total_tokens:16_000_000}}});
+    const after=f.state(),budget=assignmentWorkBudgetStatusV2(after,DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2,new Date().toISOString());
+    assert.equal(budget.resources.provider_calls.used,200);assert.equal(budget.resources.provider_calls.remaining,64);
+    assert.equal(budget.checkpoint_recommended,false);assert.deepEqual(after.provider_calls,before.provider_calls);
+    assert.deepEqual(after.spec,before.spec);
+    const context=JSON.parse(codexAssignmentEvidenceContextV2(after,undefined,budget));
+    assert.equal(context.host_budget.checkpoint_recommended,false);
+    assert.equal(context.host_budget.resources.provider_calls.remaining,64);
+    assert.throws(()=>manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:proposal}),/ready_work_remaining/);
+    __testOnlyResetGoalListCache();assert.deepEqual(f.state(),after);
+    controlAssignmentExecutionV2({binding:f.binding,action:'pause',command_id:'pause-renewed',expected_command_id:null});
+    controlAssignmentExecutionV2({binding:f.binding,action:'resume',command_id:'resume-renewed',expected_command_id:'pause-renewed'});
+    assert.deepEqual(f.state().user_followup_allocation,after.user_followup_allocation);
+    assert.equal(assignmentWorkBudgetStatusV2(f.state(),DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2,new Date().toISOString()).resources.provider_calls.remaining,64);
+  });}finally{if(old===undefined)delete process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE;else process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE=old;}
+});
+
+test('explicit resource renewal travels through authenticated checkpoint steering and durable reducer replay',async()=>{
+  const old=process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE;process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE='verified_native_changes_v1';
+  try{await fixture(true,async f=>{
+    manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:proposal});
+    const before=structuredClone(f.state()),base=checkpointCommand(f,'explicit-resource-renewal');
+    const command={...base,checkpoint:{...base.checkpoint,resource_renewal:{provider_calls:64,total_tokens:16_000_000}}};
+    await steerAssignment(command);const after=f.state();
+    assert.equal(defaultAssignmentWorkBudgetV2(after,DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2).max_total_tokens,16_000_000);
+    assert.equal(after.user_followup_allocation?.resource_renewal?.command_id,command.command_id);
+    assert.equal(after.outcome,'active');assert.equal(after.terminal,false);assert.deepEqual(after.spec,before.spec);
+    assert.deepEqual(after.provider_calls,before.provider_calls);assert.deepEqual(after.operations,before.operations);
+    __testOnlyResetGoalListCache();assert.deepEqual(f.state(),after);
+    await steerAssignment(command);assert.equal(f.state().assignment_version,after.assignment_version);
+    await assert.rejects(steerAssignment({...command,checkpoint:{...command.checkpoint,resource_renewal:{provider_calls:64,total_tokens:1}}}),/different content/);
+  });}finally{if(old===undefined)delete process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE;else process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE=old;}
+});
+
+test('explicit resource requests do not bypass pending input, unknown effects, Pause or stale checkpoint fences',async()=>{
+  const old=process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE;process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE='verified_native_changes_v1';
+  try{await fixture(true,f=>{
+  manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:proposal});
+  const s=f.state(),command=checkpointCommand(f),c={command_id:command.command_id,expected_control_command_id:null,
+    document_fingerprint:command.checkpoint.document_fingerprint,direction_variable_id:'user_direction_'+'a'.repeat(32),
+    direction_text:command.text,resource_renewal:{provider_calls:64,total_tokens:16_000_000}};
+  assert.doesNotThrow(()=>assertAdvisoryCheckpointContinuationV1(s,command.checkpoint.review_id,c,new Date().toISOString(),true,true));
+  for(const mutate of [(x:any)=>x.unresolved_unknown_operation_ids=['unknown'],(x:any)=>x.pending_input_variable_ids=['answer'],
+    (x:any)=>x.in_flight_provider_call_ids=['provider'],(x:any)=>x.provider_usage_hold={hold_id:'usage'},
+    (x:any)=>x.execution_control={state:'paused',command_id:'new-pause'},(x:any)=>x.completion_proposal.review_id='foreign',
+    (x:any)=>x.terminal=true,(x:any)=>x.provider_budget_exhausted=true,(x:any)=>x.execution_failure_ids=['failure'],
+    (x:any)=>x.in_flight_operation_ids=['operation']]){
+    const x=structuredClone(s);mutate(x);assert.throws(()=>assertAdvisoryCheckpointContinuationV1(x,command.checkpoint.review_id,c,new Date().toISOString(),true,true));
+  }
+  });}finally{if(old===undefined)delete process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE;else process.env.OPERATOR_LOCAL_PROGRESS_ALLOWANCE=old;}
 });
 
 test("checkpoint follow-up rejects stale control/document/review and conflicting retries without releasing work", () => fixture(true, async f => {
@@ -982,7 +1260,7 @@ test("advisory unfinished items survive authenticated HTTP update, an empty chec
     assert.equal((await checkpoint([])).status, 200);
     const handoff = finalCodexAssignmentMessageV2(f.state(), "Everything is done.");
     assert.match(handoff, /1 saved unfinished report remains/);assert.match(handoff, /Confirm the concealed outlet/);
-    assert.match(handoff, /Newly reported remaining work/);assert.doesNotMatch(handoff, /Inspect the inlet connection|Everything is done/);
+    assert.match(handoff, /Saved unfinished items/);assert.doesNotMatch(handoff, /Inspect the inlet connection|Everything is done/);
     const pending = f.state();assert.equal((await post({ action: "update_followup", followup: command })).status, 200);
     assert.deepEqual(f.state(), pending, "exact retry cannot release the next checkpoint");
     await steerAssignment(checkpointCommand(f, "continue-unfinished-two"));
@@ -1041,4 +1319,54 @@ test("rejected advisory proposals cannot partially retain unfinished state, and 
   assert.equal(strict.snapshot().advisory_followups, undefined);
   assert.throws(() => strict.append({ ...event, work_unit_ids: [] } as AssignmentEventV2), { code: "advisory_proposal_not_enabled" });
   assert.equal(strict.snapshot().advisory_followups, undefined);
+}));
+
+for (const transport of ['backend','computer']) test('same chat next request creates fresh scope through '+transport,()=>fixture(true,f=>{
+  manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:{...proposal,remaining_work:[]}});
+  const before=structuredClone(f.state());
+  const next={...f.binding,assignment_version:before.assignment_version,review_id:before.completion_proposal!.review_id,
+    control_command_id:before.execution_control?.command_id??null,document_fingerprint:before.current_binding.document_fingerprint};
+  for(const change of [{session_id:'foreign'},{generation:99},{assignment_version:0},{review_id:'other'},{control_command_id:'late'},{document_fingerprint:'other'}]) {
+    assert.throws(()=>assertNextChatRequest({...next,...change},getGoal(f.goal.id),f.binding.session_id));
+    assert.deepEqual(f.state(),before);
+  }
+  const source='Rename panel MDP-1 to MDP-1-test in the open model.';
+  const current=transport==='computer'?createExternalAssignmentGoal(f.binding.session_id,{next_request_after:next,
+    title:source,objective:source,acceptance_criteria:['Verify the panel name'],work_budget:{mode:'sidecar_computer',source:'operator_desktop',
+      source_user_request:source,conversation_message_id:'next-message',requested_effect:'apply',document_fingerprint:next.document_fingerprint}})
+    :startAutoGoalIfEligible({session_id:f.binding.session_id,message_id:'next-message',user_text:source,tool_result_count:0,
+      source:'chat',created_by:'local-host',request_context:{ui:{next_request_after:next},revit:{document:{projectIdentity:{fingerprint:next.document_fingerprint}}}}})!;
+  assert.notEqual(current.id,f.goal.id);assert.equal(current.related_session_id,f.binding.session_id);
+  assert.equal(current.work_budget!.previous_assignment_id,f.goal.id);
+  const run=startExternalAssignmentRun({goal:current,sessionId:f.binding.session_id,actor:'test',requestedRunId:'next-run'});
+  const fresh=getAssignmentKernelSnapshotV2(run.assignmentId)!;
+  assert.equal(fresh.spec.source_user_request,source);assert.equal(fresh.spec.requested_effect,'apply');
+  assert.deepEqual(f.state().spec,before.spec);assert.deepEqual(f.state().operations,before.operations);
+  assert.equal(f.state().execution_control?.state,'paused');
+  assert.throws(()=>assertNextChatRequest(next,getGoal(current.id),f.binding.session_id));
+}));
+
+test('same-chat transition cannot consume an explicit Pause',()=>fixture(true,f=>{
+  manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:proposal});
+  controlAssignmentExecutionV2({binding:f.binding,command_id:'human-pause',expected_command_id:null,action:'pause'});
+  const s=f.state(),next={...f.binding,assignment_version:s.assignment_version,review_id:s.completion_proposal!.review_id,
+    control_command_id:'human-pause',document_fingerprint:s.current_binding.document_fingerprint};
+  assert.throws(()=>assertNextChatRequest(next,getGoal(f.goal.id),f.binding.session_id),/paused/);
+  assert.deepEqual(f.state(),s);
+}));
+
+for(const transport of ['backend','computer']) test('a settled runtime failure keeps the next request in the same chat through '+transport,()=>fixture(true,f=>{
+  const failed=settleAssignmentKernelExecutionFailureV2({binding:f.state().current_binding,failure_id:'handoff-runtime',error_class:'runtime',phase:'response_handoff'}).snapshot;
+  assert.equal(failed.terminal,true);assert.equal(failed.outcome,'failed');
+  const before=structuredClone(f.state()),next={...f.binding,assignment_version:failed.assignment_version,review_id:null,
+    control_command_id:failed.execution_control?.command_id??null,document_fingerprint:failed.current_binding.document_fingerprint};
+  for(const patch of [{assignment_version:0},{review_id:'invented'},{session_id:'foreign'},{run_id:'foreign'}])
+    assert.throws(()=>assertNextChatRequest({...next,...patch},getGoal(f.goal.id),f.binding.session_id));
+  const source='Rename panel MDP-1 to MDP-1-test in the open model.';
+  const current=transport==='computer'?createExternalAssignmentGoal(f.binding.session_id,{next_request_after:next,title:source,objective:source,acceptance_criteria:['Verify the panel name'],
+    work_budget:{mode:'sidecar_computer',source:'operator_desktop',source_user_request:source,conversation_message_id:'after-failure',requested_effect:'apply',document_fingerprint:next.document_fingerprint}})
+    :startAutoGoalIfEligible({session_id:f.binding.session_id,message_id:'after-failure',user_text:source,tool_result_count:0,source:'chat',created_by:'local-host',
+      request_context:{ui:{next_request_after:next},revit:{document:{projectIdentity:{fingerprint:next.document_fingerprint}}}}})!;
+  assert.notEqual(current.id,f.goal.id);assert.equal(current.related_session_id,f.binding.session_id);
+  assert.equal(current.work_budget!.previous_assignment_id,f.goal.id);assert.deepEqual(f.state(),before);
 }));

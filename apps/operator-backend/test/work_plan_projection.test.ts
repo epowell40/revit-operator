@@ -2,10 +2,25 @@ import { drawingWorkGuidance } from "../src/goals/drawing_work_guidance.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { projectWorkPlan, boundedWorkPlanPage } from "../src/assignments/work_plan_projection.js";
-import type { AssignmentWorkPlanV2 } from "../src/domain/assignment-kernel/work_plan.js";
+import { declareWorkPlanV2, type AssignmentWorkPlanV2 } from "../src/domain/assignment-kernel/work_plan.js";
 import { retainAdvisoryFollowupsV2, dispositionAdvisoryFollowupV2 } from "../src/domain/assignment-kernel/advisory_followups.js";
 import { projectAdvisoryFollowupsV2, advisoryFollowupsHandoffV2 } from "../src/assignments/advisory_followups_projection.js";
 import type { AssignmentSnapshotV2 } from "../src/domain/assignment-kernel/snapshot.js";
+import { taskDecisionContext } from '../src/brains/task_discretion_guidance.js';
+
+test('decision context exposes late questions and ready work without certifying or rewriting assumptions',()=>{
+ const plan:AssignmentWorkPlanV2={schema:'revit-operator.assignment-work-plan/v2',assumptions:['Engineering decisions remain.'],items:
+  Array.from({length:12},(_,i)=>({item_id:'item_'+i,description:'Source item '+i,source_basis:'Drawing mark '+i,
+   declared_at:'2026-10-21T01:00:00Z',operation_ids:[],...(i===11?{deferrals:[{reason:'Which design is approved?',deferred_at:'2026-10-21T01:01:00Z'}]}:{})}))};
+ const s={work_plan:plan,spec:{requested_effect:'apply'},work_plan_claims:[]} as unknown as AssignmentSnapshotV2;
+ const before=JSON.stringify(s),context=JSON.parse(taskDecisionContext(s).split('\n').slice(1).join('\n'));
+ assert.equal(context.questions.items[0].question_ref,'Q12');assert.equal(context.questions.items[0].status_start,11);
+ assert.equal(context.ready_items.total,11);assert.equal(context.ready_items.next_start,8);
+ assert.equal(JSON.stringify(s),before);assert.equal(taskDecisionContext({...s,work_plan:undefined}),'');
+ const undeferred={...s,work_plan:{...plan,items:plan.items.map(item=>({...item,deferrals:undefined}))}};
+ assert.equal(JSON.parse(taskDecisionContext(undeferred).split('\n').slice(1).join('\n')).questions.total,0,
+  'Missing-design prose is not converted to an invented question or supplied answer by presentation.');
+});
 
 test("large multilingual drawing scope remains fully pageable without overflowing the model context", () => {
   const plan: AssignmentWorkPlanV2 = { schema: "revit-operator.assignment-work-plan/v2",
@@ -41,6 +56,33 @@ test("broad drawing guidance establishes source-detail and batch-verification st
  const text=drawingWorkGuidance("Reconstruct all HVAC from the PDF",true);
  assert.match(text,/closer attachment crops/);assert.match(text,/Register source positions/);assert.match(text,/get-parameters.*get-connectors/);assert.match(text,/open ends/i);
  assert.equal(drawingWorkGuidance("Can you see the model?",false),"");assert.equal(drawingWorkGuidance("Audit every room name",true),"");
+});
+
+test("a legal many-sheet inspection cannot return an empty page with the same cursor", () => {
+  const at = "2026-11-17T21:00:00Z";
+  const parts = Array.from({ length: 60 }, (_, i) => ({
+    item_id: `sheet_${i}_${"a".repeat(60)}`, description: `Update sheet ${i}`, source_basis: "Marked package"
+  }));
+  const snapshot = { spec: { requested_effect: "apply" }, operations: {} } as AssignmentSnapshotV2;
+  const plan = declareWorkPlanV2(snapshot, { assumptions: [], items: [
+    ...parts,
+    { item_id: "final_review", kind: "inspection", description: "Review the revised sheets",
+      source_basis: "Marked package", depends_on: parts.map(p => p.item_id) },
+    { item_id: "deliver", description: "Deliver the updated file", source_basis: "User request" }
+  ] }, at);
+  const frozen = JSON.stringify(plan);
+  const page = projectWorkPlan(plan, parts.length)!.scope;
+  assert.deepEqual(page.items.map(row => row.item_id), ["final_review", "deliver"]);
+  assert.equal(page.next_start, null);
+  assert.ok(Buffer.byteLength(JSON.stringify(page.items), "utf8") <= 4000);
+  const review = page.items[0]!;
+  assert.ok("detail_is_partial" in review);
+  assert.equal(review.detail_is_partial, true);
+  assert.equal(review.total_dependencies, parts.length);
+  assert.equal(review.total_waiting_on, parts.length);
+  assert.ok(review.waiting_on.length < review.total_waiting_on);
+  assert.equal(review.completed_at, null);
+  assert.equal(JSON.stringify(plan), frozen);
 });
 
 test("advisory exact-text provenance survives deferral, omission and reopening without changing its original identity", () => {

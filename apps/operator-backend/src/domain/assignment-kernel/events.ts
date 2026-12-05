@@ -17,6 +17,7 @@ export type AdvisoryCheckpointContinuationV1 = Readonly<{
   document_fingerprint: string;
   direction_variable_id: string;
   direction_text: string;
+  resource_renewal?: import('./user_followup_allocation.js').UserResourceRenewalRequestV1;
 }>;
 
 export interface AssignmentEventEnvelopeV2 {
@@ -32,12 +33,13 @@ export interface AssignmentEventEnvelopeV2 {
 export type AssignmentEventV2 = AssignmentEventEnvelopeV2 & (
   | { event_type: "assignment_created"; spec: AssignmentSpecV2 }
   | { event_type: "run_started" }
+  | { event_type: "new_document_handoff"; handoff: import('./new_document_handoff.js').NewDocumentHandoffV1 }
   | { event_type: "execution_control_requested"; command_id: string; action: "pause" | "resume"; expected_command_id: string | null;
       expected_hold_id?: string | null; expected_assignment_version?: number }
   | { event_type: "provider_usage_hold_recorded"; hold: import("./provider_usage_hold.js").ProviderUsageHoldV1 }
   | { event_type: "run_superseded"; superseded_by_generation: number }
   | { event_type: "work_unit_state_changed"; work_unit_id: WorkUnitIdV2; state: AssignmentWorkUnitStateV2; reason: string }
-  | { event_type: "input_requested"; variable_id: InputVariableIdV2; clarification_id: string; question: string; declaration?: DiscoveredAssignmentInputV2 }
+  | { event_type: "input_requested"; variable_id: InputVariableIdV2; clarification_id: string; question: string; work_summary?: string; declaration?: DiscoveredAssignmentInputV2 }
   | { event_type: "input_supplied"; variable_id: InputVariableIdV2; clarification_id: string; value: unknown; result_freshness?: "invalidate_dependent_results_v1" }
   | { event_type: "provider_call_recorded"; call_id: string; provider: string; model: string; reasoning_effort: string | null; success: boolean }
   | {
@@ -62,7 +64,8 @@ export type AssignmentEventV2 = AssignmentEventEnvelopeV2 & (
   | { event_type: "progress_blocked"; code: string; gap_ids: readonly string[] }
   | { event_type: "operation_admitted"; operation: OperationV2 }
   | { event_type: "operation_dispatch_started"; operation_id: OperationIdV2 }
-  | { event_type: "operation_dispatch_recorded"; operation_id: OperationIdV2; authority: "mcp" | "backend" | "dynamic_runtime" | "courier"; correlation_id?: string }
+  | { event_type: "desktop_pdf_save_dispatch_started"; operation_id: OperationIdV2 }
+  | { event_type: "operation_dispatch_recorded"; operation_id: OperationIdV2; authority: "mcp" | "backend" | "dynamic_runtime" | "courier" | "desktop_host"; correlation_id?: string }
   | { event_type: "native_dispatch_recorded"; operation_id: OperationIdV2; native_correlation_id?: string }
   | { event_type: "operation_result_recorded"; result: OperationResultV2; observation_commit?: ObservationCommitInputV2 }
   | { event_type: "observation_retained"; observation: ObservationV2 }

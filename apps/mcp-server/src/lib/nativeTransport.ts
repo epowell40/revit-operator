@@ -1,3 +1,4 @@
+import { nativeDiscoveryDirectory, assertNativeInstanceAuthority } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -91,7 +92,7 @@ export function nativeTransportReceiptPath(env: NodeJS.ProcessEnv = process.env)
       "pre_dispatch"
     );
   }
-  return path.join(localAppData, "RevitOperator", "bridge_transport.v1.json");
+  return path.join(nativeDiscoveryDirectory(env), "bridge_transport.v1.json");
 }
 
 function readNativeTransportReceiptSnapshot(env: NodeJS.ProcessEnv): Readonly<{ receipt: NativeTransportReceipt; path: string; raw: string }> {
@@ -119,6 +120,7 @@ function readNativeTransportReceiptSnapshot(env: NodeJS.ProcessEnv): Readonly<{ 
     || typeof receipt.server_epoch !== "string") {
     throw new NativeTransportProtocolError("Certified native Revit transport receipt is incompatible.", "pre_dispatch");
   }
+  assertNativeInstanceAuthority(receipt as { url: string; server_epoch: string }, env);
   requireLoopbackOrigin(receipt.url);
   decodeCanonicalBase64Url(receipt.server_epoch, 32, "server epoch", "pre_dispatch");
   return Object.freeze({ receipt: receipt as NativeTransportReceipt, path: receiptPath, raw });

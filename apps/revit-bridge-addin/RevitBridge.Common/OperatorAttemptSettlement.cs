@@ -182,14 +182,20 @@ namespace RevitBridge.Common
 
             using var document = JsonDocument.Parse(JsonSerializer.Serialize(result));
             var root = document.RootElement;
+            if (OperatorFamilyCreationReceipt.TrySettlement(root, effect, method, path, out var creationSettlement))
+                return creationSettlement ?? OperatorAttemptSettlement.Unknown(effect, method, path, "native_family_creation_unverified", "native_host");
             if (OperatorFamilyCloseReceipt.TrySettlement(root, effect, method, path, out var familyCloseSettlement))
                 return familyCloseSettlement ?? OperatorAttemptSettlement.Unknown(effect, method, path, "family_close_receipt_unverified", "native_receipt");
             if (OperatorFamilySaveReceipt.TrySettlement(root, effect, method, path, out var familySaveSettlement))
                 return familySaveSettlement ?? OperatorAttemptSettlement.Unknown(effect, method, path, "native_family_save_unverified", "native_host");
             if (OperatorFamilyReloadReceipt.TrySettlement(root, effect, method, path, out var familyReloadSettlement))
                 return familyReloadSettlement ?? OperatorAttemptSettlement.Unknown(effect, method, path, "native_family_reload_unverified", "native_host");
+            if (OperatorDocumentActivationReceipt.TrySettlement(root, effect, method, path, out var documentActivation))
+                return documentActivation ?? OperatorAttemptSettlement.Unknown(effect, method, path, "native_document_activation_unverified");
             if (OperatorFamilySessionReceipt.TrySettlement(root, effect, method, path, out var familySessionSettlement))
                 return familySessionSettlement ?? OperatorAttemptSettlement.Unknown(effect, method, path, "native_family_session_unverified", "native_host");
+            if (OperatorNativeLifecycleReceipt.TrySettlement(root, effect, method, path, out var lifecycleSettlement))
+                return lifecycleSettlement ?? OperatorAttemptSettlement.Unknown(effect, method, path, "native_lifecycle_unverified", "native_host");
             if (OperatorNativeArtifactReceipt.TrySettlement(root, effect, method, path, out var artifactSettlement))
                 return artifactSettlement ?? OperatorAttemptSettlement.Unknown(effect, method, path, "native_artifact_export_unverified", "native_host");
             if (TryCertifiedReceipt(root, out var phase, out var receiptRef))

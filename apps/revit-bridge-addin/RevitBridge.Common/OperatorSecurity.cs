@@ -15,6 +15,23 @@ namespace RevitBridge.Common
             {
                 if (!string.IsNullOrWhiteSpace(_cachedOperatorToken)) return _cachedOperatorToken!;
 
+                if (NativeDiscoveryPaths.SelectedInstanceId() != null)
+                {
+                    // Explicit instances never inherit another installation's
+                    // environment/client-config token or overwrite its store.
+                    var selectedToken = TryReadTokenFile();
+                    if (string.IsNullOrWhiteSpace(selectedToken)) selectedToken = Guid.NewGuid().ToString("N");
+                    selectedToken = selectedToken.Trim();
+                    if (selectedToken.Length < 32 || selectedToken.Length > 4096)
+                        throw new InvalidOperationException("Selected native instance token is invalid.");
+                    TryPersistTokenFile(selectedToken);
+                    if (TryReadTokenFile()?.Trim() != selectedToken)
+                        throw new InvalidOperationException("Selected native instance token could not be retained.");
+                    _cachedOperatorToken = selectedToken;
+                    Environment.SetEnvironmentVariable("OPERATOR_TOKEN", selectedToken);
+                    return selectedToken;
+                }
+
                 var existing = Environment.GetEnvironmentVariable("OPERATOR_TOKEN");
                 if (!string.IsNullOrWhiteSpace(existing))
                 {
@@ -146,6 +163,8 @@ namespace RevitBridge.Common
 
         private static string GetTokenFilePath()
         {
+            if (NativeDiscoveryPaths.SelectedInstanceId() != null)
+                return Path.Combine(WorkspacePaths.GetWorkspaceRoot(), "operator_token.txt");
             try
             {
                 var root = WorkspacePaths.GetWorkspaceRoot();

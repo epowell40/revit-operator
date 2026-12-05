@@ -119,12 +119,16 @@ function Invoke-Composition([string]$Root, [string]$Label) {
     & (Join-Path $Root "scripts/check_benchmark_runtime_boundary.ps1") -RepoRoot $Root
   }
 
-  $javascriptTests = @(Get-JavaScriptTests $manifest | ForEach-Object { Resolve-JavaScriptTest $Root ([string]$_) })
-  if ($javascriptTests.Count -gt 0) {
-    Invoke-External "$Label JavaScript frontier" {
-      Push-Location $Root
-      try { & node --test --test-concurrency=1 @javascriptTests } finally { Pop-Location }
-    }
+  # Backend integration tests launch/import the sibling built MCP server.
+  # Build and check that dependency first, including on a clean checkout.
+  Invoke-External "$Label MCP frontier" {
+    Push-Location $mcpRoot
+    try {
+      & npm run build
+      if ($LASTEXITCODE -ne 0) { return }
+      $compiled = @($manifest.mcp_tests | ForEach-Object { Join-Path "dist" ([string]$_).Replace(".ts", ".js") })
+      & node --test @compiled
+    } finally { Pop-Location }
   }
 
   Invoke-External "$Label backend frontier" {
@@ -136,17 +140,19 @@ function Invoke-Composition([string]$Root, [string]$Label) {
     } finally { Pop-Location }
   }
 
-  Invoke-External "$Label MCP frontier" {
-    Push-Location $mcpRoot
-    try {
-      & npm run build
-      if ($LASTEXITCODE -ne 0) { return }
-      $compiled = @($manifest.mcp_tests | ForEach-Object { Join-Path "dist" ([string]$_).Replace(".ts", ".js") })
-      & node --test @compiled
-    } finally { Pop-Location }
+  # Cross-process JavaScript tests import the freshly built backend modules.
+  $javascriptTests = @(Get-JavaScriptTests $manifest | ForEach-Object { Resolve-JavaScriptTest $Root ([string]$_) })
+  if ($javascriptTests.Count -gt 0) {
+    Invoke-External "$Label JavaScript frontier" {
+      Push-Location $Root
+      try { & node --test --test-concurrency=1 @javascriptTests } finally { Pop-Location }
+    }
   }
 
   if ($desktopRoot) {
+    Invoke-External "$Label Desktop indicator prerequisite" {
+      & dotnet build (Join-Path $desktopRoot "indicator/OperatorControlIndicator.csproj") -c Release --nologo --disable-build-servers -p:UseSharedCompilation=false -m:1
+    }
     Invoke-External "$Label Desktop/Sidecar frontier" {
       Push-Location $desktopRoot
       try {

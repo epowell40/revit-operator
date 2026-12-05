@@ -3,6 +3,7 @@ export const OPERATOR_BACKEND_CONTRACT_VERSION = "operator.backend.v1";
 import type { EvidenceProjectionV1, EvidenceRefV1 } from "./evidence/evidence_ref.js";
 import type { AssignmentSnapshotV2 } from "./domain/assignment-kernel/index.js";
 import type { TerminalResultV2 } from "./assignments/assignment_kernel_v2_terminal_result.js";
+import type { ProviderServiceTierV1 } from "@revitoperator/assignment-kernel-v2-contracts";
 
 export type HttpMethod = "GET" | "POST";
 
@@ -109,7 +110,7 @@ export type ModelCallTokenUsage = {
 export type ModelCallReceipt = {
   schema: "revit-operator.model-call-receipt.v1";
   call_id: string;
-  provider: "openai";
+  provider: "openai" | "gemini" | "anthropic";
   route: "classic" | "planner" | "executor" | "codex_agent" | "desktop_computer";
   requested_model: string;
   model: string;
@@ -119,6 +120,8 @@ export type ModelCallReceipt = {
   duration_ms: number | null;
   success: boolean;
   response_status: string | null;
+  /** Allowlisted tier explicitly returned by the provider; never inferred from request/defaults. */
+  service_tier?: ProviderServiceTierV1;
   error_code: string | null;
   tokens: ModelCallTokenUsage;
   usage_source?: "responses_api_response" | "responses_api_raw_completion";
@@ -144,6 +147,7 @@ export type CanonicalAssignmentOutcomeV1 = {
   pending_clarification: {
     clarification_id: string;
     question: string;
+    work_summary?: string;
     missing_fields: string[];
   } | null;
   pending_review_id: string | null;
@@ -164,7 +168,7 @@ export type ChatResponse = {
     request_hash: string;
     control_command_id: string | null;
     report: {kind: "scope_report" | "proposed_question"; claimed_completed: string[];
-      remaining_work: string[]; uncertainties: string[]; question?: string};
+      remaining_work: string[]; uncertainties: string[]; question?: string; user_facing_text?: string};
     evidence_ref: import("./evidence/evidence_ref.js").EvidenceRefV1;
     verified: false;
   }>;

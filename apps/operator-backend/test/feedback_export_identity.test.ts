@@ -25,7 +25,7 @@ test("queued principal identity survives explicit metadata and legacy folder nam
   fs.unlinkSync(path.join(queued.queue_dir_full, "pointer.json"));
   const legacy = resolveRunBundleDir(queued.queue_dir_full); assert(legacy.ok); assert.equal(legacy.session_id, session);
   assert.equal(queueRunBundleForUpload({ session_id: "../outside", created_at: "now" }).ok, false);
-  assert.throws(() => appendFeedbackAndMaybePromote({ session_id: session, assignment_id: "../../outside", rating: "failed" }));
+  assert.throws(() => appendFeedbackAndMaybePromote({ session_id: "../outside", rating: "failed" }));
   assert.equal(fs.existsSync(path.join(root, "feedback", "events.jsonl")), false);
 });
 
@@ -51,9 +51,9 @@ test("task feedback requires the current session, run and generation before pers
   createAssignmentKernelV2(goal.id, { schema: "revit-operator.assignment-spec/v2", binding, source_user_request: goal.objective, requested_effect: "read",
     criteria: [{ criterion_id: "inventory", requirement: "Inventory returned", required: true, semantic_fact_requirements: [], accepted_evaluator_authority_ids: ["test"], accepted_observation_authority_ids: ["native-host"] }], input_variables: [],
     work_units: [{ work_unit_id: "inventory", requested_effect: "read", execution_class: "analysis", dependency_ids: [], criterion_ids: ["inventory"], input_variable_ids: [], independently_useful: true, safe_to_retain: true, rollback_scope: "none" }], authorization_policy_id: "read", created_at: "2026-10-19T10:00:00Z" }, "test");
-  assert.throws(() => appendFeedbackAndMaybePromote({ session_id: session, assignment_id: goal.id, run_id: "old-run", rating: "worked" }), /binding/);
-  assert.throws(() => appendFeedbackAndMaybePromote({ session_id: "foreign-session", assignment_id: goal.id, rating: "worked" }), /binding/);
-  appendFeedbackAndMaybePromote({ session_id: session, assignment_id: goal.id, run_id: "current-run", generation: 1, rating: "partial" });
+  assert.throws(() => appendFeedbackAndMaybePromote({ session_id: session, task_binding: { ...binding, run_id: "old-run" }, rating: "worked" }), { code: "feedback_binding_conflict" });
+  assert.throws(() => appendFeedbackAndMaybePromote({ session_id: "foreign-session", task_binding: binding, rating: "worked" }), { code: "feedback_binding_conflict" });
+  appendFeedbackAndMaybePromote({ session_id: session, task_binding: binding, rating: "partial" });
   const event = JSON.parse(fs.readFileSync(path.join(root, "feedback", "events.jsonl"), "utf8").trim());
   assert.equal(event.run_id, "current-run"); assert.equal(event.assignment_id, goal.id); assert.equal(event.generation, 1);
 });

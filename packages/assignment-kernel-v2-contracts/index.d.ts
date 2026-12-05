@@ -1,8 +1,13 @@
+export * from "./native-parameter-checks.js";
+export * from "./native-result-targets.js";
 export * from "./provider-usage-hold.js";
 export * from "./native-artifact.js";
 export * from "./native-completion.js";
 export * from "./input-schema-gap.js";
 export * from "./native-affected-targets.js";
+export type ProviderServiceTierV1 = "auto" | "default" | "flex" | "scale" | "priority" | "fast" | "ultrafast";
+/** Validate explicit response metadata; does not infer pricing or a requested tier. */
+export function isProviderServiceTierV1(value: unknown): value is ProviderServiceTierV1;
 export const ASSIGNMENT_KERNEL_V2_SESSION_INDEX_SCHEMA: "revit-operator.assignment-kernel-session-index/v2";
 export const ASSIGNMENT_KERNEL_V2_SESSION_INDEX_RESPONSE_SCHEMA: "revit-operator.assignment-kernel-session-index-response/v2";
 export const ASSIGNMENT_KERNEL_V2_SESSION_INDEX_FIELD: "assignment_kernel_v2_session_index";
@@ -70,9 +75,22 @@ export interface AssignmentKernelPublicationV2Contract {
   readonly assignment_version: number;
   readonly snapshot: Readonly<Record<string, unknown>>;
   readonly provider_ledger: Readonly<Record<string, unknown>>;
+  readonly supports_explicit_resource_renewal_v1?: true;
+  readonly supports_active_time_renewal_v1?: true;
 }
 
 export function parseAssignmentKernelPublicationV2(value: unknown): AssignmentKernelPublicationV2Contract;
+
+export const ASSIGNMENT_DISPATCH_CONTROL_V1_SCHEMA: "revit-operator.assignment-dispatch-control/v1";
+export interface AssignmentDispatchControlV1 {
+  readonly schema: typeof ASSIGNMENT_DISPATCH_CONTROL_V1_SCHEMA;
+  readonly assignment_id: string;
+  readonly assignment_version: number;
+  /** Control projection only; not a complete canonical model/evidence snapshot. */
+  readonly snapshot: Readonly<Record<string, unknown>>;
+}
+export function projectAssignmentDispatchControlV1(publication: unknown): AssignmentDispatchControlV1;
+export function parseAssignmentDispatchControlV1(value: unknown): AssignmentDispatchControlV1;
 
 export const ASSIGNMENT_KERNEL_V2_CONTROL_EVIDENCE_SCHEMA: "revit-operator.assignment-kernel-control-evidence/v2";
 
@@ -107,10 +125,14 @@ export function assignmentKernelControlEvidenceFactsV2(
 
 export const EVIDENCE_RETRIEVAL_SELECTOR_CONTRACT_V1_SCHEMA: "revit-operator.evidence-retrieval-selector-contract/v1";
 
+export type EvidenceScalarFilterV1 = Readonly<{field:string;op:"eq"|"ne"|"lt"|"lte"|"gt"|"gte";value:string|number|boolean|null}>;
+export type EvidenceNumericOrderV1 = Readonly<{field:string;direction:"asc"|"desc"}>;
+export type EvidenceItemRangeV1 = Readonly<{path:string;start:number;count:number;fields?:readonly string[];filters?:readonly EvidenceScalarFilterV1[];orderBy?:EvidenceNumericOrderV1}>;
+
 export type EvidenceRetrievalSelectorV1 =
   | Readonly<{ kind: "fields"; fields: readonly string[] }>
-  | Readonly<{ kind: "item_range"; item_range: Readonly<{ path: string; start: number; count: number; fields?: readonly string[] }> }>
-  | Readonly<{ kind: "text_range"; text_range: Readonly<{ start: number; length: number }> }>
+  | Readonly<{ kind: "item_range"; item_range: EvidenceItemRangeV1 }>
+  | Readonly<{ kind: "text_range"; text_range: Readonly<{ start: number; length: number; path?: string }> }>
   | Readonly<{ kind: "target_subset"; target_subset: readonly string[] }>
   | Readonly<{ kind: "image"; image: true }>;
 
@@ -122,6 +144,8 @@ export interface ExactEvidenceTargetSelectionV1 {
 }
 
 export function parseEvidenceRetrievalSelectorV1(value: unknown): EvidenceRetrievalSelectorV1;
+export function assertEvidenceTextRangePageV1(selector:unknown,response:unknown):void;
+export function assertScalarEvidencePageV1(request:unknown,envelope:unknown):void;
 export function isEvidenceTargetIdentityFieldV1(value: unknown): boolean;
 export function evidenceTargetIdentityValuesV1(value: unknown): readonly string[];
 export function selectExactEvidenceTargetsV1(payload: unknown, targetSubset: unknown): ExactEvidenceTargetSelectionV1;
@@ -132,3 +156,7 @@ export function nativeFailureDependencyLinksV1(value: unknown, declaredTargetIde
 
 export * from "./native-continuation.js";
 export * from "./schedule-filter-state.js";
+
+export function isDetachedFamilyLabelEditV2(method: unknown, path: unknown): boolean;
+
+export * from "./native-lifecycle.js";

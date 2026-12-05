@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using Autodesk.Revit.UI;
 using RevitBridge.Common;
 
@@ -13,6 +14,9 @@ namespace RevitBridge.Services
         private static readonly OperatorUiContextSnapshotStore Store = new OperatorUiContextSnapshotStore();
         // Accessed only by Revit UI callbacks. Background readers see serialized values only.
         private static UIApplication? _uiApplication;
+        private static long _mainWindowHandle;
+
+        internal static IntPtr MainWindowHandle => new IntPtr(Interlocked.Read(ref _mainWindowHandle));
 
         [StructLayout(LayoutKind.Sequential)]
         private struct WindowRect { public int Left, Top, Right, Bottom; }
@@ -26,6 +30,7 @@ namespace RevitBridge.Services
             try
             {
                 var window = application.MainWindowHandle;
+                Interlocked.Exchange(ref _mainWindowHandle, window.ToInt64());
                 if (window == IntPtr.Zero || !GetWindowRect(window, out var main)) return null;
                 object? viewRectangle = null;
                 try
@@ -54,6 +59,12 @@ namespace RevitBridge.Services
                 var doc = uidoc?.Document;
                 var view = doc?.ActiveView;
                 var sessionId = doc == null ? null : OperatorNativeDocumentSessionAuthority.GetSessionId(doc);
+                // Match ContextHandler's stable identity on this UI callback.
+                // Ping's background reader still sees serialized values only.
+                string? projectUniqueId = null;
+                try { projectUniqueId = doc?.ProjectInformation?.UniqueId; } catch { }
+                var projectFingerprint = doc == null ? null
+                    : OperatorRevitBatchBinding.ComputeProjectFingerprint(doc.Title, doc.PathName, projectUniqueId);
                 var value = new
                 {
                     version = application.Application.VersionName,
@@ -64,6 +75,15 @@ namespace RevitBridge.Services
                     {
                         title = doc.Title,
                         sessionId,
+                        projectIdentity = new
+                        {
+                            fingerprint = projectFingerprint,
+                            scheme = "revit-operator.project.v1",
+                            anchorKind = string.IsNullOrWhiteSpace(projectUniqueId)
+                                ? (string.IsNullOrWhiteSpace(doc.PathName) ? "document_title" : "document_path")
+                                : "project_information_unique_id",
+                            stableAcrossPathChanges = !string.IsNullOrWhiteSpace(projectUniqueId)
+                        },
                         activeView = view == null ? null : new
                         {
                             id = ElementIdCompat.GetValue(view.Id),
@@ -96,6 +116,7 @@ namespace RevitBridge.Services
         public static void Shutdown()
         {
             _uiApplication = null;
+            Interlocked.Exchange(ref _mainWindowHandle, 0);
             Store.Invalidate("revit_shutdown");
         }
     }

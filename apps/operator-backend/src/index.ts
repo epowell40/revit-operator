@@ -1,6 +1,10 @@
+import {createDesktopPdfHostRoute} from './assignments/desktop_pdf_host_route.js';
+import {DESKTOP_PDF_HOST_PATH} from '@revitoperator/assignment-kernel-v2-contracts/desktop-host-channel';
 import {stopBackgroundWorker} from "./background_worker_lifecycle.js";
 import { assignmentKernelV2ForBinding } from "./assignments/assignment_kernel_v2_factory.js";
-import { readDesktopResponse, retainDesktopResponse, desktopResponseContinuationAllowed, desktopResponseTelemetry } from "./desktop_response_store.js";
+import { readDesktopResponse, retainDesktopResponse, desktopResponseContinuationAllowed, desktopResponseTelemetry, retainDesktopContext, readDesktopContext, desktopResponseOwnsContext } from "./desktop_response_store.js";
+import { projectExecutionContinuation } from './assignments/execution_continuation.js';
+import {desktopNativeInteractiveResponseAllowed} from './assignments/desktop_native_tools.js';
 import { normalizeUserAttachments, appendAttachmentsToUserText } from "./attachments/chat_attachments.js";
 import { respondWithInstructionBindings } from "./codex/instruction_binding_http.js";
 import http from "node:http";
@@ -13,7 +17,7 @@ import { readJson, writeJson } from "./http.js";
 import { OPERATOR_BACKEND_CONTRACT_VERSION, type ChatRequest } from "./contracts.js";
 import { appendMessage, appendToolSummary, assertSessionOwnership, ensureSession } from "./session_store.js";
 import { recordUiContextConversation } from "./conversation_history.js";
-import {requestConversationPersistenceV1,retainDesktopInitialConversationV1} from './assignments/desktop_conversation.js';
+import {desktopConversationResultV1,requestConversationPersistenceV1,retainDesktopInitialConversationV1} from './assignments/desktop_conversation.js';
 import {getAssignmentKernelSnapshotV2} from './assignments/assignment_kernel_v2_store.js';
 import { getConversationHistory } from "./memory/sqlite_store.js";
 import { consumeRestartRequested, scheduleBackendRestart } from "./dev/dev_agent.js";
@@ -189,7 +193,7 @@ import { requireProviderAssignmentBinding } from "./assignments/provider_binding
 import { bindPreparedAssignmentToRequest, prepareAssignmentTurnWithAttachments } from "./assignments/turn_preparation.js";
 import { handleChatExecutionFailureBoundaryV2 } from "./assignments/chat_execution_failure_boundary.js";
 import { recordChatExecutionFailureDiagnostic } from "./assignments/chat_execution_failure_diagnostic.js";
-import { prepareExternalAssignmentRequest, startExternalAssignmentRun } from "./assignments/external_assignment_start.js";
+import { externalAssignmentInputHandoff, prepareExternalAssignmentRequest, startExternalAssignmentRun, retainedExternalAssignmentStart, createExternalAssignmentGoal } from "./assignments/external_assignment_start.js";
 import { buildSidecarDiagnosticReport } from "./sidecar_diagnostics.js";
 import {
   applyEnvironmentPolicyToActions,
@@ -208,6 +212,7 @@ const port = Number.parseInt(process.env.OPERATOR_BACKEND_PORT ?? "", 10) || def
 const operatorToken = getOrCreateOperatorToken();
 const devAgentToken = (process.env.OPERATOR_DEV_AGENT_TOKEN || "").trim();
 const authMode = resolveAuthMode();
+const desktopPdfHostRoute = createDesktopPdfHostRoute(operatorToken);
 const allowedOrigins = parseAllowedOrigins(process.env.OPERATOR_ALLOWED_ORIGINS);
 const chatRequestLimitBytes = getChatRequestLimitBytes();
 
@@ -700,6 +705,7 @@ function getHeader(req: http.IncomingMessage, name: string): string {
 }
 
 function requiresOperatorToken(pathname: string): boolean {
+  if (pathname === DESKTOP_PDF_HOST_PATH) return true;
   if (pathname.startsWith("/tools/zippybim/")) return true;
   if (requiresMemoryAuthentication(pathname)) return true;
   // Intentionally include /health to avoid drive-by localhost probing of backend state.
@@ -730,6 +736,7 @@ function requiresOperatorToken(pathname: string): boolean {
     pathname.startsWith("/api/assignments/") ||
     pathname === "/api/tasks" ||
     pathname === "/api/task-navigation" ||
+    pathname === "/api/task-navigation/archive" ||
     pathname.startsWith("/api/tasks/") ||
     pathname === "/api/teach/skills/register" ||
     pathname === "/api/teach/skills/usage" ||
@@ -1138,6 +1145,16 @@ const server = http.createServer(async (req, res) => {
     ensureWorkspaceLayout();
     ensureDefaultMacroSkills();
 
+    if(req.method==='POST'&&url.pathname===DESKTOP_PDF_HOST_PATH){
+      // Local host transport only. A hosted bearer or a browser-origin request
+      // cannot enroll a workstation observer. Normal backend auth ran above.
+      if(authMode!=='shared_token'||req.headers.origin||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress??''))
+        return writeJson(res,403,{error:'desktop_pdf_local_host_required'});
+      try{return writeJson(res,200,desktopPdfHostRoute(await readJson(req,26*1024*1024)));}
+      catch(error){return writeJson(res,409,{error:error instanceof Error?error.message:'desktop_pdf_host_rejected'});}
+    }
+
+
     if (req.method === "POST" && url.pathname === "/session/new") {
       const sessionCreation = await readJson(req, 4_096).then((body) => resolveSessionCreationId(body, auth.principal)).catch(() => ({ error: "Session creation body must be a JSON object." }));
       if ("error" in sessionCreation) return writeJson(res, 400, { error: sessionCreation.error });
@@ -1161,7 +1178,19 @@ const server = http.createServer(async (req, res) => {
       const sessionId = url.searchParams.get("session_id") || "";
       if (!sessionId || sessionId.length > 200) return writeJson(res, 400, { error: "A valid conversation is required." });
       if (!sessionAccessAllowed(res, sessionId, auth.principal)) return;
-      try { return writeJson(res, 200, { session_id: sessionId, messages: getConversationHistory(sessionId) }); }
+      const assignmentId = url.searchParams.get("assignment_id") || "";
+      if (assignmentId && !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(assignmentId)) {
+        return writeJson(res, 400, { error: "Invalid conversation task." });
+      }
+      try {
+        const messages = getConversationHistory(sessionId);
+        const result = assignmentId ? desktopConversationResultV1(sessionId, assignmentId) : null;
+        if (result && !messages.some(message => message.role === "assistant" && message.text === result.text)) {
+          messages.push(result);
+          messages.sort((left, right) => left.created_at.localeCompare(right.created_at));
+        }
+        return writeJson(res, 200, { session_id: sessionId, messages });
+      }
       catch { return writeJson(res, 503, { error: "Conversation history is unavailable." }); }
     }
 
@@ -1248,15 +1277,21 @@ const server = http.createServer(async (req, res) => {
       if (!sessionId) return writeJson(res, 400, { error: "session_id is required." });
       if (!sessionAccessAllowed(res, sessionId, auth.principal)) return;
       try {
-        const {normalizedRequest,sourceAllowance}=await prepareExternalAssignmentRequest(body as Record<string,unknown>);
         const current = getCurrentGoalForSession(sessionId);
+        const retained=retainedExternalAssignmentStart(body as Record<string,unknown>,current);
+        if(retained){
+          const inputHandoff=externalAssignmentInputHandoff(retained,sessionId);
+          return writeJson(res,200,{ok:true,goal:inputHandoff.canonical_assignment_outcome?(getGoal(retained.assignmentId)??current):current,
+            assignment_run:{assignment_id:retained.assignmentId,run_id:retained.runId,generation:retained.generation,kernel_version:retained.kernelVersion},...inputHandoff});
+        }
+        const {normalizedRequest,sourceAllowance}=await prepareExternalAssignmentRequest(body as Record<string,unknown>);
         const replaceBlockedSidecar = (body as any)?.replace_blocked_sidecar === true
           && current?.status === "blocked"
           && current.work_budget?.mode === "sidecar_computer"
           && current.work_budget?.source === "operator_desktop";
         if (replaceBlockedSidecar) clearAgentGoal(sessionId, "Superseded by a fresh Operator Desktop assignment.");
         const owner = sessionOwnerForPrincipal(auth.principal);
-        const goal = setAgentGoal(sessionId, {
+        const goal = createExternalAssignmentGoal(sessionId, {
           ...normalizedRequest,
           ...(owner ? { created_by: owner.owner_user_id } : {})
         });
@@ -1271,21 +1306,25 @@ const server = http.createServer(async (req, res) => {
           const snapshot=getAssignmentKernelSnapshotV2(goal.id);
           if(snapshot)retainDesktopInitialConversationV1(snapshot.current_binding);
         }
-        appendNotification(sessionId, "goal.set", `Goal set: ${goal.title}`, { goal_id: goal.id, status: goal.status });
+        const inputHandoff=assignmentRun?externalAssignmentInputHandoff(assignmentRun,sessionId):{};
+        const responseGoal=inputHandoff.canonical_assignment_outcome?(getGoal(goal.id)??goal):goal;
+        appendNotification(sessionId, "goal.set", `Goal set: ${goal.title}`, { goal_id: goal.id, status: responseGoal.status });
         return writeJson(res, 200, {
           ok: true,
-          goal,
+          goal: responseGoal,
           ...(assignmentRun ? {
             assignment_run: {
               assignment_id: assignmentRun.assignmentId,
               run_id: assignmentRun.runId,
               generation: assignmentRun.generation,
               kernel_version: assignmentRun.kernelVersion
-            }
+            },
+            ...inputHandoff
           } : {})
         });
       } catch (error) {
-        return writeJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+        const continuation=(error as {code?:string})?.code==='external_assignment_requires_continuation';
+        return writeJson(res, continuation?409:400, { error: error instanceof Error ? error.message : String(error),...(continuation?{code:'external_assignment_requires_continuation'}:{}) });
       }
     }
 
@@ -1885,9 +1924,23 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "POST" && url.pathname === "/desktop/computer/result") {
       try {
-        const body = await readJson(req, 16_384);
+        const body = await readJson(req, 17_000_000);
         const bound = requireProviderAssignmentBinding(body, "desktop_computer_result");
         if (!sessionAccessAllowed(res, bound.sessionId, auth.principal)) return;
+        const contextBinding = { session_id: bound.sessionId, assignment_id: bound.assignmentId,
+          run_id: bound.runId, generation: bound.generation, kernelVersion: bound.kernelVersion };
+        res.setHeader("cache-control", "no-store");
+        if ((body as any).continuation === true || Array.isArray((body as any).continuation_outputs)) {
+          if (bound.kernelVersion !== 2) throw Error('desktop_context_kernel_required');
+          const state = assignmentKernelV2ForBinding(contextBinding)?.snapshot;
+          if (!state) throw Error('desktop_context_binding_required');
+          if ((body as any).continuation === true) return writeJson(res, 200, readDesktopContext(contextBinding, state));
+          // Storage is permitted at a review/Pause boundary. Reading/resuming
+          // remains separately guarded by current canonical controls above.
+          const retained = retainDesktopContext(contextBinding, (body as any).message_id, (body as any).continuation_outputs);
+          return writeJson(res, 200, { status: 'retained', ...retained,
+            execution_continuation: projectExecutionContinuation(state) });
+        }
         const record = readDesktopResponse({ session_id: bound.sessionId, assignment_id: bound.assignmentId,
           run_id: bound.runId, generation: bound.generation, kernelVersion: bound.kernelVersion }, (body as any).message_id);
         res.setHeader("cache-control", "no-store");
@@ -1896,7 +1949,7 @@ const server = http.createServer(async (req, res) => {
         if ((body as any).telemetry_only === true) return writeJson(res, 200, desktopResponseTelemetry(record));
         if (record?.status === "complete" && bound.kernelVersion === 2) {
           const state = assignmentKernelV2ForBinding(record.binding)?.snapshot;
-          if (!desktopResponseContinuationAllowed(state))
+          if (!desktopResponseContinuationAllowed(state)&&!desktopNativeInteractiveResponseAllowed(record.binding,record))
             throw new Error("desktop_response_continuation_not_admitted");
         }
         res.setHeader("cache-control", "no-store");
@@ -1905,6 +1958,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && url.pathname === "/desktop/computer/respond") {
+      const waiting = new AbortController();
+      const disconnected = () => { if (!res.writableEnded) waiting.abort(); };
+      res.once("close", disconnected);
       try {
         const body = await readJson(req, 30_000_000);
         const bound = requireProviderAssignmentBinding(body, "desktop_computer");
@@ -1914,12 +1970,14 @@ const server = http.createServer(async (req, res) => {
           generation: bound.generation, kernelVersion: bound.kernelVersion
         };
         const response = (body as any).message_id === undefined
-          ? await relayBoundDesktopComputerResponse(body, binding)
+          ? await relayBoundDesktopComputerResponse(body, binding, {signal:waiting.signal})
           : await retainDesktopResponse(binding, (body as any).message_id, body,
-              () => relayBoundDesktopComputerResponse(body, binding), desktopComputerErrorResponse);
+              () => relayBoundDesktopComputerResponse(body, binding, {signal:waiting.signal}), desktopComputerErrorResponse, desktopResponseOwnsContext(body));
         return writeJson(res, 200, { ok: true, response });
       } catch (err) {
         return writeJson(res, 500, desktopComputerErrorResponse(err));
+      } finally {
+        res.removeListener("close", disconnected);
       }
     }
 
@@ -3242,20 +3300,19 @@ const server = http.createServer(async (req, res) => {
       let persisted: any;
       try {
         persisted = appendFeedbackAndMaybePromote({
-          assignment_id: typeof parsed.assignment_id === "string" ? parsed.assignment_id : null,
-          run_id: typeof parsed.run_id === "string" ? parsed.run_id : null,
-          generation: Number.isInteger(parsed.generation) ? parsed.generation : null,
           session_id,
           chat_id: chat_id || null,
           rating,
           note: note || null,
           remember_preference,
           queue_upload,
-          created_at
+          created_at,
+          runtime_diagnostic:parsed.runtime_diagnostic,
+          task_binding:parsed.task_binding
         });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        return writeJson(res, 500, { error: `Failed to persist feedback: ${msg}` });
+        return writeJson(res, (e as any)?.code==='feedback_binding_conflict'?409:500, { error: `Failed to persist feedback: ${msg}` });
       }
 
       let improvementJob: any = null;
@@ -3405,7 +3462,7 @@ const server = http.createServer(async (req, res) => {
                     repo: x.repo
                   });
                 } else if (x.skipped === "duplicate") {
-                  appendNotification(session_id, "feedback.github_issue.duplicate", "Feedback already linked to a GitHub issue.", x);
+                  appendNotification(session_id, "feedback.github_issue.duplicate", `Feedback already linked to GitHub issue #${x.issue_number}.`, x);
                 } else if (!x.skipped) {
                   const text = `GitHub issue creation failed: ${x.error || "unknown error"}`;
                   appendNotification(session_id, "feedback.github_issue.failed", text, x);

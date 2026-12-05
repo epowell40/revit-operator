@@ -7,6 +7,42 @@ import path from "node:path";
 import { handleEvidenceHttpRoute } from "../src/evidence/evidence_http_routes.js";
 import { storeEvidence } from "../src/evidence/evidence_store.js";
 
+test('actual maintenance route yields to control callbacks while discovering retained history',{concurrency:false},async()=>{
+ const prior=process.env.OPERATOR_WORKSPACE_ROOT,root=fs.mkdtempSync(path.join(os.tmpdir(),'operator-maintenance-control-'));
+ process.env.OPERATOR_WORKSPACE_ROOT=root;
+ let finished=false,controlDuringMaintenance=false;
+ const server=http.createServer(async(req,res)=>{
+  if(req.url==='/control-health'){res.end('responsive');return;}
+  setImmediate(()=>{controlDuringMaintenance=!finished;});
+  await handleEvidenceHttpRoute(req,res,new URL(req.url||'/','http://localhost'));
+  finished=true;
+ });
+ try{
+  for(let i=0;i<96;i++)storeEvidence({scope:{session_id:'session'},source:'text',raw:'history '+i,media_type:'text/plain',trust_level:'untrusted_caller'});
+  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));const address=server.address();assert(address&&typeof address==='object');
+  const response=await fetch(`http://127.0.0.1:${address.port}/evidence/image-maintenance`,{method:'POST'});
+  assert.equal(response.status,200);assert.equal((await response.json() as any).capacity.objects,0);
+  assert(controlDuringMaintenance);assert(finished);
+  assert.equal(await (await fetch(`http://127.0.0.1:${address.port}/control-health`)).text(),'responsive');
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));if(prior===undefined)delete process.env.OPERATOR_WORKSPACE_ROOT;else process.env.OPERATOR_WORKSPACE_ROOT=prior;fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('capacity endpoint reports bounded host policy read-only and ignores caller policy overrides',{concurrency:false},async()=>{
+ const keys=['OPERATOR_WORKSPACE_ROOT','OPERATOR_IMAGE_EVIDENCE_MAX_OBJECTS'],prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'operator-capacity-http-'));process.env.OPERATOR_WORKSPACE_ROOT=root;process.env.OPERATOR_IMAGE_EVIDENCE_MAX_OBJECTS='10';
+ const server=http.createServer(async(req,res)=>{if(!await handleEvidenceHttpRoute(req,res,new URL(req.url||'/','http://localhost'))){res.statusCode=404;res.end();}});
+ try{
+  await new Promise<void>((resolve,reject)=>server.listen(0,'127.0.0.1',resolve).once('error',reject));const address=server.address();assert(address&&typeof address==='object');
+  const response=await fetch(`http://127.0.0.1:${address.port}/evidence/image-capacity?max_objects=99999`),body=await response.json() as any;
+  assert.equal(response.status,200);assert.equal(body.capacity.max_objects,10);assert.equal(body.capacity.objects,0);assert.equal(body.capacity.ready_for_task,false);assert.equal(body.capacity.reservation,false);
+  assert(!fs.existsSync(path.join(root,'evidence','image-retention.jsonl')));
+  const maintained=await fetch(`http://127.0.0.1:${address.port}/evidence/image-maintenance?max_objects=99999`,{method:'POST'}),maintenance=await maintained.json() as any;
+  assert.equal(maintained.status,200);assert.equal(maintenance.capacity.max_objects,10);assert.equal(maintenance.cleanup.dryRun,false);assert.equal(maintenance.cleanup.removedObjects,0);
+  process.env.OPERATOR_IMAGE_EVIDENCE_MAX_OBJECTS='unlimited';
+  const invalid=await fetch(`http://127.0.0.1:${address.port}/evidence/image-capacity`);assert.equal(invalid.status,503);assert.match(JSON.stringify(await invalid.json()),/invalid_image_retention_configuration/);
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));for(const k of keys){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];}fs.rmSync(root,{recursive:true,force:true});}
+});
+
 test("HTTP retrieval exposes grounded summary counts, missing fields and byte-limited page continuation", { concurrency: false }, async () => {
   const prior=process.env.OPERATOR_WORKSPACE_ROOT;
   const root=fs.mkdtempSync(path.join(os.tmpdir(),"operator-inventory-http-"));

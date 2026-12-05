@@ -15,6 +15,7 @@ import {
 } from "./nativeTransport.js";
 import { TEST_NATIVE_EXECUTION_ATTESTATION } from "./certifiedMoveNativeAttestation.testSupport.js";
 import { preflightKnownGenericToolBody } from "./genericToolPreflight.js";
+import { SUPPORTED_MCP_ALIASES } from "./supportedToolInventory.js";
 
 // Match the existing source-mode stdio convention while keeping compiled frontier runs unchanged.
 const mcpServerArgs = import.meta.url.endsWith(".ts")
@@ -30,16 +31,10 @@ const certifiedSafeNonRevitAliases = [
   "operator_evaluate_assignment_criteria",
   "operator_manage_work_plan",
   "operator_request_assignment_input",
-  "operator_plan_semantic_mep_route",
-  "operator_plan_existing_conditions_duct_continuation",
-  "operator_register_existing_conditions_interpretation",
-  "operator_resume_existing_conditions_registration",
-  "operator_record_execution_strategy",
   "operator_request_clarification",
   "operator_retrieve_evidence",
   "operator_submit_noop_completion",
   "operator_submit_read_completion",
-  "operator_validate_existing_conditions_interpretation",
   "operator_runtime_probe",
   "read_excel",
   "read_pdf_text",
@@ -172,10 +167,9 @@ test("MCP tools/list opens the legacy catalog only for exact raw development lab
     REVIT_OPERATOR_MODE: "development",
     OPERATOR_TOOL_EXPOSURE_PROFILE: "laboratory"
   });
-  assert.equal(laboratoryNames.length, 98, "Exact development laboratory mode must preserve the supported catalog, excluding retired prototype workflows, plus V2 criterion evaluation, trusted-binding input request, legacy clarification, evidence retrieval, legacy completion, bootstrap discovery, strategy evidence, Dynamic Runtime, observation, target readback, laboratory SafeRead, bounded source interpretation and registration, and bounded move-family aliases.");
-  assert.equal(laboratoryNames.filter(name => name.startsWith("revit_")).length, 75, "Exact development laboratory mode must preserve retained Revit aliases plus observation, target readback, laboratory SafeRead, and the bounded move-family alias.");
+  assert.deepEqual(laboratoryNames, [...SUPPORTED_MCP_ALIASES].sort(), "Exact laboratory exposure must match every reviewed supported alias; counts alone can hide a missing alias paired with an unintended one.");
   assert.equal(laboratoryNames.includes("revit_observe_model"), true, "Laboratory mode must expose the typed spatial observation alias.");
-  assert.equal(laboratoryNames.includes("operator_record_execution_strategy"), true, "Laboratory mode must expose non-authorizing strategy evidence.");
+  assert.equal(laboratoryNames.includes("operator_record_execution_strategy"), false, "Retired strategy declaration must not compete with native C#.");
   assert.equal(laboratoryNames.includes("operator_run_dynamic_revit_program"), true, "Laboratory mode must expose the gated Dynamic Runtime launcher.");
 
   assert.equal(laboratoryNames.includes("write_excel"), false, "Unsettled legacy workbook writer is not advertised as executable.");
@@ -325,6 +319,11 @@ test("MCP stdio server registers repaired tools and rejects semantic write contr
     }
     if (requestUrl.pathname === "/revit/get-connectors") {
       connectorInspectionBodies.push(JSON.parse(requestBody || "{}"));
+      if (connectorInspectionBodies.at(-1)?.elementIds?.includes(42)) {
+        res.end(JSON.stringify({status:'Ok',results:[{id:42,ok:true,category:'OST_DuctTerminal',connectorCount:1,returnedConnectorCount:1,connectorScanTruncated:false,
+          connectors:[{domain:'DomainHvac',connectorType:'End',physicalConnectionState:'open',referenceScanComplete:true,referenceReadErrorCount:0,physicalConnectedTo:[]}]}],
+          canonical_attempt_settlement:{method:'POST',path:'/revit/get-connectors',requested_effect:'read',effect_state:'none'}}));return;
+      }
       res.end(JSON.stringify({ status: "Ok", verificationParameters: { schema: "revit-operator.duct-verification-parameters/v1", items: [] } }));
       return;
     }
@@ -397,16 +396,23 @@ test("MCP stdio server registers repaired tools and rejects semantic write contr
 
   const tools = await withTimeout(client.listTools(), "listing MCP tools");
   const names = new Set(tools.tools.map((tool) => tool.name));
-  assert.equal(tools.tools.length, 98, "Laboratory mode must preserve the supported catalog, excluding retired prototype workflows and the unsettled legacy workbook writer.");
+  assert.match(tools.tools.find(t=>t.name==="operator_run_dynamic_revit_program")?.description??"", /air_terminal_on_duct/);
+  assert.equal(tools.tools.length, names.size, "Duplicate registrations cannot be hidden by the alias set.");
+  assert.deepEqual([...names].sort(), [...SUPPORTED_MCP_ALIASES].sort(), "Laboratory registration must match the reviewed supported catalog exactly.");
   const connectorSchema = tools.tools.find(tool => tool.name === "revit_get_connectors")!.inputSchema;
   assert.equal((connectorSchema.properties?.includeVerificationParameters as any)?.type, "boolean");
   const ductSchema = tools.tools.find(tool => tool.name === "revit_create_duct")!.inputSchema;
   for (const field of ["ductSize", "width", "height", "diameter", "ductTypeId", "ductShape"])
     assert.ok(ductSchema.properties?.[field], `The executable duct alias must expose ${field}.`);
-  assert.equal([...names].filter(name => name.startsWith("revit_")).length, 75, "Laboratory mode must preserve retained revit_ aliases plus observation, target readback, SafeRead, and the bounded move-family alias.");
   assert.equal(names.has("revit_observe_model"), true, "Laboratory tools/list must include the typed spatial observation alias.");
   // Retirement must remove discovery and executable aliases before either transport.
   const retiredPrototypeAliases = [
+    "operator_plan_existing_conditions_duct_continuation",
+    "operator_plan_semantic_mep_route",
+    "operator_record_execution_strategy",
+    "operator_register_existing_conditions_interpretation",
+    "operator_resume_existing_conditions_registration",
+    "operator_validate_existing_conditions_interpretation",
     "revit_place_vavs", "revit_run_thermal_zoning", "revit_run_load_calc", "revit_run_code_check", "write_excel"
   ];
   const requestsBeforeRetiredCalls = { backend: backendRequests, bridge: bridgeRequests.length };
@@ -414,7 +420,7 @@ test("MCP stdio server registers repaired tools and rejects semantic write contr
     assert.equal(names.has(name), false, `Retired prototype must not be advertised: ${name}`);
     const denied = await withTimeout(client.callTool({ name, arguments: { query: "Level 1", levelName: "Level 1" } }), `rejecting retired alias ${name}`);
     assert.equal(denied.isError, true);
-    assert.match(JSON.stringify(denied.content), /not found/i);
+    assert.match(JSON.stringify(denied.content), /not found|disabled/i);
   }
   assert.deepEqual({ backend: backendRequests, bridge: bridgeRequests.length }, requestsBeforeRetiredCalls,
     "Retired aliases must fail before backend or native transport, without fallback execution.");
@@ -424,19 +430,14 @@ test("MCP stdio server registers repaired tools and rejects semantic write contr
   assert.equal(names.has("titleblock_update_text"), false, "Laboratory mode cannot restore an excluded composite alias.");
   for (const name of [
     "operator_runtime_probe",
-    "operator_plan_semantic_mep_route",
-    "operator_register_existing_conditions_interpretation",
-    "operator_resume_existing_conditions_registration",
-    "operator_record_execution_strategy",
-    "operator_request_clarification",
+            "operator_request_clarification",
     "operator_evaluate_assignment_criteria",
     "operator_manage_work_plan",
     "operator_request_assignment_input",
     "operator_retrieve_evidence",
     "operator_submit_noop_completion",
     "operator_submit_read_completion",
-    "operator_validate_existing_conditions_interpretation",
-    "operator_run_dynamic_revit_program",
+      "operator_run_dynamic_revit_program",
     "revit_list_schedules",
     "revit_get_parameters",
     "revit_count_sheets_certified",
@@ -445,51 +446,35 @@ test("MCP stdio server registers repaired tools and rejects semantic write contr
   ]) {
     assert.equal(names.has(name), true, `Missing MCP tool: ${name}`);
   }
-  const interpretationSchema = tools.tools.find(tool => tool.name === "operator_validate_existing_conditions_interpretation")!.inputSchema as any;
-  const directionSchema = interpretationSchema.properties.response.properties.primitives.items.properties.endpoints.items.properties.outward_direction_uv;
-  assert.equal(directionSchema.type, "array");
-  assert.equal(directionSchema.minItems, 2);
-  assert.equal(directionSchema.maxItems, 2);
-  assert.equal(directionSchema.items.type, "number", "MCP transport must not publish tuple items that Codex rejects at thread start");
-  const registrationSchema = tools.tools.find(tool => tool.name === "operator_register_existing_conditions_interpretation")!.inputSchema as any;
-  const gridIdsSchema = registrationSchema.properties.controls.items.properties.nativeGridElementIds;
-  assert.equal(gridIdsSchema.type, "array");
-  assert.equal(gridIdsSchema.minItems, 2);
-  assert.equal(gridIdsSchema.maxItems, 2);
-  assert.equal(gridIdsSchema.items.type, "integer", "The actual MCP tools/list schema must be accepted by Codex dynamic tools");
-  const handoffSchema = tools.tools.find(tool => tool.name === "operator_resume_existing_conditions_registration")!.inputSchema as any;
-  assert.equal(handoffSchema.properties.originRegistrationEvidenceId.type, "string");
-  assert.equal(handoffSchema.properties.currentLandmarkObservationId.type, "string");
   const sheetTool = tools.tools.find(tool => tool.name === "revit_list_sheets");
   const retrievalTool = tools.tools.find(tool => tool.name === "operator_retrieve_evidence")!;
   assert.match(retrievalTool.description!, /pagination.next_start/);
   assert.match(retrievalTool.description!, /projection.key_counts/);
   assert.match(retrievalTool.description!, /missing_fields/);
   const generatedTool = tools.tools.find(tool => tool.name === "operator_run_dynamic_revit_program")!;
-  // Code-mode clients can discard descriptions on schema properties. Discovery
-  // must still contain everything needed to write the first valid program.
-  assert.match(generatedTool.description!, /IDynamicRevitProgram/);
-  assert.match(generatedTool.description!, /DynamicProgramResult Execute\(DynamicRevitContext c\)/);
-  assert.match(generatedTool.description!, /category=OST_DuctCurves/);
-  assert.match(generatedTool.description!, /public sealed class SampleReport/);
-  assert.match(generatedTool.description!, /print text\(result\) directly/);
-  assert.match(generatedTool.description!, /operation_budget at its default/);
-  assert.match(generatedTool.description!, /snapshot_limit is 1\.\.1000/);
-  assert.match(generatedTool.description!, /path:\["report","Inspected"\]/);
-  assert.match(generatedTool.description!, /prioritized assessment with evidence_indices/);
-  assert.match(generatedTool.description!, /Missing parameter keys do not establish missing model relationships/);
-  for (const limit of [0, 1001, 3000, 5000]) {
-    const denied = await client.callTool({ name: generatedTool.name,
-      arguments: { mode: "read", source: "public class Program {}", category: "OST_DuctCurves", snapshot_limit: limit } });
-    assert.equal(denied.isError, true);
-    assert.match(JSON.stringify(denied.content), /Input validation error/);
-    assert.match(JSON.stringify(denied.content), /snapshot_limit/);
+  const nativeSchema=generatedTool.inputSchema as any;
+  assert(Buffer.byteLength(JSON.stringify({'tool.description':generatedTool.description}),'utf8')<8192);
+  assert.match(generatedTool.description!, /public static string Execute\(Autodesk.Revit.DB.Document doc\)/);
+  assert.deepEqual(nativeSchema.properties.mode.enum,['read','apply']);
+  assert(nativeSchema.required.includes('native_program'));
+  for(const field of ['category','snapshot_limit','result_reference','continue_from_checkpoint','resume','operation_budget'])
+    assert.equal(nativeSchema.properties[field],undefined,field+' must not present a competing graph/snapshot lane');
+  assert.equal((generatedTool.inputSchema as any).properties.native_program.properties.parameter_checks.maxItems,64);
+  for(const parameter_checks of [[],[{element_id:0,parameter_name:'Author',expected_value:'Checked'}],
+    [{element_id:42,parameter_name:'Author',expected_value:3}],
+    [{element_id:42,parameter_name:'Author',expected_value:'Checked',verified:true}]]){
+    const denied=await client.callTool({name:generatedTool.name,arguments:{mode:'apply',source:'public class Edit {}',target_revit_year:'2024',
+      native_program:{entry_type:'Edit',effect_scope:'active_document',parameter_checks}}});
+    assert.equal(denied.isError,true);assert.match(JSON.stringify(denied.content),/Input validation error/);
   }
-  const invalidGenerated = await client.callTool({ name: generatedTool.name,
-    arguments: { mode: "read", source: "public class Program {}", category: "duct sample summary by type" } });
-  assert.equal(invalidGenerated.isError, true);
-  assert.match(JSON.stringify(invalidGenerated.content), /category/);
-  assert.match(JSON.stringify(invalidGenerated.content), /Input validation error/);
+  for(const args of [
+    {mode:'read',source:'public class Legacy {}'},
+    {mode:'preview',source:'public class Program {}',native_program:{entry_type:'Program'}},
+    {mode:'apply',source:'public class Program {}',native_program:{entry_type:'Program',deadline_ms:10001}}
+  ]) {
+    const denied=await client.callTool({name:generatedTool.name,arguments:args});
+    assert.equal(denied.isError,true);assert.match(JSON.stringify(denied.content),/Input validation error/);
+  }
   const safeReadTool = tools.tools.find(tool => tool.name === "revit_count_sheets_certified");
   const getParametersTool = tools.tools.find(tool => tool.name === "revit_get_parameters");
   const findTextNotesTool = tools.tools.find(tool => tool.name === "revit_find_text_notes");
@@ -562,6 +547,19 @@ test("MCP stdio server registers repaired tools and rejects semantic write contr
     arguments: { query: "context", method: "GET" }
   }), "searching bridge tools over stdio");
   assert.match((search as any).content[0].text, /\/revit\/context/);
+  const searchPayload = JSON.parse((search as any).content[0].text);
+  assert.equal(searchPayload.total_matches, 1);
+  assert.equal(searchPayload.returned_matches, 1);
+  assert.equal(searchPayload.truncated, false);
+  const boundedSearch = await client.callTool({ name: "revit_search_tools", arguments: {
+    query: "native image", method: "POST", max: 1, includeSchemas: true
+  } });
+  const boundedSearchPayload = JSON.parse((boundedSearch as any).content[0].text);
+  assert.equal(boundedSearchPayload.total_matches, 2);
+  assert.equal(boundedSearchPayload.returned_matches, 1);
+  assert.equal(boundedSearchPayload.matches.length, 1);
+  assert.equal(boundedSearchPayload.truncated, true);
+  assert.match(boundedSearchPayload.search_guidance, /focused/);
 
   const context = await withTimeout(client.callTool({
     name: "revit_call_tool",
@@ -577,6 +575,18 @@ test("MCP stdio server registers repaired tools and rejects semantic write contr
   assert.equal(connectorInspectionBodies[0].includeCoordinateSystem, true);
   assert.equal(connectorInspectionBodies[0].onlyOpenPhysicalConnectors, false);
   assert.match((combinedInspection as any).content[0].text, /duct-verification-parameters/);
+
+  for (const request of [
+    {name:'revit_get_connectors',arguments:{elementIds:[42]}},
+    {name:'revit_call_tool',arguments:{method:'POST',path:'/revit/get-connectors',body:{elementIds:[42]}}}
+  ]) {
+    const openTerminal = await client.callTool(request);
+    assert.notEqual(openTerminal.isError,true);
+    const text=JSON.stringify(openTerminal.content);
+    assert.match(text,/air_terminal_on_duct/,'Actual typed and generic MCP results must expose the existing attachment capability');
+    assert.match(text,/discovery_only/);
+    assert.match(text,/compatibility_verified/);
+  }
 
   const observation = await withTimeout(client.callTool({
     name: "revit_observe_model",
@@ -695,9 +705,9 @@ test("MCP stdio server registers repaired tools and rejects semantic write contr
       name: "operator_plan_semantic_mep_route",
       arguments: { userText: "Extend piping from the main to that sink.", [writeControl]: true }
     }), `rejecting semantic ${writeControl} control`);
-    assert.equal((result as any).isError, true, `${writeControl} must be rejected as an MCP InvalidParams input error.`);
+    assert.equal((result as any).isError, true, `${writeControl} must not re-enable a retired planner.`);
     const text = (result as any).content.map((item: any) => item.text ?? "").join("\n");
-    assert.match(text, /Input validation error: Invalid arguments for tool operator_plan_semantic_mep_route/i);
+    assert.match(text, /not found|disabled/i);
   }
   assert.equal(backendRequests, 0, "Invalid semantic planner controls must be rejected before any backend fetch.");
 });
@@ -923,14 +933,14 @@ test("compiled MCP forwards a request-scoped principal JWT to completion without
     arguments: { userText: "Route one bounded branch." },
     _meta: authMeta
   }), "planning a principal-authenticated semantic route through compiled MCP");
-  assert.equal((semantic as any).isError, undefined, stderr.join(""));
+  assert.equal((semantic as any).isError, true);
+  assert.match(JSON.stringify(semantic.content), /not found|disabled/i);
 
   assert.deepEqual(requests.map(request => request.path), [
     "/api/assignments/read-completion-claims",
     "/evidence/retrieve",
     "/evidence/retrieve",
-    "/evidence/retrieve",
-    "/tools/mep/semantic-route-plan"
+    "/evidence/retrieve"
   ]);
   assert.deepEqual(JSON.parse(requests[1]!.body).fields, ["count"]);
   assert.equal(Object.prototype.hasOwnProperty.call(JSON.parse(requests[1]!.body), "target_subset"), false);

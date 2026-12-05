@@ -1,6 +1,31 @@
 {
   "schema": "revit-operator.release-frontier/v1",
   "backend_tests": [
+    "native_program_effect_postcondition_v2.test.ts",
+    "desktop_compaction.test.ts",
+    "desktop_durable_window.test.ts",
+    "new_document_handoff.test.ts",
+    "native_lifecycle_contract.test.ts",
+    "registered_reference_intake.test.ts",
+    "completed_work_delivery.test.ts",
+    "feedback_task_binding.test.ts",
+    "openai_data_policy.test.ts",
+    "desktop_provider_policy.test.ts",
+    "improvement_redact.test.ts",
+    "improvement_export_credentials.test.ts",
+    "isolation_lifecycle.test.ts",
+    "postedit_preservation_progress.test.ts",
+    "pending_inspection_requirements.test.ts",
+    "postsave_note_inspection.test.ts",
+    "desktop_helper_inspection_handoff.test.ts",
+    "family_label_binding_observation.test.ts",
+    "mixed_followup_scope_guidance.test.ts",
+    "external_file_intake_scope.test.ts",
+    "native_inspection_coverage.test.ts",
+    "desktop_helper_finalization.test.ts",
+    "codex_turn_handoff.test.ts",
+    "codex_conversation_turn.test.ts",
+    "operator_backend_auth_lease.test.ts",
     "attachment_upload_store.test.ts",
     "attachments_extract.test.ts",
     "native_inventory_work_budget_v2.test.ts",
@@ -131,6 +156,7 @@
     "registered_stage_handoff_http.test.ts",
     "c110_stage_handoff_failure.test.ts",
     "revit_courier_contract.test.ts",
+    "native_csharp_courier_claim.test.ts",
     "dynamic_program_admission.test.ts",
     "codex_instruction_binding.test.ts",
     "codex_app_server_lifecycle.test.ts",
@@ -244,6 +270,7 @@
     "speed_config.test.ts",
     "openai_brain_model_call_receipts.test.ts",
     "desktop_computer_telemetry.test.ts",
+    "desktop_provider_diagnostic.test.ts",
     "parameter_drafting_readback.test.ts",
     "air_device_retained_replay.test.ts",
     "family_session_open_v1.test.ts",
@@ -271,6 +298,10 @@
     "pdf_source_overview.test.ts",
     "provider_token_cost.test.ts",
     "read_attachment_modes.test.ts",
+    "raster_png_metadata.test.ts",
+    "model_evidence_correction_batch.test.ts",
+    "native_correction_projection.test.ts",
+    "raster_attachment_read.test.ts",
     "schedule_cell_kernel_v2.test.ts",
     "schedule_cell_postcondition_v2.test.ts",
     "tag_property_readback_v2.test.ts",
@@ -321,8 +352,64 @@
     "drawing_spec_import_v2.test.ts",
     "drafting_vector_source.test.ts",
     "drafting_vector_native_plan.test.ts",
+    "drafting_curve_cad.test.ts",
     "read_vector_attachment.test.ts",
-    "vector_detail_import_v2.test.ts"
+    "vector_detail_import_v2.test.ts",
+    "mcp_completion_delivery.test.ts",
+    "desktop_provider_turn.test.ts",
+    "desktop_provider_turn_http.test.ts",
+    "cold_workspace_runtime.test.ts",
+    "committed_read_refresh_v2.test.ts",
+    "model_redline_handoff_claims.test.ts",
+    "parameter_alias_verification_319.test.ts",
+    "deferred_work_checkpoint_v2.test.ts",
+    "family_file_load_verification_v2.test.ts",
+    "committed_family_file_load_readback_v2.test.ts",
+    "work_plan_artifact_inspection.test.ts",
+    "verified_annotation_presentation.test.ts",
+    "teammate_verification_stage_budget.test.ts",
+    "vector_stroke_cad_import_v2.test.ts",
+    "drafting_stroke_cad_geometry.test.ts",
+    "vector_annotation_continuation_v2.test.ts",
+    "sidecar_work_plan_routing_http.test.ts",
+    "work_plan_dependency_diagnostics.test.ts",
+    "native_api_discovery_guidance.test.ts",
+    "native_detail_line_graph_v2.test.ts",
+    "native_detail_line_handler_v2.test.ts",
+    "drafting_identity_readback_v2.test.ts",
+    "drafting_identity_handler_v2.test.ts",
+    "native_change_feedback_budget.test.ts",
+    "desktop_native_tools.test.ts",
+    "sidecar_agent_profile.test.ts",
+    "task_review_policy.test.ts",
+    "desktop_execution_guidance.test.ts",
+    "conversation_intake_timing.test.ts",
+    "courier_saved_document_target.test.ts",
+    "evidence_field_text_range.test.ts",
+    "focused_desktop_evidence.test.ts",
+    "topology_routing_scope.test.ts",
+    "aec_task_intent.test.ts",
+    "desktop_native_tool_exposure.test.ts",
+    "desktop_native_contract_delivery.test.ts",
+    "codex_explicit_auth.test.ts",
+    "codex_config.test.ts",
+    "whole_native_result_delivery.test.ts",
+    "model_evidence_batch.test.ts",
+    "desktop_drafting_location_output.test.ts",
+    "connector_geometry_projection.test.ts",
+    "assignment_dispatch_control_http.test.ts",
+    "provider_token_runway.test.ts",
+    "drafting_frontier.test.ts",
+    "desktop_native_interactive_transport.test.ts",
+    "drafting_observation_transport.test.ts",
+    "native_instance_transport.test.ts",
+    "desktop_pdf_save_boundary.test.ts",
+    "desktop_delivery_obligation.test.ts",
+    "screenshot_history.test.ts",
+    "image_capacity.test.ts",
+    "image_retention.test.ts",
+    "desktop_prompt_cache.test.ts",
+    "desktop_prompt_cache_transport.test.ts"
   ],
   "mcp_tests": [
     "lib/dynamicProgramPresentation.test.ts",
@@ -364,9 +451,21 @@
     "lib/category_visibility_scope_schema.test.ts",
     "lib/family_static_text_scope_schema.test.ts",
     "lib/excelOutputContracts.test.ts",
-    "lib/vectorDetailContracts.test.ts"
+    "lib/vectorDetailContracts.test.ts",
+    "lib/externalWriteGrant.test.ts",
+    "lib/workPlanDiagnosticsStdio.test.ts",
+    "lib/toolSearchCompleteness.test.ts",
+    "lib/dynamicNativeProgram.test.ts",
+    "lib/dynamicNativeCourier.test.ts",
+    "lib/evidenceTextRangeSchema.test.ts",
+    "lib/connectorWorkGuidance.test.ts"
   ],
   "desktop_tests": [
+    "test/completion_polling.test.js",
+    "test/computer_task_observation.test.js",
+    "test/attachment_admission.test.js",
+    "test/live_saved_copy.test.js",
+    "test/task_feedback_ui.test.js",
     "test/saved_computer_owner.test.js",
     "test/cad_attachment.test.js",
     "test/server_smoke.test.js",
@@ -390,9 +489,37 @@
     "test/native_change_feedback.test.js",
     "test/visual_work_review.test.js",
     "test/scoped_helper_projection.test.js",
-    "test/work_report.test.js"
+    "test/work_report.test.js",
+    "test/standalone.test.mjs",
+    "test/standalone-server.test.mjs",
+    "test/standalone-launcher.test.mjs",
+    "test/review_task_context.test.js",
+    "test/paired_drafting_observation.test.mjs",
+    "test/prepared_visual_review.test.js",
+    "test/terminal_handoff_readiness.test.js",
+    "test/dispatch_control_projection.test.js",
+    "test/execution_reserve_feedback.test.mjs",
+    "test/provider_failure_diagnostic.test.js",
+    "test/computer_text.test.mjs",
+    "test/computer_text_key_stream.test.mjs",
+    "test/computer_api_actions.test.mjs",
+    "test/computer_point_geometry.test.mjs",
+    "test/computer_button_mapping.test.mjs",
+    "test/computer_double_click.test.mjs",
+    "test/computer_drag_motion.test.mjs",
+    "test/mouse_modifiers.test.mjs",
+    "test/special_keys.test.mjs",
+    "test/general_desktop_input.test.mjs",
+    "test/desktop_input_authority.test.mjs",
+    "test/desktop_owner_chain.test.mjs",
+    "test/local_app_launch.test.mjs",
+    "test/desktop_pdf_destination.test.mjs",
+    "test/image_storage_preflight.test.js"
   ],
   "dotnet_test_classes": [
+    "FamilyLabelBindingObservationTests",
+    "OperatorOpenModelNoEffectTests",
+    "CadGeometryReadBudgetTests",
     "CadLinkOptionPolicyTests",
     "CadLinkNativeContractTests",
     "CadLinkPreflightCapabilityTests",
@@ -408,6 +535,7 @@
     "OperatorPrintSettingsGuardTests",
     "OperatorNativeArtifactReceiptTests",
     "OperatorAttemptSettlementTests",
+    "OperatorNativeLifecycleTests",
     "MepRouteEndpointContractTests",
     "MepConnectorServicePolicyTests",
     "ConnectorReadStateTests",
@@ -443,9 +571,11 @@
     "OperatorEmbeddedNavigationTests",
     "OperatorDesktopLauncherTests",
     "OperatorPaneIntegrationContractTests",
+    "OperatorBrowserCompatibilityTests",
     "OperatorActiveIdleLeaseTests",
     "OperatorProactivityLifecycleContractTests",
     "OperatorWorkbookWriterTests",
+    "OperatorWorkbookPresentationTests",
     "ExportedRasterFrameGeometryTests",
     "MepDuctProfilePolicyTests",
     "MepDuctTypeSelectionPolicyTests",
@@ -466,6 +596,8 @@
     "OperatorUnifiedAgentSettingsContractTests",
     "ActivateViewRecoveryContractTests",
     "AnnotationTransactionTests",
+    "TagElementModeContractTests",
+    "TagTargetCategoryPolicyTests",
     "BranchNetworkPreviewSettlementTests",
     "ConnectMepElementsTransactionTests",
     "FamilyPlacementWorkPlaneContractTests",
@@ -475,10 +607,13 @@
     "ChangeTypeFailureHandlingTests",
     "SetParameterFailureHandlingTests",
     "NativeGeometryGraphTests",
+    "NativeApiMutationNamesTests",
+    "NativeDocumentIdBaselineTests",
     "OperatorViewImageContractTests",
     "OrdinaryMutationTransactionTests",
     "SaveAsArtifactReceiptTests",
     "TakeoffConnectorIdentityTests",
+    "TeeTakeoffReplacementGeometryTests",
     "TextNoteTypeLookupTests",
     "OperatorFamilySessionReceiptTests",
     "OperatorFamilySaveReceiptTests",
@@ -525,9 +660,255 @@
     "RevisionCloudSettlementTests",
     "DraftingCubicBezierTests",
     "VectorDraftingNativePlanTests",
-    "VectorDraftingSourceCommitTests"
+    "VectorDraftingSourceCommitTests",
+    "WorkspacePathsTests",
+    "LoadedFamilySymbolLookupTests",
+    "TagFamilyDiscoveryContractTests",
+    "FamilyLabelInspectionPolicyTests",
+    "ExportedImageMetadataTests",
+    "OperatorFamilyCreationReceiptTests",
+    "InstalledFamilyTemplateTests",
+    "FamilyInspectionSourceTests",
+    "OperatorNativeProgramExecutionTests",
+    "OperatorNativeProgramCourierRequestTests",
+    "OperatorCourierRuntimeProfileTests",
+    "NativeProgramViewRefreshTests",
+    "OperatorNativeProgramCourierFilesTests",
+    "OperatorNativeProgramCourierOutputTests",
+    "OperatorNativeProgramCourierConsumerTests",
+    "OperatorNativeProgramEvidenceTransportTests",
+    "NativeCapturedFailureObservationTests",
+    "ElementLocationObservationTests",
+    "OperatorDeletedTypeContextTests",
+    "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "provider_transport_cause_diagnostic_loss_20261127",
+      "coverage": [
+        "backend:desktop_computer_telemetry.test.ts",
+        "backend:desktop_provider_diagnostic.test.ts",
+        "desktop:test/provider_failure_diagnostic.test.js"
+      ]
+    },
+    {
+      "id": "literal_multiline_text_cannot_submit_email_20261127",
+      "coverage": [
+        "javascript:app/operator-desktop/test/computer_text.test.mjs",
+        "javascript:app/operator-desktop/test/computer_text_key_stream.test.mjs"
+      ]
+    },
+    {
+      "id": "verified_refinement_report_preserves_historical_proof_and_unchecked_warnings",
+      "coverage": [
+        "backend:native_program_effect_postcondition_v2.test.ts",
+        "backend:current_work_packet_verification.test.ts"
+      ]
+    },
+    {
+      "id": "desktop_screenshot_transport_compaction",
+      "coverage": [
+        "backend:desktop_compaction.test.ts",
+        "backend:desktop_durable_window.test.ts"
+      ]
+    },
+    {
+      "id": "canonical_pause_interrupts_typing_and_export_discovery",
+      "coverage": [
+        "backend:desktop_native_tools.test.ts",
+        "javascript:app/operator-desktop/test/computer_pause_input.test.mjs",
+        "javascript:app/operator-desktop/test/computer_control_indicator.test.mjs"
+      ]
+    },
+    {
+      "id": "desktop_only_report_without_revit_document",
+      "coverage": [
+        "backend:task_review_policy.test.ts",
+        "javascript:package/operator-assistant-ui/work_report.test.mjs"
+      ]
+    },
+    {
+      "id": "settled_document_unbound_export_to_edit_in_same_chat",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/checkpoint_followup.test.mjs",
+        "backend:advisory_verification_policy.test.ts"
+      ]
+    },
+    {
+      "id": "preflight_session_rotation_answer_delivery_20261125",
+      "coverage": [
+        "desktop:test/completion_polling.test.js",
+        "desktop:test/computer_task_observation.test.js"
+      ]
+    },
+    {
+      "id": "host-owned-lifecycle-return-must-survive-settlement-without-fabricated-transaction",
+      "coverage": [
+        "dotnet:OperatorNativeLifecycleTests",
+        "backend:native_lifecycle_contract.test.ts",
+        "backend:assignment_kernel_v2_execution.test.ts",
+        "mcp:lib/assignmentKernelV2.test.ts"
+      ]
+    },
+    {
+      "id": "typed_pdf_export_loses_explicit_file_authority_at_kernel_admission",
+      "coverage": [
+        "backend:workbook_export_intent.test.ts",
+        "backend:teammate_loop_runtime.test.ts"
+      ]
+    },
+    {
+      "id": "cold_conversation_intake_caller_deadline_preempts_allowed_startup_and_inference",
+      "coverage": [
+        "desktop:test/server_smoke.test.js",
+        "backend:codex_conversation_turn.test.ts"
+      ]
+    },
+    {
+      "id": "checked_project_copy_after_pause_or_replacement_20261118",
+      "coverage": [
+        "backend:completed_work_delivery.test.ts",
+        "backend:desktop_conversation_http.test.ts",
+        "desktop:test/live_saved_copy.test.js"
+      ]
+    },
+    {
+      "id": "multiple_references_and_draft_recovery_20261118",
+      "coverage": [
+        "backend:registered_reference_intake.test.ts",
+        "desktop:test/attachment_admission.test.js",
+        "desktop:test/composer_intake.test.js"
+      ]
+    },
+    {
+      "id": "feedback_selection_binding_20261115",
+      "coverage": [
+        "backend:feedback_task_binding.test.ts",
+        "desktop:test/task_feedback_ui.test.js"
+      ]
+    },
+    {
+      "id": "lookup_failure_lost_in_canonical_presentation_20261113",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/target_resolution_failure.test.mjs",
+        "javascript:package/operator-assistant-ui/computer_completion_presentation.test.mjs"
+      ]
+    },
+    {
+      "id": "saved_followup_direction_retention_20261113",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/provider_continuation.test.mjs",
+        "javascript:package/operator-assistant-ui/checkpoint_followup.test.mjs"
+      ]
+    },
+    {
+      "id": "unified_closeout_tool_exposure_20261113",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/verification_closeout_guidance.test.mjs",
+        "javascript:package/operator-assistant-ui/work_report.test.mjs"
+      ]
+    },
+    {
+      "id": "specific_missing_verification_facts_20261113",
+      "coverage": [
+        "backend:conversation_evidence_contract.test.ts",
+        "backend:desktop_execution_guidance.test.ts",
+        "backend:assignment_status_projection.test.ts"
+      ]
+    },
+    {
+      "id": "host_response_storage_preserves_bound_owner_continuity456",
+      "coverage": [
+        "backend:openai_data_policy.test.ts",
+        "backend:desktop_provider_policy.test.ts"
+      ]
+    },
+    {
+      "id": "short_credentials_removed_from_structured_support_export455",
+      "coverage": [
+        "backend:improvement_redact.test.ts",
+        "backend:improvement_export_credentials.test.ts"
+      ]
+    },
+    {
+      "id": "linked_spatial_inventory_discovery391",
+      "coverage": [
+        "dotnet:OperatorToolSearchRankingTests",
+        "mcp:lib/toolSearchRanking.test.ts"
+      ]
+    },
+    {
+      "id": "native_enum_orientation_case_prevents_created_tag_read_plan_305",
+      "coverage": [
+        "backend:created_tag_postcondition_v2.test.ts",
+        "backend:verification_capability_admission_v2.test.ts"
+      ]
+    },
+    {
+      "id": "known_native_open_refusal_marked_unknown_and_successful",
+      "coverage": [
+        "dotnet:OperatorOpenModelNoEffectTests",
+        "dotnet:OperatorNativeTransportTests",
+        "mcp:lib/assignmentKernelV2.test.ts"
+      ]
+    },
+    {
+      "id": "authentic_scoped_helper_partial_report_erased_by_legacy_completion_guard",
+      "coverage": [
+        "backend:desktop_helper_finalization.test.ts",
+        "backend:desktop_scoped_handoff.test.ts",
+        "backend:model_redline_handoff_claims.test.ts"
+      ]
+    },
+    {
+      "id": "followup_provider_turn_overlaps_predecessor_auth_lease_during_steering_closeout",
+      "coverage": [
+        "backend:codex_turn_handoff.test.ts",
+        "backend:codex_conversation_turn.test.ts",
+        "backend:operator_backend_auth_lease.test.ts"
+      ]
+    },
+    {
+      "id": "exported_image_dimensions_preserve_long_artifact_paths_in_legacy_revit_host",
+      "coverage": [
+        "dotnet:ExportedImageMetadataTests",
+        "dotnet:ExportedImagePathResolverTests"
+      ]
+    },
+    {
+      "id": "native_configured_workspace_matches_mcp_signed_grant_and_artifact_boundary",
+      "coverage": [
+        "dotnet:WorkspacePathsTests",
+        "dotnet:OperatorWriteGrantAdmissionTests",
+        "mcp:lib/externalWriteGrant.test.ts"
+      ]
+    },
+    {
+      "id": "cold_workspace_runtime_initialization_before_delegated_provider_start",
+      "coverage": [
+        "backend:cold_workspace_runtime.test.ts",
+        "backend:chat_execution_failure_diagnostic.test.ts",
+        "backend:external_provider_lifecycle.test.ts"
+      ]
+    },
+    {
+      "id": "source-bound-cad-curves-no-faceting-omission-or-unverified-authority",
+      "coverage": [
+        "backend:drafting_curve_cad.test.ts",
+        "backend:drafting_vector_native_plan.test.ts",
+        "dotnet:CadLinkNativeContractTests",
+        "dotnet:CadGeometryReadBudgetTests"
+      ]
+    },
+    {
+      "id": "cad-dxf-source-directions-and-bounded-transformed-readback",
+      "coverage": [
+        "dotnet:CadLinkOptionPolicyTests",
+        "dotnet:CadGeometryReadBudgetTests",
+        "dotnet:CadLinkNativeContractTests",
+        "dotnet:ViewOwnedDetailingInventoryContractTests"
+      ]
+    },
     {
       "id": "cad_requested_link_never_silently_imports_and_preserves_explicit_color",
       "coverage": [
@@ -1122,6 +1503,14 @@
       "coverage": [
         "dotnet:OperatorApprovalPolicyTests",
         "dotnet:OperatorNativeMutationScopePolicyTests"
+      ]
+    },
+    {
+      "id": "family-native-zero-id-baseline-and-observed-effect-completeness",
+      "coverage": [
+        "dotnet:NativeDocumentIdBaselineTests",
+        "dotnet:OperatorNativeMutationScopePolicyTests",
+        "dotnet:NativeGeometryGraphTests"
       ]
     },
     {
@@ -1848,6 +2237,13 @@
       "coverage": [
         "backend:simple_assistant_presentation.test.ts",
         "desktop:test/conversation_rendering.test.js",
+        "dotnet:OperatorPaneIntegrationContractTests"
+      ]
+    },
+    {
+      "id": "revit-cef-host-crashes-after-in-process-webview-model-close",
+      "coverage": [
+        "dotnet:OperatorBrowserCompatibilityTests",
         "dotnet:OperatorPaneIntegrationContractTests"
       ]
     },
@@ -2716,6 +3112,13 @@
         "backend:conversation_intake.test.ts",
         "backend:conversation_intake_http.test.ts",
         "backend:conversation_intake_sidecar.test.ts"
+      ]
+    },
+    {
+      "id": "intake-protected-source-quotation-invented-on-initial-and-correction",
+      "coverage": [
+        "backend:conversation_intake.test.ts",
+        "backend:conversation_intake_recovery.test.ts"
       ]
     },
     {
@@ -3639,6 +4042,7 @@
       "id": "native-geometry-graph-references-lose-typed-collection-or-owner-provenance",
       "coverage": [
         "dotnet:NativeGeometryGraphTests",
+        "dotnet:NativeApiMutationNamesTests",
         "dotnet:NativeApiArgumentDocumentationTests",
         "dotnet:NativeApiPolicyMethodBoundaryContractTests"
       ]
@@ -4482,6 +4886,13 @@
       ]
     },
     {
+      "id": "file_export_closeout_is_not_an_unchecked_model_edit",
+      "coverage": [
+        "backend:current_work_packet_verification.test.ts",
+        "backend:assignment_kernel_v2_progress_controller.test.ts"
+      ]
+    },
+    {
       "id": "work_packet_pass_requires_current_exact_native_read_not_historical_or_other_read_credit",
       "coverage": [
         "backend:current_work_packet_verification.test.ts",
@@ -4627,6 +5038,7 @@
     {
       "id": "scoped_helper_preserves_parent_call_allowance_and_returns_without_parent_completion_or_native_retry",
       "coverage": [
+        "backend:desktop_helper_inspection_handoff.test.ts",
         "backend:desktop_helper_budget.test.ts",
         "backend:desktop_scoped_handoff.test.ts"
       ]
@@ -4797,6 +5209,759 @@
         "backend:supported_tool_inventory.test.ts",
         "mcp:lib/supportedToolInventory.test.ts"
       ]
+    },
+    {
+      "id": "duct_tag_visibility_and_content_category_omitted_then_discarded_leader326",
+      "coverage": [
+        "dotnet:TagTargetCategoryPolicyTests",
+        "backend:tag_property_readback_v2.test.ts"
+      ]
+    },
+    {
+      "id": "loaded_family_type_preplacement_inspection_refuses_without_instance_323",
+      "coverage": [
+        "dotnet:LoadedFamilySymbolLookupTests",
+        "dotnet:TemporaryDocumentInspectionTests",
+        "dotnet:TagFamilyDiscoveryContractTests",
+        "backend:native_inspection_coverage.test.ts"
+      ]
+    },
+    {
+      "id": "independent_tag_family_discovery_uses_annotation_symbol_and_exposes_label_typography_for_scoped_variants",
+      "coverage": [
+        "dotnet:LoadedFamilySymbolLookupTests",
+        "dotnet:TagFamilyDiscoveryContractTests",
+        "dotnet:FamilyLabelInspectionPolicyTests"
+      ]
+    },
+    {
+      "id": "large_native_observation_and_image_exceed_stdio_frame_without_authenticated_bounded_delivery",
+      "coverage": [
+        "mcp:lib/assignmentKernelV2.test.ts",
+        "backend:mcp_completion_delivery.test.ts",
+        "backend:native_completion_delivery_recovery.test.ts"
+      ]
+    },
+    {
+      "id": "projected_retained_inventory_columns_falsely_exhaust_no_progress_budget",
+      "coverage": [
+        "javascript:package/assignment-kernel-v2-contracts/projected-evidence-progress.test.mjs",
+        "backend:assignment_kernel_v2_progress_controller.test.ts"
+      ]
+    },
+    {
+      "id": "outer_desktop_steering_successor_races_live_provider_and_loses_canonical_admission_reason",
+      "coverage": [
+        "backend:desktop_provider_turn.test.ts",
+        "backend:desktop_provider_turn_http.test.ts",
+        "backend:external_provider_lifecycle.test.ts",
+        "backend:desktop_response_store.test.ts",
+        "backend:codex_conversation_turn.test.ts"
+      ]
+    },
+    {
+      "id": "tag_creation_ignored_repair_fields_and_unrecognized_leader_default_296",
+      "coverage": [
+        "dotnet:TagElementModeContractTests",
+        "dotnet:AnnotationTransactionTests",
+        "backend:created_tag_postcondition_v2.test.ts"
+      ]
+    },
+    {
+      "id": "host_budget_admission_denial_overwritten_by_outer_runtime_catch_294",
+      "coverage": [
+        "backend:external_provider_lifecycle.test.ts",
+        "backend:sidecar_execution_failure.test.ts"
+      ]
+    },
+    {
+      "id": "outer_failure_discards_scoped_followup_work_return_305",
+      "coverage": [
+        "backend:work_review_handoff.test.ts",
+        "javascript:package/operator-assistant-ui/stopped_work_return.test.mjs"
+      ]
+    },
+    {
+      "id": "recognized_engineering_gap_not_deferred_and_lost_from_refreshed_work_order_301",
+      "coverage": [
+        "backend:advisory_verification_policy.test.ts",
+        "backend:work_plan_projection.test.ts",
+        "backend:work_review_handoff.test.ts"
+      ]
+    },
+    {
+      "id": "native_read_refresh_application_route_leaked_into_generic_kernel_300",
+      "coverage": [
+        "backend:committed_read_refresh_v2.test.ts",
+        "backend:assignment_kernel_v2_execution.test.ts"
+      ]
+    },
+    {
+      "id": "family_authoring_template_preflight_poisoned_unknown_and_success_unsettled_314",
+      "coverage": [
+        "dotnet:OperatorFamilyCreationReceiptTests",
+        "dotnet:InstalledFamilyTemplateTests",
+        "backend:assignment_typed_native_settlement.test.ts"
+      ]
+    },
+    {
+      "id": "typed_parameter_alias_compatibility_guard_ignores_verified_native_child_318",
+      "coverage": [
+        "backend:parameter_alias_verification_319.test.ts",
+        "backend:c111_registered_stage_compat_verification.test.ts",
+        "mcp:lib/assignmentKernelV2.test.ts"
+      ]
+    },
+    {
+      "id": "strict_all_deferred_checklist_reenters_reporting_without_incomplete_outcome329",
+      "coverage": [
+        "backend:deferred_work_checkpoint_v2.test.ts",
+        "javascript:package/operator-assistant-ui/deferred_work_handoff.test.mjs"
+      ]
+    },
+    {
+      "id": "tee_replacement_collateral_deletion_error_omits_candidate_identities333",
+      "coverage": [
+        "dotnet:TeeTakeoffReplacementGeometryTests",
+        "dotnet:OperatorNativeTransactionExecutionTests",
+        "backend:assignment_typed_native_settlement.test.ts"
+      ]
+    },
+    {
+      "id": "missing_associative_tag_content_repeats_native_discovery_without_desktop_content_path336",
+      "coverage": [
+        "backend:artifact_delivery_profile.test.ts",
+        "javascript:package/operator-assistant-ui/native_task_routing.test.mjs"
+      ]
+    },
+    {
+      "id": "committed_file_family_load_has_no_target_bound_identity_readback340",
+      "coverage": [
+        "backend:family_file_load_verification_v2.test.ts",
+        "backend:committed_family_file_load_readback_v2.test.ts"
+      ]
+    },
+    {
+      "id": "accepted_native_saved_artifact_rejected_by_work_plan_inspection342",
+      "coverage": [
+        "backend:work_plan_artifact_inspection.test.ts",
+        "backend:committed_saved_document_readback_plan_v2.test.ts",
+        "mcp:lib/workPlanStdio.test.ts"
+      ]
+    },
+    {
+      "id": "family_symbol_misreported_as_placed_annotation_tag342",
+      "coverage": [
+        "backend:verified_annotation_presentation.test.ts",
+        "backend:committed_family_file_load_readback_v2.test.ts"
+      ]
+    },
+    {
+      "id": "all_deferred_unverified_edit_repeats_reporting_after_retained_native_attempt348",
+      "coverage": [
+        "backend:deferred_work_checkpoint_v2.test.ts",
+        "backend:project_parameter_binding_v2.test.ts",
+        "javascript:package/operator-assistant-ui/deferred_work_handoff.test.mjs"
+      ]
+    },
+    {
+      "id": "prior_stage_verification_reads_exhaust_later_edit_first_read346",
+      "coverage": [
+        "backend:teammate_verification_stage_budget.test.ts",
+        "backend:committed_saved_document_readback_plan_v2.test.ts"
+      ]
+    },
+    {
+      "id": "visual_review_identity_ping_rejection_discards_status_and_code353",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/visual_work_review.test.mjs",
+        "javascript:package/operator-assistant-ui/visual_work_review_target.test.mjs"
+      ]
+    },
+    {
+      "id": "provider_drag_path_silently_becomes_zero_origin_input355",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/computer_drag.test.mjs",
+        "javascript:package/operator-assistant-ui/computer_drag_host.test.mjs"
+      ]
+    },
+    {
+      "id": "registered_source_cad_missing_canonical_complete_native_verification237",
+      "coverage": [
+        "backend:vector_stroke_cad_import_v2.test.ts",
+        "backend:drafting_stroke_cad_geometry.test.ts"
+      ]
+    },
+    {
+      "id": "vector_annotation_old_part_recheck_after_canonical_continuations358",
+      "coverage": [
+        "backend:vector_annotation_continuation_v2.test.ts",
+        "backend:vector_detail_import_v2.test.ts"
+      ]
+    },
+    {
+      "id": "vector_final_geometry_read_cohort_and_stale_pass358",
+      "coverage": [
+        "backend:vector_annotation_continuation_v2.test.ts",
+        "backend:assignment_native_work_progress.test.ts",
+        "backend:committed_readback_reservations_v2.test.ts"
+      ]
+    },
+    {
+      "id": "vector_native_only_scope_obscures_backend_source_proof359",
+      "coverage": [
+        "backend:vector_annotation_continuation_v2.test.ts",
+        "backend:vector_detail_import_v2.test.ts"
+      ]
+    },
+    {
+      "id": "vector_cad_pages_counted_as_six_legacy_verification_attempts361",
+      "coverage": [
+        "backend:vector_stroke_cad_import_v2.test.ts",
+        "backend:committed_readback_reservations_v2.test.ts",
+        "backend:teammate_loop_runtime.test.ts"
+      ]
+    },
+    {
+      "id": "vector_dense_contour_discovery_obscures_complete_explicit_revision_omissions363",
+      "coverage": [
+        "backend:drafting_vector_source.test.ts",
+        "backend:read_vector_attachment.test.ts"
+      ]
+    },
+    {
+      "id": "checked_drafting_identity_not_refreshed_during_final_vector_save363",
+      "coverage": [
+        "backend:vector_annotation_continuation_v2.test.ts",
+        "backend:postcondition_verification_v2.test.ts",
+        "backend:native_annotation_postcondition_v2.test.ts"
+      ]
+    },
+    {
+      "id": "native_detail_line_graph_lacks_checked_geometry367",
+      "coverage": [
+        "backend:native_detail_line_graph_v2.test.ts",
+        "backend:native_detail_line_handler_v2.test.ts",
+        "backend:native_annotation_postcondition_v2.test.ts"
+      ]
+    },
+    {
+      "id": "new_drafting_view_missing_initial_identity369",
+      "coverage": [
+        "backend:drafting_identity_readback_v2.test.ts",
+        "backend:drafting_identity_handler_v2.test.ts",
+        "backend:vector_annotation_continuation_v2.test.ts"
+      ]
+    },
+    {
+      "id": "native_change_feedback_breaks_model_envelope371",
+      "coverage": [
+        "backend:native_change_feedback_budget.test.ts",
+        "javascript:package/operator-assistant-ui/native_change_observations.test.mjs",
+        "desktop:test/native_change_feedback.test.js"
+      ]
+    },
+    {
+      "id": "pdf_curve_withholding_misread_as_all_vector_route_gate371",
+      "coverage": [
+        "backend:read_vector_attachment.test.ts",
+        "backend:vector_stroke_cad_import_v2.test.ts"
+      ]
+    },
+    {
+      "id": "mixed_read_edit_work_plan_closeout373",
+      "coverage": [
+        "backend:work_plan_inspection.test.ts",
+        "backend:sidecar_work_plan_routing_http.test.ts"
+      ]
+    },
+    {
+      "id": "vector_cad_style_source_and_native_discovery375",
+      "coverage": [
+        "backend:read_vector_attachment.test.ts",
+        "backend:vector_stroke_cad_import_v2.test.ts"
+      ]
+    },
+    {
+      "id": "imported_category_numeric_identity_verification377",
+      "coverage": [
+        "backend:visibility_category_readback_v2.test.ts",
+        "backend:committed_visibility_readback_v2.test.ts"
+      ]
+    },
+    {
+      "id": "explicit_multiline_document_copy_intent380",
+      "coverage": [
+        "backend:workbook_export_intent.test.ts",
+        "backend:semantic_operation_scope.test.ts"
+      ]
+    },
+    {
+      "id": "saved_technical_followup_and_source_hint_presentation355",
+      "coverage": [
+        "backend:work_review_handoff.test.ts",
+        "javascript:package/operator-assistant-ui/stopped_work_return.test.mjs"
+      ]
+    },
+    {
+      "id": "work_plan_dependency_diagnostic_loss397",
+      "coverage": [
+        "backend:work_plan_dependency_diagnostics.test.ts",
+        "mcp:lib/workPlanDiagnosticsStdio.test.ts"
+      ]
+    },
+    {
+      "id": "read-only-native-instance-discovery-guidance-requires-mutation",
+      "coverage": [
+        "dotnet:NativeApiArgumentDocumentationTests",
+        "backend:native_api_discovery_guidance.test.ts",
+        "dotnet:NativeApiPolicyMethodBoundaryContractTests"
+      ]
+    },
+    {
+      "id": "external_family_inspection_preserves_readonly_authority_workspace_source_and_loaded_project_evidence_separation",
+      "coverage": [
+        "dotnet:FamilyInspectionSourceTests",
+        "dotnet:TemporaryDocumentInspectionTests",
+        "backend:native_inspection_coverage.test.ts",
+        "backend:teammate_loop_runtime.test.ts"
+      ]
+    },
+    {
+      "id": "native_read_graph_active_element_receipts_must_produce_scope_bound_model_observation",
+      "coverage": [
+        "mcp:lib/nativeReadEvidence.test.ts",
+        "mcp:lib/assignmentKernelV2.test.ts",
+        "backend:conversation_evidence_contract.test.ts"
+      ]
+    },
+    {
+      "id": "native_collector_graph_current_document_receipts_must_produce_positive_model_observation",
+      "coverage": [
+        "mcp:lib/nativeReadEvidence.test.ts",
+        "mcp:lib/assignmentKernelV2.test.ts",
+        "backend:conversation_evidence_contract.test.ts"
+      ]
+    },
+    {
+      "id": "external_reference_inspection_must_not_require_loaded_project_content",
+      "coverage": [
+        "backend:external_file_intake_scope.test.ts",
+        "backend:conversation_intake.test.ts",
+        "backend:semantic_operation_scope.test.ts"
+      ]
+    },
+    {
+      "id": "schedule_cell_plural_native_parameter_read_must_verify_exact_affected_instance",
+      "coverage": [
+        "backend:schedule_cell_postcondition_v2.test.ts",
+        "backend:assignment_kernel_v2_execution.test.ts"
+      ]
+    },
+    {
+      "id": "written_engineering_followup_is_misdeclared_as_pending_native_edit465",
+      "coverage": [
+        "backend:mixed_followup_scope_guidance.test.ts",
+        "javascript:package/operator-assistant-ui/mixed_followup_scope_guidance.test.mjs",
+        "backend:deferred_work_checkpoint_v2.test.ts"
+      ]
+    },
+    {
+      "id": "bounded_tool_discovery_must_not_hide_omitted_supported_save_routes468",
+      "coverage": [
+        "mcp:lib/toolSearchCompleteness.test.ts",
+        "mcp:lib/mcp_stdio_smoke.test.ts"
+      ]
+    },
+    {
+      "id": "postedit_preservation_reads_must_not_collide_with_preedit_baseline",
+      "coverage": [
+        "backend:postedit_preservation_progress.test.ts",
+        "backend:assignment_kernel_v2_progress_controller.test.ts",
+        "backend:assignment_native_work_progress.test.ts"
+      ]
+    },
+    {
+      "id": "empty_family_label_driver_observation_must_not_claim_unbound438_504",
+      "coverage": [
+        "dotnet:FamilyLabelBindingObservationTests",
+        "backend:family_label_binding_observation.test.ts",
+        "backend:native_inspection_coverage.test.ts"
+      ]
+    },
+    {
+      "id": "explicit_final_inspection_focus_composes_navigation_review_and_existing_closeout_without_weakening_currentness",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/visual_work_review_preparation.test.mjs",
+        "javascript:package/operator-assistant-ui/reviewed_inspection_closeout.test.mjs",
+        "javascript:package/operator-assistant-ui/native_view_activation.test.mjs"
+      ]
+    },
+    {
+      "id": "first_class_native_csharp_hosted_version_binding",
+      "coverage": [
+        "backend:native_csharp_courier_claim.test.ts",
+        "backend:desktop_native_tools.test.ts",
+        "backend:sidecar_agent_profile.test.ts",
+        "mcp:lib/dynamicNativeProgram.test.ts",
+        "mcp:lib/dynamicNativeCourier.test.ts",
+        "dotnet:OperatorNativeProgramExecutionTests",
+        "dotnet:OperatorNativeProgramCourierRequestTests",
+        "dotnet:OperatorCourierRuntimeProfileTests",
+        "dynamic:NativeProgramVersionTests",
+        "dynamic:NativeProgramCompilerTests",
+        "dynamic:NativeCompileTransportTests"
+      ]
+    },
+    {
+      "id": "own_native_csharp_source_recovery_survives_compaction_without_provider_or_foreign_read427",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/native_code_source.test.mjs",
+        "javascript:package/operator-assistant-ui/native_code_review_recovery.test.mjs"
+      ]
+    },
+    {
+      "id": "authenticated_single_actor_task_review_preserves_native_control_and_tenant_custody429",
+      "coverage": [
+        "backend:task_review_policy.test.ts",
+        "backend:advisory_verification_policy.test.ts",
+        "backend:desktop_execution_guidance.test.ts",
+        "javascript:package/operator-assistant-ui/checkpoint_followup.test.mjs"
+      ]
+    },
+    {
+      "id": "immutable_reference_validation_precedes_expensive_native_capture429",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/visual_work_review.test.mjs",
+        "javascript:package/operator-assistant-ui/visual_work_review_preparation.test.mjs",
+        "javascript:package/operator-assistant-ui/visual_review_image_provenance.test.mjs"
+      ]
+    },
+    {
+      "id": "intake_timeout_retains_bounded_host_stage_without_authority_or_usage_inference",
+      "coverage": [
+        "backend:conversation_intake_timing.test.ts",
+        "backend:conversation_intake_recovery.test.ts",
+        "backend:conversation_intake.test.ts"
+      ]
+    },
+    {
+      "id": "isolation_metadata_probe_preserves_ancestor_custody_and_intake_cleanup435",
+      "coverage": [
+        "backend:isolation_lifecycle.test.ts",
+        "backend:conversation_intake_timing.test.ts",
+        "backend:conversation_intake_recovery.test.ts"
+      ]
+    },
+    {
+      "id": "long_native_program_text_result_recovery445",
+      "coverage": [
+        "backend:evidence_field_text_range.test.ts",
+        "backend:focused_desktop_evidence.test.ts",
+        "mcp:lib/evidenceTextRangeSchema.test.ts"
+      ]
+    },
+    {
+      "id": "task_workspace_activity_and_completion458459",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/task_workspace.test.mjs",
+        "javascript:package/operator-assistant-ui/task_activity.test.mjs",
+        "javascript:package/operator-assistant-ui/computer_completion_presentation.test.mjs"
+      ]
+    },
+    {
+      "id": "committed_native_program_stale_screen_20261113",
+      "coverage": [
+        "dotnet:NativeProgramViewRefreshTests",
+        "javascript:app/revit-bridge-addin/RevitBridge.Common.Tests/native-program-view-refresh.test.mjs"
+      ]
+    },
+    {
+      "id": "embedded_topology_clause_captures_drafting_assignment_20261113",
+      "coverage": [
+        "backend:topology_routing_scope.test.ts",
+        "backend:aec_task_intent.test.ts"
+      ]
+    },
+    {
+      "id": "advisory_work_plan_id_confused_with_strict_visual_inspection_20261114",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/desktop_native_tools.test.mjs",
+        "backend:desktop_native_tool_exposure.test.ts"
+      ]
+    },
+    {
+      "id": "retained_full_image_filename_lost_after_native_read_20261114",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/retained_reference_image.test.mjs",
+        "javascript:package/operator-assistant-ui/visual_work_review.test.mjs"
+      ]
+    },
+    {
+      "id": "native_courier_completion_evidence_lifecycle461",
+      "coverage": [
+        "dotnet:OperatorNativeProgramCourierFilesTests",
+        "dotnet:OperatorNativeProgramCourierOutputTests",
+        "dotnet:OperatorNativeProgramCourierConsumerTests"
+      ]
+    },
+    {
+      "id": "native_committed_receipt_exceeds_courier_wire_limit_20261114",
+      "coverage": [
+        "dotnet:OperatorNativeProgramCourierConsumerTests",
+        "dotnet:OperatorNativeProgramEvidenceTransportTests",
+        "mcp:lib/dynamicNativeCourier.test.ts"
+      ]
+    },
+    {
+      "id": "batched_native_correction_feedback_overflow_20261114",
+      "coverage": [
+        "backend:model_evidence_correction_batch.test.ts",
+        "backend:native_correction_projection.test.ts"
+      ]
+    },
+    {
+      "id": "reviewer_budget_refusal_owner_closeout_20261114",
+      "coverage": [
+        "backend:desktop_computer_telemetry.test.ts",
+        "javascript:package/operator-assistant-ui/review_budget_stop.test.mjs",
+        "javascript:package/assignment-kernel-v2-contracts/provider-response-usage.test.mjs"
+      ]
+    },
+    {
+      "id": "png_provenance_metadata_misclassified_as_svg_20261114",
+      "coverage": [
+        "backend:raster_png_metadata.test.ts",
+        "backend:raster_attachment_read.test.ts",
+        "javascript:package/operator-assistant-ui/visual_work_review.test.mjs"
+      ]
+    },
+    {
+      "id": "native_failure_locations_reach_actor_without_edit_authority461",
+      "coverage": [
+        "dotnet:NativeCapturedFailureObservationTests",
+        "mcp:lib/dynamicNativeProgram.test.ts"
+      ]
+    },
+    {
+      "id": "opencore-explicit-api-key-and-first-run-agent-route",
+      "coverage": [
+        "backend:codex_explicit_auth.test.ts",
+        "backend:codex_config.test.ts",
+        "javascript:app/revit-bridge-addin/RevitBridge.Common.Tests/OperatorUnifiedAgentSettingsUi.test.mjs"
+      ]
+    },
+    {
+      "id": "standalone_revit_child_inherited_powershell_modules_20261115",
+      "coverage": [
+        "desktop:test/standalone-launcher.test.mjs",
+        "desktop:test/sidecar_revit_listener_identity.test.js"
+      ]
+    },
+    {
+      "id": "standalone_account_boundary_and_shared_ui_20261115",
+      "coverage": [
+        "desktop:test/standalone.test.mjs",
+        "desktop:test/standalone-server.test.mjs"
+      ]
+    },
+    {
+      "id": "standalone_csharp_runtime_missing_or_foreign_20261115",
+      "coverage": [
+        "desktop:test/standalone-launcher.test.mjs",
+        "mcp:lib/dynamicRuntimeInstallation.test.ts",
+        "mcp:lib/dynamicRevitProgramRunner.test.ts"
+      ]
+    },
+    {
+      "id": "whole_native_read_delivery_with_raw_and_aggregate_limits",
+      "coverage": [
+        "backend:whole_native_result_delivery.test.ts",
+        "backend:desktop_native_contract_delivery.test.ts",
+        "backend:model_evidence_batch.test.ts"
+      ]
+    },
+    {
+      "id": "native_location_to_actor_and_review",
+      "coverage": [
+        "dotnet:ElementLocationObservationTests",
+        "backend:desktop_drafting_location_output.test.ts",
+        "backend:connector_geometry_projection.test.ts"
+      ]
+    },
+    {
+      "id": "deleted_type_context_to_connector_discovery",
+      "coverage": [
+        "dotnet:OperatorDeletedTypeContextTests",
+        "mcp:lib/connectorWorkGuidance.test.ts"
+      ]
+    },
+    {
+      "id": "combined_review_scoped_code_readback",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/native_code_review_context.test.mjs",
+        "javascript:package/operator-assistant-ui/combined_review_dispatch.test.mjs",
+        "desktop:test/review_task_context.test.js"
+      ]
+    },
+    {
+      "id": "repair_readiness_materiality_to_next_action",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/review_repair_readiness.test.mjs",
+        "javascript:package/operator-assistant-ui/review_repair_focus.test.mjs",
+        "desktop:test/visual_work_review.test.js"
+      ]
+    },
+    {
+      "id": "paired_reference_crop_and_fresh_native_observation",
+      "coverage": [
+        "desktop:test/paired_drafting_observation.test.mjs",
+        "desktop:test/prepared_visual_review.test.js",
+        "backend:visual_review_baseline.test.ts"
+      ]
+    },
+    {
+      "id": "partial_drawing_handoff_preserves_nonterminal_status",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/partial_drawing_pacing.test.mjs",
+        "desktop:test/terminal_handoff_readiness.test.js",
+        "backend:advisory_verification_policy.test.ts"
+      ]
+    },
+    {
+      "id": "dispatch_control_and_durable_progress",
+      "coverage": [
+        "javascript:package/assignment-kernel-v2-contracts/dispatch-control.test.mjs",
+        "backend:assignment_dispatch_control_http.test.ts",
+        "desktop:test/dispatch_control_projection.test.js"
+      ]
+    },
+    {
+      "id": "drafting_allowance_and_execution_reserve",
+      "coverage": [
+        "backend:assignment_work_allowance_v2.test.ts",
+        "backend:provider_token_runway.test.ts",
+        "desktop:test/execution_reserve_feedback.test.mjs",
+        "backend:drafting_frontier.test.ts"
+      ]
+    },
+    {
+      "id": "committed_result_and_automatic_readback_combined_budget",
+      "coverage": [
+        "backend:desktop_native_interactive_transport.test.ts",
+        "backend:whole_native_result_delivery.test.ts",
+        "backend:drafting_observation_transport.test.ts"
+      ]
+    },
+    {
+      "id": "raw-review-evidence-wire-budget",
+      "coverage": [
+        "backend:evidence_http_routes.test.ts",
+        "javascript:app/operator-desktop/test/evidence_store_contract.test.mjs"
+      ]
+    },
+    {
+      "id": "same-chat-next-request-owner-context",
+      "coverage": [
+        "backend:desktop_conversation.test.ts",
+        "javascript:app/operator-desktop/test/next_request_context.test.mjs",
+        "javascript:package/operator-assistant-ui/continuous_chat.test.mjs"
+      ]
+    },
+    {
+      "id": "history-archive-json-transport",
+      "coverage": [
+        "javascript:package/operator-assistant-ui/history_archive_request.test.mjs",
+        "backend:goal_endpoint_security.test.ts",
+        "backend:task_navigation.test.ts"
+      ]
+    },
+    {
+      "id": "physical_double_escape_and_incremental_pointer_stop_release",
+      "coverage": [
+        "javascript:app/operator-desktop/test/computer_pointer.test.mjs",
+        "javascript:app/operator-desktop/test/computer_control_indicator.test.mjs"
+      ]
+    },
+    {
+      "id": "desktop_only_input_does_not_create_revit_readiness_obligation",
+      "coverage": [
+        "javascript:app/operator-desktop/test/native_readiness_obligation.test.mjs",
+        "javascript:package/operator-assistant-ui/desktop_readiness_obligation.test.mjs"
+      ]
+    },
+    {
+      "id": "workbook_requested_column_presentation_and_local_artifact_open",
+      "coverage": [
+        "dotnet:OperatorWorkbookPresentationTests",
+        "javascript:app/operator-desktop/test/artifact_open_path.test.mjs"
+      ]
+    },
+    {
+      "id": "explicit_native_instance_workspace_authority_20261127",
+      "coverage": [
+        "backend:native_instance_transport.test.ts",
+        "mcp:lib/dynamicRevitProgramRunner.test.ts",
+        "desktop:test/sidecar_revit_listener_identity.test.js",
+        "dotnet:NativeInstanceLauncherTests",
+        "dynamic:NativeInstanceSelectionTests"
+      ]
+    },
+    {
+      "id": "literal_multiline_text_never_sends_shortcuts",
+      "coverage": [
+        "desktop:test/computer_text.test.mjs",
+        "desktop:test/computer_text_key_stream.test.mjs"
+      ]
+    },
+    {
+      "id": "provider_pointer_mapping_and_real_emitter_geometry",
+      "coverage": [
+        "desktop:test/computer_api_actions.test.mjs",
+        "desktop:test/computer_point_geometry.test.mjs",
+        "desktop:test/computer_button_mapping.test.mjs",
+        "desktop:test/computer_double_click.test.mjs",
+        "desktop:test/computer_drag_motion.test.mjs",
+        "desktop:test/mouse_modifiers.test.mjs",
+        "desktop:test/special_keys.test.mjs"
+      ]
+    },
+    {
+      "id": "ordinary_desktop_binding_dialog_and_application_switch",
+      "coverage": [
+        "desktop:test/general_desktop_input.test.mjs",
+        "desktop:test/desktop_input_authority.test.mjs",
+        "desktop:test/desktop_owner_chain.test.mjs",
+        "desktop:test/local_app_launch.test.mjs"
+      ]
+    },
+    {
+      "id": "current_run_pdf_persistence_and_closeout",
+      "coverage": [
+        "backend:desktop_pdf_save_boundary.test.ts",
+        "backend:desktop_delivery_obligation.test.ts",
+        "desktop:test/desktop_pdf_destination.test.mjs"
+      ]
+    },
+    {
+      "id": "idle_screenshot_capacity_and_startup_maintenance",
+      "coverage": [
+        "backend:screenshot_history.test.ts",
+        "backend:image_capacity.test.ts",
+        "backend:image_retention.test.ts",
+        "backend:evidence_http_routes.test.ts",
+        "desktop:test/image_storage_preflight.test.js"
+      ]
+    },
+    {
+      "id": "provider_diagnostic_usage_and_cache_transport",
+      "coverage": [
+        "backend:desktop_provider_diagnostic.test.ts",
+        "backend:external_provider_lifecycle.test.ts",
+        "backend:desktop_prompt_cache.test.ts",
+        "backend:desktop_prompt_cache_transport.test.ts",
+        "desktop:test/provider_failure_diagnostic.test.js"
+      ]
     }
   ],
   "dynamic_runtime_test_classes": [
@@ -4805,9 +5970,22 @@
     "ReadOnlyGeneratedProgramTests",
     "WorkerInputChannelTests",
     "RuntimeFailureDiagnosticTests",
-    "BootstrapReadRetryTests"
+    "BootstrapReadRetryTests",
+    "NativeProgramVersionTests",
+    "NativeProgramCompilerTests",
+    "NativeCompileTransportTests",
+    "NativeInstanceSelectionTests"
   ],
   "javascript_tests": [
+    "app/operator-desktop/test/computer_text.test.mjs",
+    "app/operator-desktop/test/computer_text_key_stream.test.mjs",
+    "app/operator-desktop/test/computer_pause_input.test.mjs",
+    "package/operator-assistant-ui/document_navigation.test.mjs",
+    "app/operator-desktop/test/new_document_handoff.test.mjs",
+    "package/operator-assistant-ui/target_resolution_failure.test.mjs",
+    "package/operator-assistant-ui/provider_continuation.test.mjs",
+    "package/operator-assistant-ui/verification_closeout_guidance.test.mjs",
+    "package/operator-assistant-ui/stopped_work_return.test.mjs",
     "package/operator-assistant-ui/task_navigation_review.test.mjs",
     "package/operator-assistant-ui/saved_computer_assignment.test.mjs",
     "package/assignment-kernel-v2-contracts/native-affected-targets.test.mjs",
@@ -4829,6 +6007,45 @@
     "package/operator-assistant-ui/native_target_review_image.test.mjs",
     "package/operator-assistant-ui/visual_work_review_recheck.test.mjs",
     "package/operator-assistant-ui/visual_work_review_region.test.mjs",
-    "package/operator-assistant-ui/work_report.test.mjs"
+    "package/operator-assistant-ui/work_report.test.mjs",
+    "package/assignment-kernel-v2-contracts/projected-evidence-progress.test.mjs",
+    "package/operator-assistant-ui/deferred_work_handoff.test.mjs",
+    "package/operator-assistant-ui/native_task_routing.test.mjs",
+    "package/operator-assistant-ui/computer_drag.test.mjs",
+    "package/operator-assistant-ui/computer_drag_host.test.mjs",
+    "package/operator-assistant-ui/mixed_followup_scope_guidance.test.mjs",
+    "package/operator-assistant-ui/visual_work_review_preparation.test.mjs",
+    "package/operator-assistant-ui/reviewed_inspection_closeout.test.mjs",
+    "package/operator-assistant-ui/review_budget_stop.test.mjs",
+    "package/assignment-kernel-v2-contracts/provider-response-usage.test.mjs",
+    "package/operator-assistant-ui/native_view_activation.test.mjs",
+    "package/operator-assistant-ui/native_code_review.test.mjs",
+    "package/operator-assistant-ui/native_code_review_recovery.test.mjs",
+    "package/operator-assistant-ui/native_code_source.test.mjs",
+    "package/operator-assistant-ui/visual_review_image_provenance.test.mjs",
+    "package/operator-assistant-ui/task_workspace.test.mjs",
+    "package/operator-assistant-ui/task_activity.test.mjs",
+    "package/operator-assistant-ui/computer_completion_presentation.test.mjs",
+    "app/revit-bridge-addin/RevitBridge.Common.Tests/native-program-view-refresh.test.mjs",
+    "package/operator-assistant-ui/immutable_evidence_retry.test.mjs",
+    "package/operator-assistant-ui/retained_reference_image.test.mjs",
+    "package/operator-assistant-ui/advisory_progress.test.mjs",
+    "package/operator-assistant-ui/work_visibility.test.mjs",
+    "package/operator-assistant-ui/desktop_native_tools.test.mjs",
+    "package/operator-assistant-ui/native_code_review_context.test.mjs",
+    "package/operator-assistant-ui/combined_review_dispatch.test.mjs",
+    "package/operator-assistant-ui/review_repair_readiness.test.mjs",
+    "package/operator-assistant-ui/review_repair_focus.test.mjs",
+    "package/operator-assistant-ui/partial_drawing_pacing.test.mjs",
+    "package/assignment-kernel-v2-contracts/dispatch-control.test.mjs",
+    "app/operator-desktop/test/evidence_store_contract.test.mjs",
+    "app/operator-desktop/test/next_request_context.test.mjs",
+    "package/operator-assistant-ui/continuous_chat.test.mjs",
+    "package/operator-assistant-ui/history_archive_request.test.mjs",
+    "app/operator-desktop/test/computer_pointer.test.mjs",
+    "app/operator-desktop/test/native_readiness_obligation.test.mjs",
+    "app/operator-desktop/test/computer_control_indicator.test.mjs",
+    "app/operator-desktop/test/artifact_open_path.test.mjs",
+    "package/operator-assistant-ui/desktop_readiness_obligation.test.mjs"
   ]
 }

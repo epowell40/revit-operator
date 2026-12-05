@@ -1,8 +1,12 @@
 import { EVIDENCE_PROJECTION_SCHEMA, MAX_RETAINED_IMAGE_BYTES_V1, type EvidenceProjectionV1, type EvidenceRefV1 } from "./evidence_ref.js";
 import { projectToolDocumentation } from "./tool_documentation_projection.js";
+import { projectWorkPlanStatus } from './work_plan_status_projection.js';
 import { projectConnectorGraph } from "./connector_graph_projection.js";
 import { projectParameterTable } from "./parameter_table_projection.js";
+import { projectTagReferences } from "./tag_reference_projection.js";
 import { projectScopedHelperFindings } from "./scoped_helper_projection.js";
+import { projectNativeProgram } from "./native_program_projection.js";
+import { projectNativeCorrectionTargets } from "./native_correction_projection.js";
 import { viewOwnedDetailingSummaryV2 } from "../verification/view_owned_detailing_v2.js";
 import { extractMcpStructuredPayload, parseBoundedStructuredJson } from "./structured_payload.js";
 import {
@@ -395,10 +399,42 @@ export function projectEvidence(ref: EvidenceRefV1, raw: unknown, maxBytes = 8_1
               inline_payload: inventory, truncated: true };
             if (projectionBytes(compact) <= maxBytes) candidate = compact;
           }
+          // These display keys duplicate identities in retained native rows.
+          // Bound them as in the generic projection loop so they cannot crowd
+          // out all later tag rows. The stored ref/scope and hash are unchanged.
+          const tagBase = { ...base, key_counts: {}, key_facts: {}, target_scope: ref.target_scope.slice(0, 4) };
+          const scopeDisplay = ref.target_scope.length > tagBase.target_scope.length
+            ? { displayed_keys: tagBase.target_scope.length, retained_keys: ref.target_scope.length, complete: false } : undefined;
+          const tags = projectTagReferences(payload, maxBytes - projectionBytes(tagBase) - (scopeDisplay ? 160 : 32));
+          if (tags) {
+            // This is a selected-field presentation. Full native bytes, scope,
+            // hashes and authority remain in the retained evidence object.
+            const compact = { ...tagBase, inline_payload: { ...tags, ...(scopeDisplay ? { evidence_scope_display: scopeDisplay } : {}) }, truncated: true };
+            if (projectionBytes(compact) <= maxBytes) candidate = compact;
+          }
+          const nativeProgramBase = { ...base, key_counts: {}, key_facts: {}, diagnostics: [], target_scope: ref.target_scope };
+          const nativeProgram = projectNativeProgram(ref, payload, maxBytes - projectionBytes(nativeProgramBase) - 32);
+          if (nativeProgram) {
+            const compact = { ...nativeProgramBase, inline_payload: nativeProgram, truncated: true };
+            if (projectionBytes(compact) <= maxBytes) candidate = compact;
+          }
+          // The automatic native read already contains identities and locations.
+          // Present useful correction fields instead of only the first ID/name
+          // facts; retain exact source bytes, row indices, scope and authority.
+          const correctionBase = { ...base, key_counts: {}, key_facts: {}, diagnostics: [], target_scope: ref.target_scope.slice(0, 4) };
+          const correction = projectNativeCorrectionTargets(ref, payload, maxBytes - projectionBytes(correctionBase) - 32);
+          if (correction) {
+            const compact = { ...correctionBase, inline_payload: correction, truncated: true };
+            if (projectionBytes(compact) <= maxBytes) candidate = compact;
+          }
         }
       }
     }
   }
+  const planBase = { ...base, key_counts: {}, key_facts: {}, diagnostics: [], target_scope: ref.target_scope,
+    effect_state: null, before_hash: null, after_hash: null };
+  const workPlanStatus = projectWorkPlanStatus(ref, raw, maxBytes - projectionBytes(planBase) - 64);
+  if (workPlanStatus) candidate = { ...planBase, work_plan_status: workPlanStatus, truncated: true };
   const projected_bytes = projectionBytes(candidate);
   if (projected_bytes > maxBytes) throw new Error(`Evidence projection cannot fit configured ${maxBytes}-byte item budget.`);
   return { ...candidate, projected_bytes };

@@ -26,8 +26,12 @@ namespace RevitBridge
         {
             Instance = this;
             WriteStartupLog("OnStartup begin.");
+            OperatorDesktopLauncher.ConfigureHostVersion(application.ControlledApplication.VersionNumber);
+            if (!OperatorDesktopLauncher.SupportsEmbeddedBrowser)
+                WriteStartupLog(OperatorBrowserCompatibility.DesktopExplanation);
 
             application.ControlledApplication.DocumentOpened += OnDocumentOpened;
+            application.ControlledApplication.DocumentCreated += OnDocumentCreated;
             application.ControlledApplication.DocumentClosing += OnDocumentClosing;
             application.ControlledApplication.DocumentOpening += OnDocumentOpening;
             application.ControlledApplication.DocumentClosed += OnDocumentClosed;
@@ -77,7 +81,7 @@ namespace RevitBridge
                     new OperatorActionRunner(_eventService),
                     getApprovalMode: GetCourierApprovalMode,
                     ensureWriteGrant: OperatorWriteGrant.ReadStatus,
-                    getLogger: () => _revitCourierLogger);
+                    getLogger: () => _revitCourierLogger, getNativeUrl: () => _server.ActiveUrl);
                 _revitCourierWorker.Start();
                 WriteStartupLog("Application-lifetime Revit courier worker started; context-free bootstrap dispatch is available on Revit Home.");
             }
@@ -155,7 +159,9 @@ namespace RevitBridge
                     _assemblyPath,
                     "RevitBridge.Operator.ShowOperatorPaneCommand"
                 );
-                operatorBtnData.ToolTip = OperatorDesktopLauncher.UseEmbeddedPane()
+                operatorBtnData.ToolTip = !OperatorDesktopLauncher.SupportsEmbeddedBrowser
+                    ? OperatorBrowserCompatibility.DesktopExplanation
+                    : OperatorDesktopLauncher.UseEmbeddedPane()
                     ? "Open Operator beside your model."
                     : "Open Operator Desktop.";
                 operatorBtnData.LargeImage = OperatorRibbonIcon.Create(32);
@@ -173,6 +179,7 @@ namespace RevitBridge
             OperatorEmbeddedPaneControl.Shutdown();
             _eventService?.StopBackgroundWake();
             application.ControlledApplication.DocumentOpened -= OnDocumentOpened;
+            application.ControlledApplication.DocumentCreated -= OnDocumentCreated;
             application.ControlledApplication.DocumentClosing -= OnDocumentClosing;
             application.ControlledApplication.DocumentOpening -= OnDocumentOpening;
             application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
@@ -229,6 +236,11 @@ namespace RevitBridge
             }
             WriteStartupLog("OnShutdown complete.");
             return Result.Succeeded;
+        }
+
+        private static void OnDocumentCreated(object sender, DocumentCreatedEventArgs args)
+        {
+            OperatorNativeDocumentSessionAuthority.RegisterCreatedDocument(args.Document);
         }
 
         private static void OnDocumentOpened(object sender, DocumentOpenedEventArgs args)

@@ -1,3 +1,5 @@
+export * from "./native-parameter-checks.js";
+export * from "./native-result-targets.js";
 import { parseProviderUsageHoldV1 } from "./provider-usage-hold.js";
 export * from "./provider-usage-hold.js";
 export * from "./native-artifact.js";
@@ -151,12 +153,18 @@ function validOptionalNonNegativeNumber(value) {
   return value === undefined || value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
 }
 
+/** Explicit provider response metadata only; absence never implies a billing tier. */
+export function isProviderServiceTierV1(value) {
+  return typeof value === 'string' && ['auto','default','flex','scale','priority','fast','ultrafast'].includes(value);
+}
+
 function validUpstreamProviderReceipt(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const bounded = v => typeof v === "string" && v.length > 0 && v.length <= 256 && !/[\u0000-\u001f]/.test(v);
   return value.route === "desktop_computer" && bounded(value.call_id) && bounded(value.model)
     && bounded(value.requested_model) && bounded(value.started_at_utc) && Number.isFinite(Date.parse(value.started_at_utc))
-    && (value.duration_ms === null || Number.isSafeInteger(value.duration_ms) && value.duration_ms >= 0);
+    && (value.duration_ms === null || Number.isSafeInteger(value.duration_ms) && value.duration_ms >= 0)
+    && (value.service_tier === undefined || isProviderServiceTierV1(value.service_tier));
 }
 
 function validProviderUsage(value) {
@@ -219,9 +227,14 @@ export function parseAssignmentKernelSessionIndexResponseV2(value) {
  * benchmark, Work Packet, and Protocol V2 consumers. This checks envelope and
  * provider-ledger coherence without reconstructing canonical Assignment truth.
  */
-export function parseAssignmentKernelPublicationV2(value) {
+function validateAssignmentKernelPublicationV2(value) {
   const publication = record(value);
   if (!publication || publication.schema !== ASSIGNMENT_KERNEL_PUBLICATION_V2_SCHEMA) publicationInvalid("schema");
+  if (publication.supports_explicit_resource_renewal_v1 !== undefined
+      && publication.supports_explicit_resource_renewal_v1 !== true) publicationInvalid("resource_renewal_capability");
+  if (publication.supports_active_time_renewal_v1 !== undefined
+      && (publication.supports_active_time_renewal_v1 !== true
+        || publication.supports_explicit_resource_renewal_v1 !== true)) publicationInvalid("active_time_renewal_capability");
   const assignmentId = requiredString(publication.assignment_id);
   const assignmentVersion = publication.assignment_version;
   const snapshot = record(publication.snapshot);
@@ -332,9 +345,64 @@ export function parseAssignmentKernelPublicationV2(value) {
       }
     }
   }
+  if (snapshot.provider_usage_hold !== undefined) parseProviderUsageHoldV1(snapshot.provider_usage_hold, binding);
+  return publication;
+}
+
+export function parseAssignmentKernelPublicationV2(value) {
+  const publication = validateAssignmentKernelPublicationV2(value);
   const parsed = structuredClone(publication);
-  if (snapshot.provider_usage_hold !== undefined) parsed.snapshot.provider_usage_hold = parseProviderUsageHoldV1(snapshot.provider_usage_hold, binding);
+  if (publication.snapshot.provider_usage_hold !== undefined) parsed.snapshot.provider_usage_hold = parseProviderUsageHoldV1(publication.snapshot.provider_usage_hold, publication.snapshot.current_binding);
   return parsed;
+}
+
+export const ASSIGNMENT_DISPATCH_CONTROL_V1_SCHEMA = "revit-operator.assignment-dispatch-control/v1";
+const dispatchPendingFields = ['pending_review_ids', 'pending_input_variable_ids', 'unresolved_unknown_operation_ids',
+  'in_flight_operation_ids', 'in_flight_provider_call_ids'];
+const dispatchBooleanFields = ['terminal', 'quiescent', 'provider_budget_exhausted', 'provider_usage_hold', 'completion_proposal'];
+function dispatchControlInvalid(reason) { throw new TypeError('assignment_dispatch_control_invalid:' + reason); }
+
+/** An authenticated control-read projection, never model/evidence or completion
+ * authority. Validate the SAME complete publication/ledger before projecting;
+ * keep every field consumed by the existing dispatch guard. No control cache. */
+export function projectAssignmentDispatchControlV1(value) {
+  // Validate the same complete ledger, but copy only the returned control fields.
+  // The full parser keeps its independent-copy contract for its other callers.
+  const publication = validateAssignmentKernelPublicationV2(value), source = publication.snapshot;
+  const snapshot = {
+    assignment_version: publication.assignment_version,
+    current_binding: structuredClone(source.current_binding),
+    // A newly created canonical task has no explicit Pause/Resume command.
+    // Represent that existing absence as null, never as a fabricated Resume.
+    execution_control: source.execution_control === undefined ? null : structuredClone(source.execution_control),
+    outcome: source.outcome, terminal: source.terminal, quiescent: source.quiescent,
+    provider_budget_exhausted: source.provider_budget_exhausted,
+    provider_usage_hold: Boolean(source.provider_usage_hold), completion_proposal: Boolean(source.completion_proposal),
+    ...Object.fromEntries(dispatchPendingFields.map(key => [key, structuredClone(source[key])]))
+  };
+  return parseAssignmentDispatchControlV1({schema: ASSIGNMENT_DISPATCH_CONTROL_V1_SCHEMA,
+    assignment_id: publication.assignment_id, assignment_version: publication.assignment_version, snapshot});
+}
+
+export function parseAssignmentDispatchControlV1(value) {
+  const p = record(value), s = record(p?.snapshot), b = record(s?.current_binding), control = record(s?.execution_control);
+  if (p?.schema !== ASSIGNMENT_DISPATCH_CONTROL_V1_SCHEMA || !requiredString(p.assignment_id)
+      || !Number.isSafeInteger(p.assignment_version) || p.assignment_version < 1
+      || !s || s.assignment_version !== p.assignment_version) dispatchControlInvalid('identity');
+  if (!b || b.assignment_id !== p.assignment_id || !requiredString(b.session_id) || !requiredString(b.run_id)
+      || !requiredString(b.principal_id) || !Number.isSafeInteger(b.generation) || b.generation < 1
+      || b.document_fingerprint !== undefined && !requiredString(b.document_fingerprint)) dispatchControlInvalid('binding');
+  if (!Object.hasOwn(s, 'execution_control') || s.execution_control !== null && (!control || !['running', 'paused'].includes(control.state)
+      || typeof control.command_id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(control.command_id)
+      || typeof control.changed_at !== 'string' || !Number.isFinite(Date.parse(control.changed_at)))) dispatchControlInvalid('control');
+  if (!requiredString(s.outcome) || !dispatchBooleanFields.every(key => typeof s[key] === 'boolean')
+      || !dispatchPendingFields.every(key => {
+        const ids = requiredStringArray(s[key]); return ids && new Set(ids).size === ids.length;
+      })) dispatchControlInvalid('state');
+  const fields = ['assignment_version', 'current_binding', 'execution_control', 'outcome', ...dispatchBooleanFields, ...dispatchPendingFields];
+  if (Object.keys(s).some(key => !fields.includes(key))
+      || Object.keys(p).some(key => !['schema', 'assignment_id', 'assignment_version', 'snapshot'].includes(key))) dispatchControlInvalid('unexpected_payload');
+  return structuredClone(p);
 }
 
 export const ASSIGNMENT_KERNEL_V2_CONTROL_EVIDENCE_SCHEMA = "revit-operator.assignment-kernel-control-evidence/v2";
@@ -499,8 +567,8 @@ export function assignmentKernelControlEvidenceFactsV2(capabilityId, value) {
     const paths = Object.keys(selection ?? {}).filter(path => !missingFields.has(path)).sort().slice(0, 64);
     const page = record(evidenceResult.pagination);
     const rows = evidenceResult.selection;
-    // A page contributes only its actual retained array positions. Repeated or
-    // overlapping pages cannot manufacture progress by changing page sizes,
+    // A page contributes only its actual retained rows or selected cells. Repeated or
+    // overlapping selections cannot manufacture progress by changing page sizes,
     // purpose, timestamps or payload contents. These remain control-only facts.
     if (Array.isArray(rows) && rows.length > 0 && rows.length <= 256 && page
         && typeof page.path === "string" && page.path.length > 0 && page.path.length <= 480
@@ -509,7 +577,26 @@ export function assignmentKernelControlEvidenceFactsV2(capabilityId, value) {
         && Number.isSafeInteger(page.requested_count) && page.requested_count >= rows.length && page.requested_count <= 256
         && page.returned_count === rows.length
         && Number.isSafeInteger(page.total_items) && page.total_items >= page.start + rows.length) {
-      for (let index = 0; index < rows.length; index += 1) paths.push(`${page.path}[${page.start + index}]`);
+      const projected = page.row_projection === "selected_fields" || hasOwn(page, "fields");
+      const columns = Array.isArray(page.fields) && page.fields.length > 0 && page.fields.length <= 64
+        && page.fields.every(field => typeof field === "string" && field.trim() === field && field.length > 0
+          && field.length <= 512 && !/[\u0000-\u001f]/.test(field))
+        && new Set(page.fields).size === page.fields.length ? page.fields : null;
+      for (let index = 0; index < rows.length; index += 1) {
+        const rowPath = `${page.path}[${page.start + index}]`;
+        if (!projected) { paths.push(rowPath); continue; }
+        const row = record(rows[index]);
+        const values = record(row?.values);
+        if (!columns || !row || row.row_index !== page.start + index || !values
+            || !Array.isArray(row.missing_fields) || !row.missing_fields.every(field => typeof field === "string")) continue;
+        // Reviewing one column did not deliver the other cells in this row.
+        // Missing fields, projection metadata and invented row indices earn no
+        // knowledge credit. These remain supporting facts, never fulfillment.
+        for (const field of columns) {
+          const cellPath = `${rowPath}.${field}`;
+          if (hasOwn(values, field) && !row.missing_fields.includes(field) && cellPath.length <= 512) paths.push(cellPath);
+        }
+      }
     }
     for (const selectionPath of paths) {
       const boundedPath = boundedControlText(selectionPath, 512);
@@ -585,6 +672,11 @@ function boundedSelectorString(value, maximum, field) {
   return text;
 }
 
+function scalarSelectorField(value, label) {
+  if (typeof value !== "string" || value.trim() !== value || /[\u0000-\u001f]/.test(value)) evidenceSelectorInvalid("invalid scalar field path");
+  return boundedSelectorString(value, 512, label);
+}
+
 /**
  * Parses the one-selector evidence-retrieval contract shared by MCP and the
  * backend. Optional properties which are present are validated rather than
@@ -622,13 +714,37 @@ export function parseEvidenceRetrievalSelectorV1(value) {
       if (new Set(fields).size !== fields.length) evidenceSelectorInvalid("item_range.fields must be unique");
       fields = Object.freeze(fields);
     }
+    let filters, orderBy;
+    if (hasOwn(itemRange, "filters") || hasOwn(itemRange, "orderBy")) {
+      if (!fields) evidenceSelectorInvalid("scalar selection requires item_range.fields");
+      if (hasOwn(itemRange, "filters")) {
+        if (!Array.isArray(itemRange.filters) || itemRange.filters.length < 1 || itemRange.filters.length > 8) evidenceSelectorInvalid("item_range.filters must contain 1..8 predicates");
+        filters = Object.freeze(itemRange.filters.map((input, index) => {
+          const f = record(input);
+          if (!f || Object.keys(f).some(k => !["field", "op", "value"].includes(k)) || !hasOwn(f, "value")
+              || !["eq", "ne", "lt", "lte", "gt", "gte"].includes(f.op)) evidenceSelectorInvalid("invalid scalar filter");
+          const v = f.value;
+          if (!(v === null || typeof v === "boolean" || typeof v === "number" && Number.isFinite(v)
+              || typeof v === "string" && v.length <= 512 && !/[\u0000-\u001f]/.test(v))) evidenceSelectorInvalid("filter value must be a bounded finite scalar");
+          if (!["eq", "ne"].includes(f.op) && typeof v !== "number") evidenceSelectorInvalid("ordered filter value must be numeric");
+          return Object.freeze({ field: scalarSelectorField(f.field, `item_range.filters[${index}].field`), op: f.op, value: v });
+        }));
+      }
+      if (hasOwn(itemRange, "orderBy")) {
+        const o = record(itemRange.orderBy);
+        if (!o || Object.keys(o).some(k => !["field", "direction"].includes(k)) || !["asc", "desc"].includes(o.direction)) evidenceSelectorInvalid("orderBy requires field and asc|desc direction");
+        orderBy = Object.freeze({ field: scalarSelectorField(o.field, "item_range.orderBy.field"), direction: o.direction });
+      }
+    }
     active.push({
       kind: "item_range",
       item_range: {
         path: boundedSelectorString(itemRange.path, 512, "item_range.path"),
         start: itemRange.start,
         count: itemRange.count,
-        ...(fields ? { fields } : {})
+        ...(fields ? { fields } : {}),
+        ...(filters ? { filters } : {}),
+        ...(orderBy ? { orderBy } : {})
       }
     });
   }
@@ -639,7 +755,10 @@ export function parseEvidenceRetrievalSelectorV1(value) {
         || !Number.isSafeInteger(textRange.length) || textRange.length < 1 || textRange.length > 1_048_576) {
       evidenceSelectorInvalid("text_range requires start >= 0 and length 1..1048576");
     }
-    active.push({ kind: "text_range", text_range: { start: textRange.start, length: textRange.length } });
+    const fieldPath = hasOwn(textRange, "path") ? boundedSelectorString(textRange.path, 512, "text_range.path") : undefined;
+    if (fieldPath !== undefined && fieldPath !== textRange.path) evidenceSelectorInvalid("text_range.path must not contain surrounding whitespace");
+    if (fieldPath && /[\u0000-\u001f]/.test(fieldPath)) evidenceSelectorInvalid("text_range.path contains control characters");
+    active.push({ kind: "text_range", text_range: { start: textRange.start, length: textRange.length, ...(fieldPath === undefined ? {} : { path: fieldPath }) } });
   }
   if (hasOwn(request, "target_subset")) {
     if (!Array.isArray(request.target_subset) || request.target_subset.length < 1 || request.target_subset.length > 64) {
@@ -657,6 +776,42 @@ export function parseEvidenceRetrievalSelectorV1(value) {
     evidenceSelectorInvalid("exactly one active selector is required: fields, item_range, text_range, target_subset, or image=true");
   }
   return Object.freeze(active[0]);
+}
+
+/** Fail closed when a peer did not execute the requested retained scalar selection.
+ * This authenticates no native fact and changes no legacy unfiltered response. */
+export function assertScalarEvidencePageV1(request, envelope) {
+  const selector = parseEvidenceRetrievalSelectorV1(request);
+  if (selector.kind !== "item_range" || !selector.item_range.filters && !selector.item_range.orderBy) return;
+  const range = selector.item_range, result = record(envelope)?.result ?? envelope;
+  const r = record(result), p = record(r?.pagination), q = record(p?.selection_query), rows = r?.selection;
+  const fail = () => { throw new TypeError("scalar_evidence_response_invalid: peer must return the exact partial scalar-selection coverage"); };
+  const count = v => Number.isSafeInteger(v) && v >= 0;
+  if (!r || r.schema !== "revit-operator.evidence-retrieval.v1" || r.complete !== false || !p || !q || !Array.isArray(rows)
+      || p.path !== range.path || p.start !== range.start || p.requested_count !== range.count || p.returned_count !== rows.length
+      || rows.length > range.count || q.cursor_basis !== "selected_rank" || !count(q.source_total_items) || q.source_total_items > 5000
+      || p.total_items !== q.source_total_items || !count(q.matched_total_items) || q.matched_total_items > q.source_total_items
+      || q.scanned_retained_rows !== q.source_total_items || q.retained_scan_complete !== true || p.source_rows_exhausted !== false
+      || p.row_projection !== "selected_fields" || JSON.stringify(p.fields) !== JSON.stringify(range.fields)
+      || JSON.stringify(q.filters ?? []) !== JSON.stringify(range.filters ?? [])
+      || JSON.stringify(q.orderBy ?? null) !== JSON.stringify(range.orderBy ?? null)
+      || !count(q.non_comparable_filter_rows) || q.non_comparable_filter_rows > q.source_total_items
+      || !count(q.unavailable_numeric_order_rows) || q.unavailable_numeric_order_rows > q.matched_total_items
+      || !range.filters && (q.non_comparable_filter_rows !== 0 || q.matched_total_items !== q.source_total_items)
+      || !range.orderBy && q.unavailable_numeric_order_rows !== 0) fail();
+  const available = Math.max(0, q.matched_total_items - range.start), more = range.start + rows.length < q.matched_total_items;
+  if (rows.length > available || p.has_more !== more || p.next_start !== (more ? range.start + rows.length : null)
+      || q.selected_rows_exhausted !== !more || p.byte_limited !== (rows.length < Math.min(range.count, available))
+      || p.requested_rows_complete !== !p.byte_limited || more && rows.length === 0) fail();
+  const indices = new Set();
+  for (const item of rows) {
+    const row = record(item), values = record(row?.values);
+    if (!row || !count(row.row_index) || row.row_index >= q.source_total_items || indices.has(row.row_index) || !values
+        || !Array.isArray(row.missing_fields) || row.missing_fields.some(f => !range.fields.includes(f))
+        || new Set(row.missing_fields).size !== row.missing_fields.length
+        || Object.keys(values).length !== range.fields.length || !range.fields.every(f => hasOwn(values, f))) fail();
+    indices.add(row.row_index);
+  }
 }
 
 /** Returns true only for reviewed scalar/collection identity field names. */
@@ -816,3 +971,30 @@ export function nativeFailureDependencyLinksV1(value, declaredTargetIdentities) 
 
 export * from "./native-continuation.js";
 export * from "./schedule-filter-state.js";
+
+/** Shared owner/MCP peer guard for projected retained strings, never native proof. */
+export function assertEvidenceTextRangePageV1(selector, response) {
+  const range=record(record(selector)?.text_range),result=record(record(response)?.result),p=record(result?.text_pagination);
+  if(range?.path===undefined){if(result?.text_pagination!==undefined)throw Error('focused_evidence_unexpected_text_pagination');return;}
+  const bad=()=>{throw Error('focused_evidence_text_pagination_invalid');};
+  if(typeof range.path!=='string'||!range.path||!Number.isSafeInteger(range.start)||range.start<0||!Number.isSafeInteger(range.length)||range.length<1)bad();
+  if(!result||typeof result.selection!=='string'||result.complete!==false||!p||p.path!==range.path||p.start!==range.start||p.requested_length!==range.length)bad();
+  const encoded=new TextEncoder().encode(result.selection),n=encoded.length;
+  if(new TextDecoder('utf-8',{fatal:true}).decode(encoded)!==result.selection)bad();
+  const source=record(result.evidence_ref);
+  if(!source||!Number.isSafeInteger(source.byte_count)||!Number.isSafeInteger(p.total_utf8_bytes)||p.total_utf8_bytes<range.start||p.total_utf8_bytes>source.byte_count
+    ||p.returned_utf8_bytes!==n||n>range.length||n>p.total_utf8_bytes-range.start)bad();
+  const end=range.start+n,more=end<p.total_utf8_bytes;
+  if(p.has_more!==more||p.next_start!==(more?end:null)||more&&n===0
+    ||p.field_complete!==(range.start===0&&!more)||p.byte_limited!==(n<Math.min(range.length,p.total_utf8_bytes-range.start)))bad();
+}
+
+/** This route edits an owned, detached family document. Its verified child
+ * typography is useful progress but is never proof of a loaded project result.
+ * Keep this distinction independent of producer-supplied success flags. */
+export function isDetachedFamilyLabelEditV2(method, path) {
+  return typeof method === "string" && method.trim().toUpperCase() === "POST"
+    && typeof path === "string" && path.trim().toLowerCase() === "/revit/set-family-label-style";
+}
+
+export * from "./native-lifecycle.js";

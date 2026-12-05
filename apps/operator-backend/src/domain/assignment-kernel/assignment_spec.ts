@@ -51,6 +51,8 @@ export interface AssignmentWorkUnitSpecV2 {
 export type AssignmentWorkUnitStateV2 = "pending" | "active" | "complete" | "retained" | "blocked" | "failed";
 
 export interface AssignmentSpecV2 {
+  /** A document phase retains its immutable predecessor rather than rebinding it. */
+  document_parent_binding?: AssignmentBindingV2;
   schema: typeof ASSIGNMENT_SPEC_V2_SCHEMA;
   binding: AssignmentBindingV2;
   source_user_request: string;
@@ -62,7 +64,9 @@ export interface AssignmentSpecV2 {
   /** Requested analysis remains a separate obligation after artifact verification. */
   result_assessment_required?: boolean;
   work_plan_required?: boolean;
-  execution_policy?: import("./execution_policy.js").LocalAdvisoryExecutionPolicyV1;
+  /** Host-required desktop scope may be one item. Legacy broad plans default to two. */
+  work_plan_min_items?: 1 | 2;
+  execution_policy?: import("./execution_policy.js").AssignmentExecutionPolicyV1;
   criteria: readonly AssignmentCriterionSpecV2[];
   input_variables: readonly AssignmentInputVariableV2[];
   work_units: readonly AssignmentWorkUnitSpecV2[];

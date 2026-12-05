@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./focused-evidence": {
+      "types": "./focused-evidence.d.ts",
+      "import": "./focused-evidence.js"
+    },
     "./completion-outbox": {
       "types": "./completion-outbox.d.ts",
       "import": "./completion-outbox.js"
@@ -15,9 +19,19 @@
     "./provider-turn-usage": {
       "types": "./provider-turn-usage.d.ts",
       "import": "./provider-turn-usage.js"
+    },
+    "./native-instance": {
+      "types": "./native-instance.d.ts",
+      "import": "./native-instance.js"
+    },
+    "./desktop-host-channel": {
+      "types": "./desktop-host-channel.d.ts",
+      "import": "./desktop-host-channel.js"
     }
   },
   "files": [
+    "focused-evidence.js",
+    "focused-evidence.d.ts",
     "schedule-filter-state.js",
     "schedule-filter-state.d.ts",
     "native-affected-targets.js",
@@ -38,6 +52,16 @@
     "provider-turn-usage.js",
     "provider-turn-usage.d.ts",
     "provider-usage-hold.js",
-    "provider-usage-hold.d.ts"
+    "provider-usage-hold.d.ts",
+    "native-parameter-checks.js",
+    "native-parameter-checks.d.ts",
+    "native-result-targets.js",
+    "native-result-targets.d.ts",
+    "native-lifecycle.js",
+    "native-lifecycle.d.ts",
+    "native-instance.js",
+    "native-instance.d.ts",
+    "desktop-host-channel.js",
+    "desktop-host-channel.d.ts"
   ]
 }

@@ -1,9 +1,12 @@
 import {mergeEvaluation,projectWorkUnitCriteria} from './criterion_projection.js';
-import { isCanonicalNativeAffectedTargetSetV2 } from '@revitoperator/assignment-kernel-v2-contracts';
+import {DESKTOP_PDF_SAVE,DESKTOP_PDF_READBACK,desktopPdfCapability,validDesktopPdfIntent,validDesktopPdfReceipt,pendingDesktopPdfSaves} from './desktop_pdf_save.js';
+import {validateNewDocumentHandoff} from './new_document_handoff.js';
+import { isCanonicalNativeAffectedTargetSetV2, isProviderServiceTierV1 } from '@revitoperator/assignment-kernel-v2-contracts';
 import { defaultAssignmentWorkBudgetV2, allocateAuthenticatedFollowupV1 } from "./effective_work_budget.js";
 import { USER_FOLLOWUP_ALLOCATION_V1 } from './user_followup_allocation.js';
 import { familyCapacityRetryV2 } from "./family_capacity_retry.js";
 import { preDispatchReadRetryV2 } from './pre_dispatch_read_retry.js';
+import { committedReadRefreshV2,committedDocumentReadRefreshV2 } from './committed_read_refresh.js';
 import { recordWorkPlanLocationV2 } from './work_plan_location.js';
 import { retainAdvisoryFollowupsV2, dispositionAdvisoryFollowupV2 } from "./advisory_followups.js";
 import { applyAssignmentExecutionControlV2, assertProviderUsageOperationAdmissionV1, validateProviderUsageHoldV1 } from "./provider_usage_hold.js";
@@ -19,9 +22,10 @@ import { advisoryVerificationV2 } from "./execution_policy.js";
 import { appendDiscoveredInputV2, assignmentInputVariablesV2, workUnitInputVariableIdsV2 } from "./input_registry.js";
 import { invalidateDependentInputResultsV2 } from "./input_result_freshness.js";
 import { canonicalJsonV2 } from "./canonical.js";
-import { nativeFailureDependencyLinksV1, nativeArtifactResultEffectV2, nativeDocumentCheckpointResultV2, operationInputSchemaGapErrorV2, nativeCompletionReconciliationEffectV1 } from "@revitoperator/assignment-kernel-v2-contracts";
+import { isDeepStrictEqual } from "node:util";
+import { nativeFailureDependencyLinksV1, nativeArtifactResultEffectV2, nativeLifecycleResultEffectV2, nativeLifecycleActionMatchesV1, nativeDocumentCheckpointResultV2, operationInputSchemaGapErrorV2, nativeCompletionReconciliationEffectV1 } from "@revitoperator/assignment-kernel-v2-contracts";
 import { validateResultDeliveryV2 } from "./result_delivery.js";
-import { declareWorkPlanV2, completeWorkPlanItemV2, workPlanPendingV2, deferWorkPlanItemV2, workPlanItemDeferredV2 } from "./work_plan.js";
+import { declareWorkPlanV2, completeWorkPlanItemV2, workPlanPendingV2, deferWorkPlanItemV2, workPlanItemDeferredV2,pendingWorkPlanArtifactsV2 } from "./work_plan.js";
 import type { AssignmentEventV2, AdvisoryCheckpointContinuationV1 } from "./events.js";
 import { assignmentActiveExecutionTimeMsV2 } from "./progress/execution_time.js";
 import { kernelAssertV2 } from "./errors.js";
@@ -68,7 +72,9 @@ export function assertAdvisoryCheckpointContinuationV1(snapshot: AssignmentSnaps
     "advisory_continuation_input_pending", "Other execution-critical answers are still required.");
   kernelAssertV2(!snapshot.progress_blocker && !snapshot.provider_budget_exhausted && !snapshot.provider_usage_hold && snapshot.execution_failure_ids.length === 0,
     "advisory_continuation_execution_blocked", "A checkpoint cannot clear execution failure or budget stops.");
-  const candidate = allocateNewWork ? allocateAuthenticatedFollowupV1(snapshot,continuation.command_id,now) : snapshot;
+  kernelAssertV2(continuation.resource_renewal===undefined||allocateNewWork,'advisory_resource_renewal_decision_invalid',
+    'Explicit resource renewal requires an authenticated work-allocation decision.');
+  const candidate = allocateNewWork ? allocateAuthenticatedFollowupV1(snapshot,continuation.command_id,now,continuation.resource_renewal) : snapshot;
   const budget = advisoryWorkBudget(candidate);
   kernelAssertV2(Object.keys(snapshot.provider_calls).length < budget.max_provider_calls
     && Object.keys(snapshot.operations).length < budget.max_operations
@@ -148,7 +154,8 @@ function applyProviderState(snapshot: AssignmentSnapshotV2, event: Extract<Assig
     kernelAssertV2(event.state === "usage_received" && receipt.route === "desktop_computer"
       && bounded(receipt.call_id) && bounded(receipt.model) && bounded(receipt.requested_model)
       && bounded(receipt.started_at_utc) && Number.isFinite(Date.parse(receipt.started_at_utc))
-      && (receipt.duration_ms === null || Number.isSafeInteger(receipt.duration_ms) && receipt.duration_ms >= 0),
+      && (receipt.duration_ms === null || Number.isSafeInteger(receipt.duration_ms) && receipt.duration_ms >= 0)
+      && (receipt.service_tier === undefined || isProviderServiceTierV1(receipt.service_tier)),
       "provider_upstream_receipt_invalid", "Upstream receipt requires bounded host-observed identity and timing.");
     kernelAssertV2(!previous.upstream_receipt || canonicalJsonV2(previous.upstream_receipt) === canonicalJsonV2(receipt),
       "provider_upstream_receipt_conflict", "Upstream receipt identity is immutable.");
@@ -399,6 +406,18 @@ function validateOperationAdmission(snapshot: AssignmentSnapshotV2, operation: O
       kernelAssertV2(correction?.retry_of_operation_id===operation.retry_of_operation_id,
         'operation_pre_dispatch_read_retry_invalid','Retry requires an unused, settled native non-dispatch of the same verification read and unchanged committed subject.');
     }
+    if(operation.retry_basis==='committed_target_read'){
+      const refresh=committedReadRefreshV2(snapshot,operation);
+      kernelAssertV2(refresh?.retry_of_operation_id===operation.retry_of_operation_id
+        &&refresh?.retry_after_operation_id===operation.retry_after_operation_id,
+        'operation_committed_read_refresh_invalid','Inspection refresh requires an unused later native commit on an exact declared target.');
+    }
+    if(operation.retry_basis==='committed_document_read'){
+      const refresh=committedDocumentReadRefreshV2(snapshot,operation);
+      kernelAssertV2(refresh?.retry_of_operation_id===operation.retry_of_operation_id
+        &&refresh?.retry_after_operation_id===operation.retry_after_operation_id,
+        'operation_committed_document_read_refresh_invalid','Read refresh requires an unused later native commit to the same bound document. It is not write or completion authority.');
+    }
     if (operation.retry_basis === "family_session_capacity_released") {
       const correction = familyCapacityRetryV2(snapshot, operation);
       kernelAssertV2(correction?.retry_of_operation_id === operation.retry_of_operation_id
@@ -423,7 +442,7 @@ function validateOperationAdmission(snapshot: AssignmentSnapshotV2, operation: O
   } else {
     kernelAssertV2(!operation.retry_basis, "operation_retry_basis_unbound", "Retry basis requires a predecessor operation.");
   }
-  kernelAssertV2(!operation.retry_after_operation_id || operation.retry_basis === "committed_target_change" || operation.retry_basis === "family_session_capacity_released",
+  kernelAssertV2(!operation.retry_after_operation_id || operation.retry_basis === "committed_target_change" || operation.retry_basis === "family_session_capacity_released" || operation.retry_basis === "committed_target_read" || operation.retry_basis === 'committed_document_read',
     "operation_retry_change_unbound", "A committed-change reference requires its typed retry basis.");
   if (operation.purpose === "verification") {
     const subject = operation.verification_of_operation_id
@@ -448,6 +467,12 @@ function validateOperationAdmission(snapshot: AssignmentSnapshotV2, operation: O
 }
 
 function validateResult(snapshot: AssignmentSnapshotV2, operation: OperationV2, result: OperationResultV2): void {
+  const desktop=desktopPdfCapability(operation.capability_id);
+  if(desktop){
+    kernelAssertV2(result.authority==='desktop-host'&&result.native_transaction_state==='not_applicable'
+      &&!result.native_artifact_receipt&&!result.native_lifecycle_receipt,'desktop_pdf_authority_invalid','Desktop save/readback is never native authority.');
+    if(result.status==='succeeded')kernelAssertV2(validDesktopPdfReceipt(operation,result),'desktop_pdf_proof_required','Current save and independent readback require positive host proof.');
+  }else kernelAssertV2(!result.desktop_pdf_receipt&&result.authority!=='desktop-host','desktop_pdf_capability_required','Desktop receipts belong only to reserved host capabilities.');
   kernelAssertV2(result.operation_id === operation.operation_id, "operation_result_identity_mismatch", "Result operation identity is incorrect.");
   kernelAssertV2(sameAssignmentBindingV2(operation.binding, result.binding), "operation_result_binding_mismatch", "Result binding is incorrect.");
   const unresolvedBlockingChildren = Object.values(snapshot.operations).filter((candidate) =>
@@ -484,12 +509,15 @@ function validateResult(snapshot: AssignmentSnapshotV2, operation: OperationV2, 
     "operation_native_preflight_invalid", "A native preflight result must prove no model effect or affected targets.");
   }
   const nativeArtifactEffect = nativeArtifactResultEffectV2(result);
+  const lifecycleEffect = nativeLifecycleResultEffectV2(result);
+  if (result.native_lifecycle_receipt !== undefined) kernelAssertV2(lifecycleEffect === "applied",
+    "operation_lifecycle_authority_invalid", "Lifecycle effects require exact native route and returned API evidence.");
   if (result.native_artifact_receipt !== undefined) {
     kernelAssertV2(nativeArtifactEffect !== null && result.native_artifact_receipt.phase === operation.requested_effect,
       "operation_artifact_authority_invalid", "Artifact effects require a native, exact-route, current-invocation file receipt.");
   }
   if (result.persistent_effect === "applied") {
-    kernelAssertV2(operation.requested_effect === "apply" && (result.native_transaction_state === "committed" || nativeArtifactEffect === "applied"), "operation_apply_authority_invalid", "Applied effect requires a committed transaction or authoritative native artifact export.");
+    kernelAssertV2(operation.requested_effect === "apply" && (result.native_transaction_state === "committed" || nativeArtifactEffect === "applied" || lifecycleEffect === "applied" || (desktop&&operation.dispatch_authority==='desktop_host'&&validDesktopPdfReceipt(operation,result))), "operation_apply_authority_invalid", "Applied effect requires native proof or an exact admitted desktop PDF save receipt.");
   }
   if (operation.requested_effect === "preview" && result.status === "succeeded") {
     kernelAssertV2(result.persistent_effect === "none" && (result.native_transaction_state === "rolled_back" || nativeArtifactEffect === "none"), "operation_preview_settlement_invalid", "Successful preview requires authoritative rollback or a native export plan that did not write files.");
@@ -643,7 +671,14 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
     requireCurrentBinding(snapshot, event);
     snapshot = { ...snapshot, assignment_version: event.assignment_version };
     switch (event.event_type) {
+      case 'new_document_handoff':
+        validateNewDocumentHandoff(snapshot,event.handoff,event.actor,event.occurred_at);
+        snapshot={...snapshot,document_handoff:structuredClone(event.handoff),
+          execution_control:{state:'paused',command_id:'document:'+event.handoff.command_id,changed_at:event.occurred_at}};
+        break;
       case "execution_control_requested":
+        kernelAssertV2(!snapshot.document_handoff||event.action==='pause','document_phase_handed_off',
+          'This phase is retained as history. Continue its linked document phase in this chat.');
         snapshot = applyAssignmentExecutionControlV2(snapshot, event);
         break;
       case "provider_usage_hold_recorded":
@@ -663,6 +698,7 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
         snapshot = { ...snapshot, work_unit_states: { ...snapshot.work_unit_states, [event.work_unit_id]: event.state } };
         break;
       case "input_requested": {
+        if (event.work_summary !== undefined) kernelAssertV2(typeof event.work_summary === "string" && event.work_summary.trim().length > 0 && event.work_summary.length <= 4000, "input_summary_invalid", "Reported work must be a bounded nonempty string.");
         if (event.declaration) {
           kernelAssertV2(event.declaration.variable?.variable_id === event.variable_id, "input_declaration_binding_invalid", "Question and declared variable must agree.");
           snapshot = appendDiscoveredInputV2(snapshot, event.declaration);
@@ -676,7 +712,7 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
           pending_input_variable_ids: [...new Set([...snapshot.pending_input_variable_ids, event.variable_id])].sort(),
           clarifications: { ...snapshot.clarifications, [event.clarification_id]: {
             clarification_id: event.clarification_id, variable_id: event.variable_id,
-            question: event.question, requested_at: event.occurred_at
+            question: event.question, ...(event.work_summary ? {work_summary: event.work_summary} : {}), requested_at: event.occurred_at
           } }
         };
         break;
@@ -805,6 +841,7 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
       }
       case "native_dispatch_recorded": {
         const operation = snapshot.operations[event.operation_id];
+        kernelAssertV2(!operation||!desktopPdfCapability(operation.capability_id),'desktop_pdf_native_dispatch_forbidden','Desktop save cannot borrow native dispatch authority.');
         kernelAssertV2(operation && operation.settlement_state !== "settled"
           && (operation.dispatch_state === "not_dispatched" || operation.dispatch_state === "dispatching"),
         "operation_dispatch_invalid", "Native dispatch requires one admitted, unsettled operation.");
@@ -824,6 +861,16 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
           dispatch_started_at: operation.dispatch_started_at ?? event.occurred_at,
           dispatched_at: operation.dispatch_started_at ?? event.occurred_at
         } } };
+        break;
+      }
+      case "desktop_pdf_save_dispatch_started": {
+        const operation=snapshot.operations[event.operation_id];
+        kernelAssertV2(event.actor==='desktop-pdf-host'&&operation?.capability_id===DESKTOP_PDF_SAVE
+          &&operation.requested_effect==='apply'&&operation.dispatch_state==='dispatching'&&!operation.result
+          &&validDesktopPdfIntent(operation.input.desktop_pdf_intent),'desktop_pdf_dispatch_invalid','Desktop input requires one host-admitted PDF save operation.');
+        kernelAssertV2(snapshot.execution_control?.state!=='paused'&&!snapshot.terminal,'desktop_pdf_control_held','Pause and terminal state forbid save input.');
+        snapshot={...snapshot,operations:{...snapshot.operations,[operation.operation_id]:{...operation,
+          dispatch_state:'dispatched',dispatch_authority:'desktop_host',persistent_effect:'unknown',settlement_state:'awaiting_result',dispatched_at:event.occurred_at}}};
         break;
       }
       case "operation_dispatch_recorded": {
@@ -850,6 +897,16 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
         const operation = snapshot.operations[event.result.operation_id];
         kernelAssertV2(operation && operation.settlement_state !== "settled" && !operation.result, "operation_result_unmatched", "Result requires one unsettled admitted operation without a prior result.");
         validateResult(snapshot, operation, event.result);
+        if(event.result.desktop_pdf_receipt)kernelAssertV2(canonicalJsonV2((event.observation_commit?.raw_payload as any)?.desktop_pdf_receipt)
+          ===canonicalJsonV2(event.result.desktop_pdf_receipt),'desktop_pdf_payload_mismatch','Receipt must match retained host evidence.');
+        if (event.result.native_lifecycle_receipt !== undefined) {
+          const raw = event.observation_commit?.raw_payload as Record<string, unknown> | undefined;
+          kernelAssertV2(canonicalJsonV2(raw?.lifecycle_receipt ?? null) === canonicalJsonV2(event.result.native_lifecycle_receipt),
+            "lifecycle_receipt_payload_mismatch", "Lifecycle settlement must match the retained native receipt.");
+          const body = operation.input.body as Record<string, unknown> | undefined;
+          kernelAssertV2(nativeLifecycleActionMatchesV1(event.result.native_lifecycle_receipt, operation.request_identity?.path, body),
+            "lifecycle_action_mismatch", "Lifecycle receipt must describe the admitted action.");
+        }
         if (event.result.native_artifact_receipt !== undefined) {
           const raw = event.observation_commit?.raw_payload;
           const receipt = raw && typeof raw === "object" && !Array.isArray(raw)
@@ -1026,6 +1083,8 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
             ...(event.read_selection?{read_selection:event.read_selection}:{})}]};
         break;
       case "work_plan_item_claimed":
+        kernelAssertV2(!snapshot.work_plan?.items.find(item=>item.item_id===event.item_id)?.artifact,
+          'work_plan_artifact_claim_not_proof','Artifact obligations require current host save and independent readback; an advisory claim is not proof.');
         kernelAssertV2(advisoryVerificationV2(snapshot) && event.actor === "operator-work-plan", "advisory_claim_not_enabled", "Unverified checklist claims require the trusted experimental boundary.");
         kernelAssertV2(Boolean(snapshot.work_plan?.items.some(item => item.item_id === event.item_id))
           && Array.isArray(event.operation_ids) && event.operation_ids.length <= 128
@@ -1044,6 +1103,8 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
         break;
       case "review_requested":
         if (event.completion_proposal) {
+          kernelAssertV2(!pendingWorkPlanArtifactsV2(snapshot).length,'work_plan_artifact_pending','Required artifacts remain unverified; retain a partial progress report without claiming final completion.');
+          kernelAssertV2(!pendingDesktopPdfSaves(snapshot).length,'desktop_pdf_readback_pending','A desktop save without current independent readback cannot close out.');
           kernelAssertV2(advisoryVerificationV2(snapshot) && event.actor === "operator-work-plan", "advisory_proposal_not_enabled", "Only the local advisory work-plan boundary can propose an unverified checkpoint.");
           kernelAssertV2(!snapshot.completion_proposal && validAdvisoryProposalV1(event.completion_proposal), "advisory_proposal_invalid", "Only one bounded checkpoint may be pending.");
           kernelAssertV2(snapshot.execution_control?.state !== "paused" && snapshot.in_flight_operation_ids.length === 0
@@ -1062,7 +1123,7 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
           assertAdvisoryCheckpointContinuationV1(snapshot, event.review_id, event.continuation!, event.occurred_at, false, allocateNewWork);
           // The immutable proposal remains in its original review_requested event.
           // Only the pending projection changes; identity, controls and usage do not.
-          snapshot = { ...(allocateNewWork ? allocateAuthenticatedFollowupV1(snapshot,event.continuation!.command_id,event.occurred_at) : snapshot), completion_proposal: undefined };
+          snapshot = { ...(allocateNewWork ? allocateAuthenticatedFollowupV1(snapshot,event.continuation!.command_id,event.occurred_at,event.continuation!.resource_renewal) : snapshot), completion_proposal: undefined };
         } else kernelAssertV2(event.continuation === undefined, "advisory_continuation_decision_invalid", "Continuation requires its versioned decision.");
         snapshot = { ...snapshot, pending_review_ids: snapshot.pending_review_ids.filter((id) => id !== event.review_id) };
         break;
@@ -1081,6 +1142,14 @@ function applyEvent(state: ReducerStateV2, event: AssignmentEventV2): void {
         const operation = snapshot.operations[event.operation_id];
         kernelAssertV2(operation?.persistent_effect === "unknown", "reconciliation_operation_invalid", "Reconciliation requires an unknown-effect operation.");
         for (const observationId of event.observation_ids) kernelAssertV2(snapshot.observations[observationId], "reconciliation_observation_unknown", "Reconciliation cites an unknown observation.");
+        if(operation.capability_id===DESKTOP_PDF_SAVE){
+          kernelAssertV2(event.actor==='desktop-pdf-host'&&event.resolved_effect==='applied'&&event.observation_ids.some(id=>{
+            const read=snapshot.operations[snapshot.observations[id]?.operation_id];
+            return read?.capability_id===DESKTOP_PDF_READBACK&&read.input.save_operation_id===operation.operation_id
+              &&read.settlement_state==='settled'&&read.result&&validDesktopPdfReceipt(read,read.result)
+              &&canonicalJsonV2(read.input.desktop_pdf_intent)===canonicalJsonV2(operation.input.desktop_pdf_intent);
+          }),'desktop_pdf_reconciliation_proof_required','A file existence check cannot resolve a desktop save effect.');
+        }
         snapshot = { ...snapshot, operations: { ...snapshot.operations, [operation.operation_id]: { ...operation, persistent_effect: event.resolved_effect } } };
         break;
       }
@@ -1167,6 +1236,13 @@ export class AssignmentJournalV2 {
   }
 
   events(): readonly AssignmentEventV2[] { return structuredClone(this.#events); }
+  /** Compare every retained field against freshly read history without encoding
+   * it again. Returns no mutable references or trusted state. Object property
+   * order is immaterial; event order, values, types and unknown fields are not. */
+  matchesHistoryPrefix(events: readonly AssignmentEventV2[]): boolean {
+    return events.length >= this.#events.length
+      && this.#events.every((event, index) => isDeepStrictEqual(event, events[index]));
+  }
   snapshot(): AssignmentSnapshotV2 { return structuredClone(current(this.#state)); }
   /** Immutable serialized projection for cache accounting; never exposes state. */
   serializedSnapshot(): string { return JSON.stringify(current(this.#state)); }

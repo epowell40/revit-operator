@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { completionOutboxKeyV2, readCompletionOutboxV2 } from "@revitoperator/assignment-kernel-v2-contracts/completion-outbox";
+import { completionOutboxKeyV2, hydrateCompletionDeliveryV2, readCompletionOutboxV2 } from "@revitoperator/assignment-kernel-v2-contracts/completion-outbox";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { operatorBackendAuthRequestMeta, type OperatorBackendAuthV1 } from "../operator_backend_auth.js";
@@ -10,6 +10,8 @@ import type { AssignmentKernelTurnBindingV2 } from "../assignments/assignment_ke
 import type { AssignmentKernelOperationLeaseV2 } from "../assignments/assignment_kernel_v2_execution.js";
 import { McpInputValidator } from "./mcp_input_validation.js";
 import { READ_ATTACHMENT_TOOL, readRegisteredPdfAttachment } from "../attachments/read_attachment.js";
+import {addDraftingReferenceTracking} from '../attachments/drafting_reference_tracking.js';
+import {getAssignmentKernelSnapshotV2} from '../assignments/assignment_kernel_v2_store.js';
 import { READ_OUTPUT_PDF_TOOL, readOutputPdf } from "../attachments/read_output_pdf.js";
 import { describeCodeModeImageTool } from "./code_mode_images.js";
 import { assignmentKernelV2Enabled } from "../domain/assignment-kernel/feature_flag.js";
@@ -39,33 +41,30 @@ export function resolveOperatorMcpServerSpec(backendCwd: string): { serverJs: st
 }
 
 export const EAGER_OPERATOR_MCP_TOOLS = new Set([
-  "operator_runtime_probe",
+  "operator_run_dynamic_revit_program",
   // Native result projections name this bounded, scope-checked expansion edge.
   // It must remain callable even when deferred capability search is unavailable.
   "operator_retrieve_evidence",
-  "operator_discover_capabilities",
-  "operator_record_execution_strategy",
   "operator_request_clarification",
   "operator_request_assignment_input",
   "operator_evaluate_assignment_criteria",
   "operator_manage_work_plan",
-  "operator_submit_noop_completion",
-  "operator_submit_read_completion",
-  "revit_ping",
   "revit_get_context",
+  // Keep recovery and ordinary sheet navigation one call away. C# cannot
+  // open a document, and these small host contracts avoid discovery round trips.
   "revit_open_model",
+  "revit_close_doc",
+  "revit_list_views",
   "revit_list_sheets",
   "revit_activate_view",
+  "revit_create_sheet",
+  "revit_create_drafting_view",
+  "revit_place_view",
+  "revit_export_pdf",
   "revit_capture_sheet_region",
-  "revit_list_schedules",
-  "revit_update_schedule_cell",
-  "revit_replace_schedule_values",
-  "revit_set_parameters",
   "revit_write_grant_status",
   "revit_search_tools",
-  "revit_tool_registry",
   "revit_tool_doc",
-  "revit_tool_examples",
   "revit_call_tool"
 ]);
 
@@ -165,6 +164,8 @@ export class CodexMcpToolRuntime {
     return this.assignmentKernelV2Leases.resolve(turnId, sessionId);
   }
 
+  hasAssignmentKernelV2Lease(): boolean { return this.assignmentKernelV2Leases.hasActiveLease(); }
+
   bindAssignmentKernelV2TurnStop(turnId: string, handler: (reason: string) => void): void {
     const id = String(turnId || "").trim();
     if (!id) throw new Error("assignment_kernel_v2_turn_stop_identity_missing");
@@ -257,7 +258,7 @@ export class CodexMcpToolRuntime {
         } : {})
       };
       binding?.onMcpAccepted?.();
-      return await client.callTool(
+      const result = await client.callTool(
         {
           name: tool,
           arguments: args && typeof args === "object" ? args as Record<string, unknown> : {},
@@ -266,6 +267,7 @@ export class CodexMcpToolRuntime {
         undefined,
         { timeout, maxTotalTimeout: timeout }
       );
+      return hydrateCompletionDeliveryV2(this.opts.workspaceRoot, completionOutboxKeyV2(this.opts.workspaceRoot), binding?.assignmentKernelV2, result);
     } catch (error) {
       throw new Error(
         `[operator_mcp_tool_error] ${tool} failed and was not automatically replayed because its outcome may be unknown: ${error instanceof Error ? error.message : String(error)}`,
@@ -285,7 +287,8 @@ export class CodexMcpToolRuntime {
     this.backendAuthLeases.resolve(binding.turnId, binding.sessionId);
     const result = await readRegisteredPdfAttachment(binding.sessionId, args);
     this.backendAuthLeases.resolve(binding.turnId, binding.sessionId);
-    return result;
+    const task=this.assignmentKernelV2Binding(binding.turnId,binding.sessionId);
+    return addDraftingReferenceTracking(result,task?getAssignmentKernelSnapshotV2(task.assignment_id):null);
   }
 
   async readOutputPdfForTurn(args: unknown, binding: { turnId: unknown; sessionId: string }): Promise<unknown> {
@@ -305,7 +308,7 @@ export class CodexMcpToolRuntime {
     this.dynamicNamespace = {
       type: "namespace",
       name: "revit_operator",
-      description: "Revit Operator MCP tools. Start with concise semantic capability/substrate discovery when the representation is unclear; inspect exact typed contracts only after choosing a path. Discovery and strategy telemetry never authorize execution.",
+      description: "Use native Revit C# for custom reads and useful edit batches. Basic document, navigation, sheet/view creation and PDF export tools remain directly available. For saving, printing and other supported native operations, use revit_tool_doc and revit_call_tool with the exact route, including POST /revit/save-as, /revit/print or /revit/create-view. Supported native API and MCP tools remain available; retrieve other exact contracts on demand. Inspect actual results and correct remaining discrepancies. No separate execution strategy declaration or task-specific planning program is required. Existing authorization, settlement, review and task-completion rules still apply.",
       tools: [READ_ATTACHMENT_TOOL, READ_OUTPUT_PDF_TOOL, ...listed.tools.filter(tool => tool.name !== READ_ATTACHMENT_TOOL.name && tool.name !== READ_OUTPUT_PDF_TOOL.name
         && !(assignmentKernelV2Enabled(this.opts.spawnEnv)
           && ["operator_submit_read_completion", "operator_submit_noop_completion"].includes(tool.name))).map(tool => ({

@@ -1,19 +1,17 @@
 import fs from "node:fs";
+import { diagnosticId } from "../persistence/diagnostic_identity.js";
 import path from "node:path";
 import { ensureWorkspaceLayout } from "../workspace.js";
 import { atomicAppendJsonlLine } from "../persistence/jsonl.js";
 import { appendDailyMemory, appendLongtermMemory } from "../memory/jsonl_memory_store.js";
 import { queueRunBundleForUpload } from "./upload_queue.js";
 import { buildDevHandoff, type DevHandoff } from "./dev_handoff.js";
-import { getAssignmentKernelSnapshotV2 } from "../assignments/assignment_kernel_v2_store.js";
-import { diagnosticId } from "../persistence/diagnostic_identity.js";
+import type {FeedbackRuntimeDiagnostic} from './runtime_diagnostic.js';
+import {validateFeedbackTaskBinding, type FeedbackTaskBinding} from './task_binding.js';
 
 export type FeedbackRating = "worked" | "partial" | "failed";
 
 export type FeedbackEvent = {
-  assignment_id?: string | null;
-  run_id?: string | null;
-  generation?: number | null;
   session_id: string;
   chat_id: string | null;
   rating: FeedbackRating;
@@ -22,6 +20,10 @@ export type FeedbackEvent = {
   queue_upload: boolean;
   created_at: string;
   dev_handoff?: DevHandoff;
+  runtime_diagnostic?: FeedbackRuntimeDiagnostic;
+  assignment_id?: string;
+  run_id?: string;
+  generation?: number;
 };
 
 export type FeedbackPersistResult = {
@@ -44,9 +46,6 @@ function isRating(x: string): x is FeedbackRating {
 }
 
 export function appendFeedbackAndMaybePromote(args: {
-  assignment_id?: string | null;
-  run_id?: string | null;
-  generation?: number | null;
   session_id: string;
   chat_id?: string | null;
   rating: string;
@@ -54,18 +53,15 @@ export function appendFeedbackAndMaybePromote(args: {
   remember_preference?: boolean;
   queue_upload?: boolean;
   created_at?: string;
+  runtime_diagnostic?: unknown;
+  task_binding?: FeedbackTaskBinding | unknown;
 }): FeedbackPersistResult {
   const layout = ensureWorkspaceLayout();
 
-  const session_id = diagnosticId((args.session_id ?? "").toString().trim());
+  const session_id = (args.session_id ?? "").toString().trim();
   if (!session_id) throw new Error("Missing session_id");
-  const assignment_id = args.assignment_id?.trim() ? diagnosticId(args.assignment_id.trim()) : null;
-  const snapshot = assignment_id ? getAssignmentKernelSnapshotV2(assignment_id) : null;
-  if (assignment_id && (!snapshot || snapshot.current_binding.session_id !== session_id
-    || (args.run_id && args.run_id !== snapshot.current_binding.run_id)
-    || (args.generation != null && args.generation !== snapshot.current_binding.generation))) {
-    throw new Error("Feedback task binding is stale or outside this session.");
-  }
+  diagnosticId(session_id);
+  const taskBinding=validateFeedbackTaskBinding(session_id,args.task_binding);
 
   const ratingRaw = (args.rating ?? "").toString().trim().toLowerCase();
   if (!isRating(ratingRaw)) throw new Error("rating must be one of: worked|partial|failed");
@@ -79,11 +75,12 @@ export function appendFeedbackAndMaybePromote(args: {
     session_id,
     chat_id: chat_id || null,
     rating: ratingRaw,
-    note: note || null
+    note: note || null,
+    runtime_diagnostic:args.runtime_diagnostic
   });
 
   const evt: FeedbackEvent = {
-    ...(snapshot ? { assignment_id, run_id: snapshot.current_binding.run_id, generation: snapshot.current_binding.generation } : {}),
+    ...(taskBinding??{}),
     session_id,
     chat_id: chat_id || null,
     rating: ratingRaw,
@@ -91,7 +88,8 @@ export function appendFeedbackAndMaybePromote(args: {
     remember_preference,
     queue_upload,
     created_at,
-    dev_handoff
+    dev_handoff,
+    ...(dev_handoff.runtime_diagnostic?{runtime_diagnostic:dev_handoff.runtime_diagnostic}:{})
   };
 
   const eventsPath = path.join(layout.feedback, "events.jsonl");

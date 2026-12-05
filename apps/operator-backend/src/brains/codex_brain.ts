@@ -1,4 +1,5 @@
 import { CodexInstructionBindingError } from "../codex/instruction_binding.js";
+import {getWorkspaceMcpRuntime,workspaceMcpRuntimes,desktopNativeCallsByWorkspace} from '../codex/workspace_mcp_runtime.js';
 import {desktopHelperScopeFromContextV1} from '../assignments/desktop_executor_owner.js';
 import {DESKTOP_HELPER_RETURN_REASON,takeDesktopHelperReturnV1,desktopHelperReturnAfterDrainV1,type DesktopHelperReturnV1} from './desktop_helper_return.js';
 import type { ChatRequest, ChatResponse } from "../contracts.js";
@@ -63,6 +64,7 @@ import {
   settleAssignmentKernelExecutionFailureV2
 } from "../assignments/assignment_kernel_v2_execution_failure.js";
 import { getOrCreateCodexThread } from "./codex_thread_lifecycle.js";
+import { withCodexConversationTurn } from "../codex/conversation_turn.js";
 import { awaitAssignmentQuiescence, cancelAssignmentInFlight, requestAssignmentTerminal } from "../assignments/settlement_barrier.js";
 import { settleAssignmentTurn } from "../assignments/turn_settlement.js";
 import {handleCodexServerRequest,handleCertifiedCodexServerRequest} from "./codex_server_request.js";
@@ -110,7 +112,7 @@ export { getFreshRevitEvidenceRequirement, isSuccessfulFreshRevitEvidence } from
 import { registerActiveProviderTurn } from "../codex/active_turns.js";
 
 const clientsByProfile = new Map<string, CodexAppServer>();
-const mcpRuntimesByWorkspace = new Map<string, CodexMcpToolRuntime>();
+const mcpRuntimesByWorkspace = workspaceMcpRuntimes;
 const lastPermissionSignatureBySession = new Map<string, string>();
 type ActiveCodexTurn = {
   abortController: AbortController;
@@ -131,6 +133,8 @@ function codexTurnAbortKey(sessionId: string, messageId: string): string {
   return JSON.stringify([sessionId.trim(), messageId.trim()]);
 }
 
+const conversationTurnAborts = new Map<string, AbortController>();
+
 function requestActiveCodexTurnInterrupt(active: ActiveCodexTurn): Promise<void> {
   if (active.interruptPromise) return active.interruptPromise;
   active.interruptRequested = true;
@@ -143,10 +147,12 @@ function requestActiveCodexTurnInterrupt(active: ActiveCodexTurn): Promise<void>
 
 export function cancelCodexBrainTurn(sessionId: string, messageId: string): boolean {
   const key = codexTurnAbortKey(sessionId, messageId);
+  const pending = conversationTurnAborts.get(key);
+  pending?.abort();
   const experiment = thinReferenceAborts.get(key);
   experiment?.abort("request_interrupted");
   const active = activeCodexTurns.get(key);
-  if (!active) return Boolean(experiment);
+  if (!active) return Boolean(experiment || pending);
   void requestActiveCodexTurnInterrupt(active).catch(() => {});
   return true;
 }
@@ -192,16 +198,7 @@ async function getClient(workspaceRoot: string, profile: CodexThreadStartProfile
   const spawnEnv = buildCodexSpawnEnv(workspaceRoot);
   let mcpRuntime: CodexMcpToolRuntime | undefined;
   if (!profile.certified) {
-    mcpRuntime = mcpRuntimesByWorkspace.get(workspaceRoot);
-    if (!mcpRuntime) {
-      mcpRuntime = new CodexMcpToolRuntime({
-        backendCwd: process.cwd(),
-        workspaceRoot,
-        codexHome,
-        spawnEnv
-      });
-      mcpRuntimesByWorkspace.set(workspaceRoot, mcpRuntime);
-    }
+    mcpRuntime = getWorkspaceMcpRuntime(mcpRuntimesByWorkspace,workspaceRoot,codexHome);
   }
 
   const client = new CodexAppServer({
@@ -354,6 +351,25 @@ export async function decideCodexStreaming(req: ChatRequest, cb: StreamCallbacks
 }
 
 async function decideCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinReference = false, fixedWorkProfile?: ReturnType<typeof conversationWorkProfile>): Promise<ChatResponse> {
+  const key = codexTurnAbortKey(req.session_id, req.message_id);
+  if (conversationTurnAborts.has(key)) throw new Error("This task request is already running or waiting for its predecessor.");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  conversationTurnAborts.set(key, controller);
+  if (cb.abortSignal?.aborted) abort();
+  else cb.abortSignal?.addEventListener("abort", abort, { once: true });
+  try {
+    return await withCodexConversationTurn({ workspace: getWorkspaceRoot(), sessionId: req.session_id,
+      signal: controller.signal,
+      onWait: () => cb.onProgress?.("Waiting for the previous provider turn to finish settling.")
+    }, () => runCodexSingleTurn(req, { ...cb, abortSignal: controller.signal }, thinReference, fixedWorkProfile));
+  } finally {
+    cb.abortSignal?.removeEventListener("abort", abort);
+    if (conversationTurnAborts.get(key) === controller) conversationTurnAborts.delete(key);
+  }
+}
+
+async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinReference = false, fixedWorkProfile?: ReturnType<typeof conversationWorkProfile>): Promise<ChatResponse> {
   const assignmentKernelV2 = req.assignment_id && req.assignment_run_id
     && Number.isSafeInteger(req.assignment_generation) && Number(req.assignment_generation) > 0
     ? assignmentKernelV2ForBinding({
@@ -386,6 +402,15 @@ async function decideCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thin
     phase: "request_validation" | "runtime_setup" | "provider_start",
     errorClass: "provider" | "transport" | "runtime" | "canceled" | "resource_exhausted" = "runtime"
   ): ChatResponse => {
+    // Preserve the specific, host-known setup cause even when terminal task
+    // presentation uses a generic failure class. This is diagnostic, not proof
+    // of effects from earlier requests in the same assignment.
+    try { appendEvent(req.session_id,'assistant','codex.execution.setup.error',{
+      schema:'operator.execution-setup-diagnostic.v1',message_id:req.message_id,phase,
+      cause_code:failureId.split(':')[0],message:message.length<=2000?message:message.slice(0,1980)+' ...[truncated]',
+      recorded_at:new Date().toISOString(),provider_started:false,native_dispatch_this_request:false,
+      ...(assignmentKernelV2?{assignment_id:assignmentKernelV2.binding.assignment_id,run_id:assignmentKernelV2.binding.run_id,generation:assignmentKernelV2.binding.generation}:{})
+    }); } catch { /* Diagnostic failure cannot replace canonical settlement. */ }
     const snapshot = assignmentKernelV2
       ? settleAssignmentKernelExecutionFailureV2({
           binding: assignmentKernelV2.binding,
@@ -589,7 +614,7 @@ async function decideCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thin
       };
     }
   }
-  const mcpRuntime = threadProfile.startRevitTurnRuntime ? mcpRuntimesByWorkspace.get(workspaceRoot) : null;
+  const mcpRuntime = threadProfile.startRevitTurnRuntime ? getWorkspaceMcpRuntime(mcpRuntimesByWorkspace,workspaceRoot) : null;
   if (threadProfile.startRevitTurnRuntime && !mcpRuntime) {
     endRequirementsPlanningLease(requirementsLease);
     requirementsLease = null;
@@ -639,6 +664,7 @@ async function decideCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thin
   const agentTurnStartedMs = Date.now();
   try {
     if (threadProfile.startRevitTurnRuntime) {
+      if(desktopNativeCallsByWorkspace.has(workspaceRoot))throw new Error('desktop_native_tool_already_active');
       backendAuthLease = mcpRuntime!.beginBackendAuthLease(req.session_id, backendAuth!);
       if (assignmentKernelV2) assignmentKernelV2Lease = mcpRuntime!.beginAssignmentKernelV2Lease(assignmentKernelV2.binding);
       teammateContext = beginTeammateLoopOwner(mcpRuntime!, req, { canonicalSupervisionOnly: thinReference });

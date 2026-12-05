@@ -74,9 +74,12 @@ function truncateText(s: string, maxChars: number): string {
   return t.slice(0, maxChars) + "…(truncated)";
 }
 
-async function extractJsonExcerpts(fullPath: string): Promise<AttachmentExcerpt[]> {
-  const raw = fs.readFileSync(fullPath, "utf8");
-  const trimmed = truncateText(raw, 3500);
+async function extractJsonExcerpts(fullPath: string, expectedSha256?: string): Promise<AttachmentExcerpt[]> {
+  const bytes = fs.readFileSync(fullPath);
+  if (expectedSha256 && createHash("sha256").update(bytes).digest("hex") !== expectedSha256.toLowerCase()) {
+    throw new Error("JSON attachment bytes changed since upload. Attach the intended version again.");
+  }
+  const trimmed = truncateText(bytes.toString("utf8"), 3500);
   return trimmed ? [{ anchor: "JSON", text: trimmed }] : [];
 }
 
@@ -119,7 +122,7 @@ async function extractDocxExcerpts(fullPath: string): Promise<AttachmentExcerpt[
   return trimmed ? [{ anchor: "DOCX", text: trimmed }] : [];
 }
 
-function decodePngSize(buf: Buffer): ImageMeta | null {
+export function decodePngSize(buf: Buffer): ImageMeta | null {
   // PNG signature + IHDR: width/height are big-endian uint32 at bytes 16..23.
   if (!buf || buf.length < 24) return null;
   const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -130,7 +133,7 @@ function decodePngSize(buf: Buffer): ImageMeta | null {
   return { widthPx, heightPx, kind: "png" };
 }
 
-function decodeJpegSize(buf: Buffer): ImageMeta | null {
+export function decodeJpegSize(buf: Buffer): ImageMeta | null {
   // JPEG SOF segment contains width/height. Scan markers in a header chunk.
   if (!buf || buf.length < 4) return null;
   if (buf[0] !== 0xff || buf[1] !== 0xd8) return null; // SOI
@@ -391,7 +394,7 @@ export async function getAttachmentExcerptsForPrompt(attachments: UserAttachment
 
     if (ext === ".json") {
       try {
-        const excerpts = await extractJsonExcerpts(full);
+        const excerpts = await extractJsonExcerpts(full, a.sha256);
         out.push({ id, label, relative_path: rp, external_path: extPath || undefined, mime: a.mime, sha256: a.sha256, excerpts });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

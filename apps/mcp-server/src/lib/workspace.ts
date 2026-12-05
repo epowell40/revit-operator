@@ -1,3 +1,4 @@
+import { nativeInstanceId, readNativeInstanceToken } from "@revitoperator/assignment-kernel-v2-contracts/native-instance";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
@@ -108,6 +109,7 @@ export function ensureWorkspaceLayout(): {
 }
 
 export function getOperatorToken(): string {
+  if (nativeInstanceId() !== null) return readNativeInstanceToken();
   const fromEnv = (process.env.OPERATOR_TOKEN || "").trim();
   if (fromEnv) return fromEnv;
   try {
@@ -124,6 +126,7 @@ export function getOperatorToken(): string {
 }
 
 export function getOrCreateOperatorToken(): string {
+  if (nativeInstanceId() !== null) return readNativeInstanceToken();
   const existing = getOperatorToken();
   if (existing) return existing;
 

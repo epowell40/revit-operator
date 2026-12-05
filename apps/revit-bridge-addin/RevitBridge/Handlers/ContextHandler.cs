@@ -47,6 +47,8 @@ namespace RevitBridge.Handlers
                     title = doc.Title,
                     path = doc.PathName,
                     sessionId = RevitBridge.Common.OperatorNativeDocumentSessionAuthority.GetSessionId(doc),
+                    createdAtUtc = RevitBridge.Common.OperatorNativeDocumentSessionAuthority.CreatedAtUtc(doc),
+                    isFamilyDocument = doc.IsFamilyDocument,
                     nativeExecutionAttestation = RevitBridge.Common.OperatorNativeExecutionAttestationAuthority.PublicBinding(),
                     projectIdentity = new
                     {
@@ -62,7 +64,8 @@ namespace RevitBridge.Handlers
                     {
                         id = RevitBridge.Common.ElementIdCompat.GetValue(view.Id),
                         name = view.Name,
-                        type = view.ViewType.ToString()
+                        type = view.ViewType.ToString(),
+                        sheetRenderState = RevitBridge.Services.SheetRenderStateObservation.Read(uidoc!, view)
                     },
                     selection = uidoc?.Selection.GetElementIds().Select(id => RevitBridge.Common.ElementIdCompat.GetValue(id)).ToList()
                 }

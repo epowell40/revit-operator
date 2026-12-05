@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isProviderServiceTierV1 } from "@revitoperator/assignment-kernel-v2-contracts";
 import type { ModelCallReceipt, ModelCallTokenUsage } from "./contracts.js";
 import { normalizeModelId, type ReasoningEffort, type SpeedRouteKind } from "./speed_config.js";
 
@@ -145,6 +146,7 @@ export function createOpenAiModelCallReceipt(args: OpenAiModelCallReceiptInput):
     duration_ms: Math.max(0, Math.trunc(Number.isFinite(args.duration_ms) ? args.duration_ms : 0)),
     success: args.error === undefined && (responseStatus === null || responseStatus === "completed"),
     response_status: responseStatus,
+    ...(isProviderServiceTierV1(response.service_tier) ? { service_tier: response.service_tier } : {}),
     error_code: args.error === undefined ? null : providerErrorCode(args.error),
     tokens: extractOpenAiTokenUsage(response.usage)
   };

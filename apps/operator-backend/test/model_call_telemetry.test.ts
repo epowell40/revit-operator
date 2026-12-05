@@ -8,6 +8,22 @@ import {
   recordOpenAiUsageTelemetry
 } from "../src/model_call_telemetry.js";
 
+test("provider tier is retained only from explicit allowlisted response metadata", () => {
+  const input = {route: 'desktop_computer' as const, requested_model:'gpt-6.2-sol',reasoning_effort:'medium' as const,
+    started_at_utc:'2026-11-29T17:00:00.000Z',duration_ms:1};
+  for (const tier of ['auto','default','flex','scale','priority','fast','ultrafast']) {
+    const receipt=createOpenAiModelCallReceipt({...input,response:{id:'resp_tier',status:'completed',service_tier:tier}});
+    assert.equal(receipt.service_tier,tier);
+    assert.equal(receipt.tokens.total_tokens,null,'tier metadata does not manufacture usage');
+  }
+  for (const tier of [undefined,null,0,{},'','DEFAULT','default\nsecret','unknown-future-tier','a'.repeat(1000)]) {
+    const receipt=createOpenAiModelCallReceipt({...input,response:{service_tier:tier}});
+    assert.equal(Object.hasOwn(receipt,'service_tier'),false,'missing or unrecognized remains unknown');
+  }
+  const failed=createOpenAiModelCallReceipt({...input,error:Object.assign(new Error('transport'),{service_tier:'default'})});
+  assert.equal(Object.hasOwn(failed,'service_tier'),false,'error metadata/request guesses cannot supply a response tier');
+});
+
 test("desktop Responses usage retains explicit cache writes without inventing missing values", () => {
   for (const cacheWrite of [0, 83000]) {
     const receipt = createOpenAiModelCallReceipt({
