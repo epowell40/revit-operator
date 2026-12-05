@@ -123,9 +123,11 @@ export function resolveRunBundleDir(queueDirFull: string): { ok: true; session_i
     const base = path.basename(queueDirFull);
     const root = ensureWorkspaceLayout().root;
     const pointerPath = path.join(queueDirFull, "pointer.json");
-    const pointer = fs.existsSync(pointerPath) ? readJsonIfExists(pointerPath) as any : null;
-    const session_id = diagnosticId(typeof pointer?.session_id === "string" ? pointer.session_id : base.replace(/_\d+$/, ""));
-    if (!session_id.trim()) return { ok: false, error: "Could not infer session_id from queue folder name." };
+    const pointer = fs.existsSync(pointerPath)
+      ? JSON.parse(fs.readFileSync(pointerPath, "utf8").replace(/^\uFEFF/, ""))
+      : null;
+    // Legacy queues use either a timestamp or the literal "_queued" after the full session ID.
+    const session_id = diagnosticId(typeof pointer?.session_id === "string" ? pointer.session_id : base.replace(/_(?:\d+|queued)$/, ""));
 
     const link = path.join(queueDirFull, "run_bundle");
     if (fs.existsSync(link)) {
@@ -133,23 +135,18 @@ export function resolveRunBundleDir(queueDirFull: string): { ok: true; session_i
       return { ok: true, session_id, run_bundle_full: link };
     }
 
-    const ptrPath = path.join(queueDirFull, "pointer.json");
-    if (fs.existsSync(ptrPath)) {
-      const ptrRaw = fs.readFileSync(ptrPath, "utf8");
-      const ptr: any = JSON.parse(ptrRaw.replace(/^\uFEFF/, ""));
-      const full = typeof ptr?.run_bundle_full === "string" ? ptr.run_bundle_full : "";
-      const rel = typeof ptr?.run_bundle === "string" ? ptr.run_bundle : "";
+    if (pointer) {
+      const full = typeof pointer.run_bundle_full === "string" ? pointer.run_bundle_full : "";
+      const rel = typeof pointer.run_bundle === "string" ? pointer.run_bundle : "";
       if (full && fs.existsSync(full)) return { ok: true, session_id, run_bundle_full: diagnosticFile(root, path.relative(root, full)) };
       if (rel) {
-        const layout = ensureWorkspaceLayout();
-        const candidate = path.join(layout.root, rel.replace(/\//g, path.sep));
+        const candidate = path.join(root, rel.replace(/\//g, path.sep));
         if (fs.existsSync(candidate)) return { ok: true, session_id, run_bundle_full: diagnosticFile(root, path.relative(root, candidate)) };
       }
     }
 
     // Fall back to standard run bundle path under workspace root.
-    const layout = ensureWorkspaceLayout();
-    const candidate = path.join(layout.root, "runs", "sessions", session_id);
+    const candidate = diagnosticFile(root, path.join("runs", "sessions", session_id));
     if (fs.existsSync(candidate)) return { ok: true, session_id, run_bundle_full: candidate };
 
     return { ok: false, error: "Run bundle not found for queued item." };
