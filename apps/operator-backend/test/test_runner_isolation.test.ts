@@ -81,3 +81,55 @@ test('runner isolates the default workspace from inherited live history, includi
     fs.rmSync(root,{recursive:true,force:true});
   }
 });
+
+test("runner owns OS temp files from serial and parallel tests and their subprocesses", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "operator-runner-temp-"));
+  const parent = path.join(root, "temp");
+  const directory = path.join(root, "dist", "test");
+  const runner = path.resolve("scripts/run-tests.mjs");
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  try {
+    fs.mkdirSync(directory, { recursive: true });
+    fs.mkdirSync(parent);
+    fs.writeFileSync(path.join(parent, "unrelated"), "keep");
+    const probe = `
+      const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
+      const assert = require("node:assert/strict"), { execFileSync } = require("node:child_process");
+      const scratch = os.tmpdir();
+      assert.equal(path.dirname(scratch), process.env.OPERATOR_WORKSPACE_ROOT);
+      for (const key of ["TEMP", "TMP", "TMPDIR"]) assert.equal(process.env[key], scratch);
+      fs.writeFileSync(path.basename(__filename) + ".receipt", scratch);
+      execFileSync(process.execPath, ["-e",
+        "require('node:fs').writeFileSync(require('node:path').join(require('node:os').tmpdir(), process.argv[1]), 'data')",
+        path.basename(__filename)]);
+      if (process.env.PROBE_FAIL === "1") process.exitCode = 1;
+    `;
+    const names = ["one.test.js", "two.test.js"];
+    for (const name of names) fs.writeFileSync(path.join(directory, name), probe);
+    for (const jobs of [1, 2]) {
+      for (const fail of [false, true]) {
+        const result = spawnSync(process.execPath, [runner, `--jobs=${jobs}`], {
+          cwd: root, encoding: "utf8", timeout: 15_000,
+          env: { ...env, TMPDIR: parent, TMP: parent, TEMP: parent, PROBE_FAIL: fail ? "1" : "0" }
+        });
+        const output = result.stdout + result.stderr;
+        assert.equal(result.status, fail ? 1 : 0, output);
+        const scratch = names.map(name => fs.readFileSync(path.join(root, name + ".receipt"), "utf8"));
+        assert.equal(new Set(scratch).size, jobs);
+        for (const [index, folder] of scratch.entries()) {
+          const batch = jobs === 1 ? path.dirname(folder) : path.dirname(path.dirname(folder));
+          assert.equal(path.dirname(batch), parent);
+          assert.equal(fs.existsSync(batch), fail, output);
+          if (fail) assert.equal(fs.readFileSync(path.join(folder, names[index]), "utf8"), "data");
+        }
+        if (fail) assert.match(result.stderr, /TEST_SCRATCH logical_bytes=8 partial=false/);
+        assert.equal(fs.readFileSync(path.join(parent, "unrelated"), "utf8"), "keep");
+      }
+    }
+    assert.equal(fs.readdirSync(parent).length, 3); // sentinel + two intentionally failed runs
+  } finally {
+    assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
