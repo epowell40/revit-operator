@@ -1,3 +1,4 @@
+import {repeatedDiscoveryReads, REPEATED_READ_GUIDANCE} from './advisory_read_pacing.js';
 import {verifiedDeliverableTargetGroupsV2} from "../verification/verified_deliverable_targets_v2.js";
 import {desktopPdfCapability,validDesktopPdfIntent} from '../domain/assignment-kernel/desktop_pdf_save.js';
 import {assertDesktopPdfHost} from './desktop_pdf_host_authority.js';
@@ -348,6 +349,7 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
   target_tokens?: readonly string[];
   arguments: unknown;
   opened_at?: string;
+  model_discovery?: boolean;
 }>, desktopHost?:object): AssignmentKernelOperationLeaseV2 {
   if(desktopPdfCapability(input.capability_id)){
     const host=assertDesktopPdfHost(desktopHost,input.snapshot.current_binding);
@@ -545,6 +547,8 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
     const restoration = scheduleFilterRestorationV1(snapshot, operation);
     if (restoration) Object.assign(operation, restoration);
   }
+  if (input.model_discovery && repeatedDiscoveryReads(snapshot,operation) >= 3)
+    throw Error("repeated_unchanged_read: " + REPEATED_READ_GUIDANCE);
   appendCurrentAssignmentKernelEventV2({
     goal_id: snapshot.spec.binding.assignment_id,
     binding: snapshot.current_binding,

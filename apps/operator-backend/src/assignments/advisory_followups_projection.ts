@@ -23,7 +23,7 @@ export function projectAdvisoryFollowupsV2(snapshot: AssignmentSnapshotV2, start
 
 export function advisoryFollowupsContextV2(snapshot: AssignmentSnapshotV2): string {
   const page = projectAdvisoryFollowupsV2(snapshot);
-  return page.unresolved_total ? ["SAVED UNFINISHED ITEMS (UNVERIFIED):", JSON.stringify(page),
+  return page.unresolved_total ? ["SAVED WORK AND NOTES (UNVERIFIED). Treat uncertainties as context. Do not create extra work solely to clear a note.", JSON.stringify(page),
     "Use operator_manage_work_plan action=update_followup for an explicit disposition with a reason. Resolve only the exact item addressed; dispositions remain unverified assistant claims.",
     "For a partly addressed compound report, leave it open or mark it deferred with a reason explaining which clauses remain. To replace it, use superseded with replacements=[{kind, text}, ...] in the same update_followup command before proposing completion. This atomically retains the unfinished clauses and retires the parent. Omission or paraphrasing never resolves a saved report."
   ].join("\n") : "";
@@ -32,9 +32,9 @@ export function advisoryFollowupsContextV2(snapshot: AssignmentSnapshotV2): stri
 export function advisoryFollowupsHandoffV2(snapshot: AssignmentSnapshotV2): string {
   const page = projectAdvisoryFollowupsV2(snapshot);
   if (!page.unresolved_total) return "";
-  return ["### Saved unfinished items (unverified)",
-    "These earlier reports remain open unless explicitly resolved or superseded; deferred reports stay visible.",
-    ...page.items.map(item => "- " + item.question_ref + ": " + (item.state === "deferred" ? "Deferred: " : "") + item.text.replace(/\r?\n/g, "\n  ") + (item.disposition_reason ? " Reason: " + item.disposition_reason : "")),
-    ...(page.not_shown ? [page.not_shown + " more unfinished items are saved. This handoff shows the first page; the assistant can retrieve the rest from saved task status."] : [])
+  return [(snapshot.advisory_followups??[]).every(item=>item.kind==="remaining_work") ? "### Saved unfinished items (unverified)" : "### Saved work and notes (unverified)",
+    "Notes record uncertainty. Only remaining work is counted as unfinished.",
+    ...page.items.map(item => (item.kind === "uncertainties" ? "- Note " : "- Work ") + item.question_ref + ": " + (item.state === "deferred" ? "Deferred: " : "") + item.text.replace(/\r?\n/g, "\n  ") + (item.disposition_reason ? " Reason: " + item.disposition_reason : "")),
+    ...(page.not_shown ? [page.not_shown + " more entries are saved. This handoff shows the first page; the assistant can retrieve the rest from saved task status."] : [])
   ].join("\n\n");
 }

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { acquireCodexIsolation } from './isolation_lifecycle.js';
 
 function ensureDir(p: string): void {
@@ -107,6 +107,12 @@ export function ensureCodexHomeConfig(opts: { codexHome: string; repoRoot?: stri
   }
 }
 
+// A configured service key must never replace a user's desktop account.
+// Keep the same parent so managed MCP paths resolve to the real workspace.
+export function workspaceCodexHome(root: string): string {
+  return path.join(root, process.env.OPERATOR_CODEX_AUTH_FILE?.trim() ? ".codex-operator" : ".codex");
+}
+
 export function ensureCodexHomeAuth(opts: { codexHome: string }): void {
   // Explicit local installation credentials take precedence over an unrelated
   // desktop Codex account. A broken explicit file must never fall back silently.
@@ -122,7 +128,13 @@ export function ensureCodexHomeAuth(opts: { codexHome: string }): void {
     }
     ensureDir(opts.codexHome);
     const dst = path.join(opts.codexHome, "auth.json");
-    if (!fs.existsSync(dst) || fs.readFileSync(dst, "utf8") !== contents) fs.writeFileSync(dst, contents, { mode: 0o600 });
+    if (fs.existsSync(dst) && fs.readFileSync(dst, "utf8") === contents) return;
+    // A Windows hidden auth file cannot be opened for truncation. Publish
+    // complete credentials atomically, including during key rotation.
+    const staging = path.join(opts.codexHome, ".auth-" + randomUUID());
+    fs.writeFileSync(staging, contents, { mode: 0o600, flag: "wx" });
+    try { fs.renameSync(staging, dst); }
+    finally { fs.rmSync(staging, {force:true}); }
     return;
   }
   try {

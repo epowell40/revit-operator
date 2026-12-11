@@ -69,3 +69,14 @@ export async function renewForegroundSessionLease({
   renew();
   return true;
 }
+
+// Status only. The native write fence still verifies and consumes every grant.
+export function confirmedWriteStatus(local, native, now = Date.now()) {
+  if (!local.active) return local;
+  if (native?.active === true && native.write_ready === true && native.mode === local.mode
+      && Date.parse(native.expires_at_utc) === Date.parse(local.expires_at_utc)
+      && Date.parse(local.expires_at_utc) > now && native.uses_remaining === local.uses_remaining) return local;
+  return {active:false, mode:"off", write_ready:false, requested_mode:local.mode,
+    error:native ? "Revit did not confirm the desktop permission. Check that both use the same workspace and refresh."
+                 : "Could not confirm write permission with Revit. Check the Revit connection."};
+}

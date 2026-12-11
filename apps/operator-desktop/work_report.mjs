@@ -127,7 +127,10 @@ export function retainedExecutionReserveContinuation(assignment, retained, track
     throw Error('execution_continuation_binding_mismatch');
   const resourceOnly=c.state==='hold'&&c.resource_advice_only===true
     &&['no_ready_work','ordinary_task_reporting'].includes(c.reason);
-  if((c.state!=='ready'&&!resourceOnly)||c.checkpoint_recommended!==true||!c.remaining_resources)return null;
+  if((c.state!=='ready'&&!resourceOnly)||!c.remaining_resources)return null;
+  const tail=typeof c.tail_advice==='string' && c.tail_advice.length<=800 && c.tail_advice.length>0;
+  if(!tail)tracker.tailStage=0;
+  if(c.checkpoint_recommended!==true && !tail)return null;
   const meters={};
   for(const key of ['provider_calls','total_tokens','operations','active_execution_ms']) {
     const m=c.remaining_resources[key];if(!m)continue;
@@ -138,6 +141,12 @@ export function retainedExecutionReserveContinuation(assignment, retained, track
     meters[key]=m;
   }
   if(!Object.values(meters).some(m=>m.remaining!==null))return null;
+  if(tail && (tracker.tailStage??0)<2) {
+    tracker.tailStage=(tracker.tailStage??0)+1;
+    if(c.checkpoint_recommended!==true)
+      return {role:'user',content:[{type:'input_text',text:c.tail_advice}]};
+  }
+  if(c.checkpoint_recommended!==true)return null;
   const runway=c.token_runway;
   if(runway!=null&&(runway.basis!=='largest_of_last_eight_completed_calls'||runway.advisory_only!==true
     ||!Number.isSafeInteger(runway.sample_count)||runway.sample_count<1||runway.sample_count>8
@@ -153,7 +162,7 @@ export function retainedExecutionReserveContinuation(assignment, retained, track
   // already scheduled requests; these estimates never reserve or grant calls.
   const tokenStage=runway==null?1:runway.estimated_calls_remaining<=2?4
     :runway.estimated_calls_remaining<=4?3:runway.estimated_calls_remaining<=8?2:1;
-  const stage=near('active_execution_ms',30000)||near('provider_calls',1)?4:tokenStage;
+  const stage=near('active_execution_ms',30000)||near('provider_calls',1)||near('operations',2)?4:tokenStage;
   const window=JSON.stringify(Object.entries(meters).map(([key,m])=>[key,m.limit]));
   if(tracker.window===window&&tracker.stage>=stage)return null;
   tracker.window=window;tracker.stage=stage;
@@ -163,6 +172,7 @@ export function retainedExecutionReserveContinuation(assignment, retained, track
     'These are cumulative task resources, not a fresh allowance for this response. '+
     (runway?'At recent context sizes, about '+runway.estimated_calls_remaining+' more calls fit the token reserve (estimate, not a guarantee; based on the largest of the last '+runway.sample_count+' completed calls, including cached tokens). ':'')+
     (urgentTokens?'The token reserve is nearly exhausted. Do not start another area or optional review. Prioritize focused readback of any unsaved work, an authorized useful save if needed, and an honest partial handoff using retained evidence. Do not repeat checks already supported by current evidence merely to polish the report. ':'')+
+    (stage===4&&!urgentTokens?'Stop optional checks now. Prioritize necessary verification, any requested save and an honest handoff using retained evidence. ':'')+
     'Before starting more drafting, leave enough for focused readback, any authorized save of useful work, and an honest partial handoff. '+
     'If that does not fit, preserve and report the current work and specific remaining items instead of beginning another batch. '+
     'A save is not verification; never call unsaved changes saved. This warning grants no extra calls, time, native permission or completion and does not override Pause or unknown effects.'}]};

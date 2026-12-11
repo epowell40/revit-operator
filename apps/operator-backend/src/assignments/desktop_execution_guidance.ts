@@ -1,3 +1,4 @@
+import {TASK_FINISH_GUIDANCE} from './task_finish_guidance.js';
 /** Instructions for the one persistent execution context. This changes no
  * tool defaults, dispatch authority, verification or ledger semantics. */
 import type {AssignmentSnapshotV2} from '../domain/assignment-kernel/snapshot.js';
@@ -26,6 +27,7 @@ export function desktopNativeInitialContext(snapshot:AssignmentSnapshotV2):strin
   +(context.work_plan_required&&!context.work_plan_declared
    ?'Declare the compact requested scope once alongside needed independent reads; no separate status request is needed just to discover that no plan exists. '
    :context.work_plan_declared?'Use the existing plan; request its current details only if needed. ':'')
+  +TASK_FINISH_GUIDANCE+' '
   +'Later tool/control results supersede this snapshot. It is not native model data or write authority. '
   +'Use the declared required_fact_ids to choose scoped reads and the evaluator reason to address only missing evidence. Metadata does not establish model content; neither certifies engineering compliance. These requirements are not observed facts or a completion claim. '
   +(advisoryVerificationV2(snapshot)?'Continue useful authorized work within the frozen host budget. Keep lightweight progress and source/model checks; finish with report_work_for_review, retaining completed, remaining and uncertain work. A checklist claim or successful program is not completion; the report requests independent review. In this review profile, required_fact_ids describe formal verification, not an additional handoff gate. Once the requested inspection or change is actually done and the available checks support it, deliver the result with any unchecked aspects explicitly stated; do not repeat equivalent reads or chase an unsupported verifier solely for a formal pass. Do not undo, delete or reconstruct a successful committed edit merely because a later verification step is unavailable or inconclusive. Correct observed defects within scope; unknown effects must be reconciled before another mutation. Read-only assignments permit no model edits or saves. ':'')

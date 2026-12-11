@@ -1,10 +1,9 @@
-import path from 'node:path';
 import type {CodexThreadStartProfile} from '../brains/codex_turn_profile.js';
-import {ensureCodexHomeAuth,ensureCodexHomeConfig,prepareCertifiedCodexIsolation} from './config.js';
+import {workspaceCodexHome,ensureCodexHomeAuth,ensureCodexHomeConfig,prepareCertifiedCodexIsolation} from './config.js';
 
 export function getCodexProfilePaths(workspaceRoot: string, profile: CodexThreadStartProfile): { codexHome: string; cwd: string } {
   if (profile.certified) return prepareCertifiedCodexIsolation({ workspaceRoot });
-  const codexHome = path.join(workspaceRoot, ".codex");
+  const codexHome = workspaceCodexHome(workspaceRoot);
   ensureCodexHomeAuth({ codexHome });
   ensureCodexHomeConfig({ codexHome });
   return { codexHome, cwd: workspaceRoot };

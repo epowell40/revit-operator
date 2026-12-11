@@ -1,4 +1,4 @@
-import { advisoryFollowupsContextV2, advisoryFollowupsHandoffV2, projectAdvisoryFollowupsV2 } from "../assignments/advisory_followups_projection.js";
+import { advisoryFollowupsContextV2, advisoryFollowupsHandoffV2 } from "../assignments/advisory_followups_projection.js";
 import { loadPriorAssignmentContext } from "../assignments/prior_assignment_context.js";
 import { advisoryVerificationV2 } from "../domain/assignment-kernel/execution_policy.js";
 import { sameAssignmentBindingV2 } from "../domain/assignment-kernel/index.js";
@@ -202,7 +202,8 @@ export function finalCodexAssignmentMessageV2(snapshot: AssignmentSnapshotV2 | n
       return "Work is still settling. Its progress is saved.";
     const review = renderWorkReviewHandoffV2(snapshot);
     const presentation = workReportPresentation(snapshot)!;
-    const unresolved = projectAdvisoryFollowupsV2(snapshot).unresolved_total;
+    const unresolved = (snapshot.advisory_followups ?? []).filter(item =>
+      (item.state === 'open' || item.state === 'deferred') && item.kind === 'remaining_work').length;
     return [presentation.summary,
       ...(unresolved ? [`${unresolved} saved unfinished ${unresolved === 1 ? 'report remains' : 'reports remain'} in Details.`] : []),
       '## Details', presentation.details, review?.details, advisoryFollowupsHandoffV2(snapshot)]

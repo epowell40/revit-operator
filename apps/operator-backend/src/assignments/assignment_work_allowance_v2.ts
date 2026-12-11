@@ -1,3 +1,4 @@
+import {advisoryTailAdvice} from './advisory_read_pacing.js';
 import { assignmentWorkAllowanceV2, defaultAssignmentWorkBudgetV2 } from "../domain/assignment-kernel/effective_work_budget.js";
 export { assignmentWorkAllowanceV2, defaultAssignmentWorkBudgetV2 } from "../domain/assignment-kernel/effective_work_budget.js";
 import type { AssignmentSnapshotV2, AssignmentProgressBudgetV2 } from "../domain/assignment-kernel/index.js";
@@ -58,7 +59,7 @@ export function assignmentWorkBudgetStatusV2(snapshot: AssignmentSnapshotV2, ord
       : value.remaining!<=Math.min(value.limit,window)*.25);
   }).map(([key])=>key);
   const allowance=assignmentWorkAllowanceV2(snapshot);
-  return { resources, cached_input_tokens: cached,
+  return { resources, cached_input_tokens: cached, tail_advice:advisoryTailAdvice(snapshot),
     token_runway:providerTokenRunway(calls,snapshot.current_binding,resources.total_tokens.remaining,now),
     allocation: { source_work_allowance: snapshot.spec.execution_policy?.source_work_allowance ?? null,
       ...(allowance.source_required_plan?{source_required_plan:{

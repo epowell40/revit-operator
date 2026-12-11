@@ -109,7 +109,7 @@ import {
 import {desktopNativeBinding,installDesktopNativeTools,invokeDesktopNativeTool,singleExecutionInstructions,desktopComputerTurnAllowed} from './desktop_native_tools.mjs';
 import {retainNativeInteractivePlacement,assertNativeInteractiveAction,assertNativeInteractiveFunction,cancelNativeInteractivePlacement,assertNativeInteractiveIdleRelease,describeComputerRunFailure} from './native_interactive_placement.mjs';
 import { readCanonicalAssignmentRequestedEffect } from "./assignment_request_effect.js";
-import { activeSessionTokenForRenewal, decideWriteGrantRefresh, renewForegroundSessionLease } from "./write_grant_policy.js";
+import { confirmedWriteStatus, activeSessionTokenForRenewal, decideWriteGrantRefresh, renewForegroundSessionLease } from "./write_grant_policy.js";
 import { readAssignmentWorkspaceV2, assignmentWorkspaceGoalV2 } from "./assignment_workspace_v2.js";
 import { acknowledgeAssignmentMutationV2, acknowledgeAssignmentControlV2 } from "./assignment_mutation.mjs";
 import { createProviderUsageLedgerV1 } from "@revitoperator/assignment-kernel-v2-contracts/provider-turn-usage";
@@ -7101,7 +7101,7 @@ async function buildHybridBackendContext(options = {}) {
     : {
         ok: true,
         status: 200,
-        data: (options.readLocalWriteGrantStatus || readLocalWriteGrantStatus)(),
+        data: options.readLocalWriteGrantStatus ? options.readLocalWriteGrantStatus() : await confirmDesktopWriteStatus(readLocalWriteGrantStatus()),
         local: true
       };
   const normalized = normalizeHybridBackendContext(
@@ -13999,7 +13999,7 @@ async function executeComputerLoop(options = {}) {
           computerState.ownerWrittenFindings=null;
           computerState.nativeCodeReviewStart=null;
           const phaseContext=normalizeHybridBackendContext(
-            {ok:true,data:readLocalWriteGrantStatus()},
+            {ok:true,data:await confirmDesktopWriteStatus(readLocalWriteGrantStatus())},
             {ok:true,data:{...phase.rawContext,courier_executor_id:phase.assignment.work_budget.executor_id}});
           computerState.nativeCodeReviewStart=bindNativeCodeReviewStart(captureNativeCodeReviewStart(
             phaseContext,computerState.messages.filter(m=>m.role==='user').map(m=>m.text).join('\n\n')),phase.assignment);
@@ -14194,7 +14194,9 @@ async function executeComputerLoop(options = {}) {
     if(checkedPdfFeedback)toolOutputs.push(checkedPdfFeedback);
     const reserveFeedback=retainedExecutionReserveContinuation(computerState.sidecarAssignment,retainedContext,executionReserveProgress);
     if(reserveFeedback) {
-      addComputerEvent('Task allowance is running low; preserving time to check and save useful work.');
+      addComputerEvent(retainedContext?.execution_continuation?.tail_advice
+        ? 'Checking whether any requested work still needs action.'
+        : 'Task allowance is running low; preserving time to check and save useful work.');
       toolOutputs.push(reserveFeedback);
     }
     const draftingFeedback=retainedDraftingProgressContinuation(computerState.sidecarAssignment,retainedContext,draftingContinuationProgress);
@@ -15055,20 +15057,27 @@ app.post("/api/benchmark/revit-fixture/model-health", async (_req, res) => {
   }
 });
 
+async function confirmDesktopWriteStatus(local) {
+  if (!local.active) return local;
+  const result = await fetchJsonDiagnostic("/revit/write-grant-status",
+    { certifiedReadLifecycle:false, signal:AbortSignal.timeout(3500) });
+  return confirmedWriteStatus(local, result.ok ? result.data : null);
+}
+
 app.get("/api/revit/write-grant", async (_req, res) => {
   try {
     const runtimeProfile = await refreshBackendRuntimeProfile({ force: false });
-    res.json({ ok: true, ...ensureDefaultWriteGrantForRuntime(runtimeProfile) });
+    res.json({ ok: true, ...await confirmDesktopWriteStatus(ensureDefaultWriteGrantForRuntime(runtimeProfile)) });
   } catch (error) {
     sendJsonError(res, error, 500);
   }
 });
 
-app.post("/api/revit/write-grant", (req, res) => {
+app.post("/api/revit/write-grant", async (req, res) => {
   try {
     const status = setLocalWriteGrant(req.body?.mode);
     writeGrantUserOverrideMode = `${status.mode || "off"}`.trim().toLowerCase() || "off";
-    res.json({ ok: true, ...status });
+    res.json({ ok: true, ...await confirmDesktopWriteStatus(status) });
   } catch (error) {
     sendJsonError(res, error, 400);
   }

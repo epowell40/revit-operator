@@ -1078,7 +1078,7 @@ function renderWriteGrantStatus() {
   const grant = state.writeGrantStatus || {};
   const active = grant.active === true;
   const mode = active ? `${grant.mode || "session"}`.trim().toLowerCase() : "off";
-  elements.writeGrantBadge.textContent = active ? "Model changes allowed" : "Read only";
+  elements.writeGrantBadge.textContent = active ? "Model changes allowed" : grant.requested_mode ? "Permission unconfirmed" : "Read only";
   elements.writeGrantBadge.className = `badge ${active ? (mode === "yolo" ? "tone-warning" : "tone-positive") : "tone-neutral"}`;
   elements.writeGrantBadge.title = active && grant.expires_at_utc
     ? `Revit write grant expires ${grant.expires_at_utc}`
@@ -6290,7 +6290,7 @@ elements.micDeviceSelect?.addEventListener("change", () => {
 elements.writeGrantMode?.addEventListener("change", async () => {
   try {
     await setWriteGrantMode(elements.writeGrantMode.value);
-    setStatus(state.writeGrantStatus?.active ? "Model changes allowed." : "Read-only mode enabled.");
+    setStatus(state.writeGrantStatus?.active ? "Model changes allowed." : state.writeGrantStatus?.error || "Read-only mode enabled.");
   } catch (error) {
     state.computerMessages.push({ role: "error", text: error.message || String(error), attachments: [] });
     renderMessages();

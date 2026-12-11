@@ -23,7 +23,7 @@ export function projectExecutionContinuation(snapshot: AssignmentSnapshotV2, now
   // Resource telemetry must not depend on declaring a work plan. A unified
   // actor can be executing useful tools without ready plan items. Preserve
   // the scheduling hold; this is pacing advice, not permission to continue.
-  const resourceAdvice={remaining_resources:budget.resources,checkpoint_recommended:budget.checkpoint_recommended,
+  const resourceAdvice={tail_advice:budget.tail_advice,remaining_resources:budget.resources,checkpoint_recommended:budget.checkpoint_recommended,
     token_runway:budget.token_runway,checked_pdf_progress:projectCheckedPdfProgress(snapshot)};
   const resourceOnly=(reason:string)=>({...hold(reason),...resourceAdvice,resource_advice_only:true});
   if(snapshot.spec.execution_policy?.ready_work_handoff!=='continue_ready_work_v1')return resourceOnly('ordinary_task_reporting');

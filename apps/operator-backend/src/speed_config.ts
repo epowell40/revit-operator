@@ -76,9 +76,9 @@ export function normalizeReasoningEffort(value: unknown, fallback: ReasoningEffo
 }
 
 export function assertModelReasoningEffort(model: string, effort: ReasoningEffort): void {
-  // These Sol models do not accept none. Reject explicit unsupported requests
+  // These models do not accept none. Reject explicit unsupported requests
   // without substituting another model or silently increasing reasoning.
-  if (effort === "none" && /^gpt-6\.[12]-sol(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) {
+  if (effort === "none" && /^gpt-6\.(?:[12]-sol|3-astra)(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) {
     throw new Error(`${model} requires reasoning effort low, medium, high, xhigh, or max.`);
   }
 }

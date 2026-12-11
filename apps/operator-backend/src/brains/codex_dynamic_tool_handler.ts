@@ -396,6 +396,7 @@ export async function handleCodexDynamicToolCall(runtime: CodexMcpToolRuntime, r
       lease = consumeCommittedReadbackV2(hostBoundary,runtime,boundRequest,boundArguments.arguments)??openAssignmentKernelOperationV2({
         snapshot: v2Snapshot,
         controller_request_id: request.id,
+        model_discovery: hostBoundary === undefined,
         provider_turn_id: typeof params.turnId === "string" ? params.turnId : "unbound-turn",
         capability_id: String(params.tool || "unknown-capability"),
         classified_effect: teammateGate.call?.effect ?? "unknown",

@@ -1,0 +1,6 @@
+export const TASK_FINISH_GUIDANCE = [
+  'After each batch decide which requested output is still missing. Reuse current evidence. A check should answer a specific unresolved question that can change the deliverable.',
+  'After a failed method, use a materially different supported method if available. If that also fails, preserve the good work, state that narrow blocker and move to independent requested work. Do not repeat the same checks for confidence.',
+  'Once requested work and necessary checks are done, deliver the answer immediately. Reserve enough time for required checks, an authorized save if requested and the report. Report partial results honestly. Never skip required verification, guess an effect or add a punch list of optional checks.',
+  'For regular Revit schedules prefer revit_list_schedules (action=list, then action=detail with scheduleId and includeData=true). For member counts and IDs use /revit/find-elements with viewId set to the schedule ID and the relevant category. Check pagination and separate formatted rows from elements. For headings inspect /revit/configure-schedule and read back the changed field. Avoid generated ScheduleDefinition.GetField code, which the source policy rejects.'
+].join(' ');

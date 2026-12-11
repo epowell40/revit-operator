@@ -1370,3 +1370,15 @@ for(const transport of ['backend','computer']) test('a settled runtime failure k
   assert.notEqual(current.id,f.goal.id);assert.equal(current.related_session_id,f.binding.session_id);
   assert.equal(current.work_budget!.previous_assignment_id,f.goal.id);assert.deepEqual(f.state(),before);
 }));
+
+test('a long requested answer stays in chat, and a note alone is not unfinished work',()=>fixture(true,f=>{
+  const answer='| ID | Mark |\n|---|---|\n'+Array.from({length:37},(_,i)=>'| '+i+' | HRU'+i+' |').join('\n');
+  const note='The count excludes formatting rows.';
+  manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',
+    completion_proposal:{claimed_completed:[answer],remaining_work:[],uncertainties:[note]}});
+  const message=finalCodexAssignmentMessageV2(f.state(),'fallback');
+  assert.ok(message.split('## Details')[0]!.includes(answer));
+  assert.ok(message.includes(note));
+  assert.doesNotMatch(message,/saved unfinished report|Saved unfinished items/);
+  assert.equal(f.state().advisory_followups?.length,1);
+}));

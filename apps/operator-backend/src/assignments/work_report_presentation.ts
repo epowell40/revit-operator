@@ -19,7 +19,8 @@ export function workReportPresentation(snapshot: AssignmentSnapshotV2) {
   const normalize = (s:string) => s.replace(/[*_`]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
   const summarize = (items:readonly string[]) => items.join(' ').length <= 400 ? items.join(' ')
     : `${items.length} ${items.length === 1 ? 'item' : 'items'} retained in Details.`;
-  const summary = [answer || summarize(proposal.claimed_completed) || 'No completed work was reported.'];
+  const summary = [answer || (proposal.claimed_completed.join('\n\n').length <= 8000
+    ? proposal.claimed_completed.join('\n\n') : proposal.claimed_completed.slice(0,3).join('\n\n') + '\n\nFull results in Details.') || 'No completed work was reported.'];
   if (unsettled) summary.push('An operation still needs reconciliation. Do not repeat the edit.');
   else if (applied.length > checked.length + refined.length) summary.push('Some model changes still need checking.');
   // Keep unresolved work visible, including qualifications omitted by the owner.
