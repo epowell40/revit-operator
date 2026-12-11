@@ -6,7 +6,7 @@ import os from 'node:os';
 import {localApiIntakeAvailable} from '../src/brains/conversation_intake_model.js';
 import {getCodexProfilePaths} from '../src/codex/profile_environment.js';
 import {assertModelReasoningEffort} from '../src/speed_config.js';
-import {advisoryTailAdvice,repeatedDiscoveryReads} from '../src/assignments/advisory_read_pacing.js';
+import {exhaustedPlanScouting,advisoryTailAdvice,repeatedDiscoveryReads} from '../src/assignments/advisory_read_pacing.js';
 import {assignmentBudgetForPrompt} from '../src/brains/assignment_budget_prompt.js';
 
 test('local key isolation, rotation and account-matched intake',()=> {
@@ -79,4 +79,21 @@ test('low runway reserves a handoff, Astra rejects none',()=>{
   assert.equal(assignmentBudgetForPrompt(status).guidance,'ordinary');
   assert.throws(()=>assertModelReasoningEffort('gpt-6.3-astra','none'),/requires reasoning/);
   assertModelReasoningEffort('gpt-6.3-astra','medium');
+});
+
+test('close out spent plans without cutting off active items, verification, pages or resumed work',()=>{
+ const scout:any={...read(30),capability_id:'revit_search_tools'};
+ const ops=[{...read(1),requested_effect:'apply',persistent_effect:'applied'},...Array.from({length:12},(_,i)=>read(i+2,i))];
+ const s=task(...ops);
+ assert.equal(exhaustedPlanScouting(s,scout),false);
+ s.work_plan={items:[{item_id:'area'}]};
+ assert.equal(exhaustedPlanScouting(s,scout),false);
+ s.work_plan_claims=[{item_id:'area'}];
+ assert.equal(exhaustedPlanScouting(s,scout),true);
+ assert.equal(exhaustedPlanScouting({...s,operations:{...ops.slice(0,-1)}},scout),false);
+ assert.equal(exhaustedPlanScouting(s,{...scout,purpose:'verification'}),false);
+ assert.equal(exhaustedPlanScouting(s,read(30,9) as any),false);
+ assert.equal(exhaustedPlanScouting({...s,execution_control:{state:'running',changed_at:'2026-12-11T00:00:00Z'}},scout),false);
+ s.work_plan.items.push({item_id:'final',kind:'inspection'});
+ assert.equal(exhaustedPlanScouting(s,scout),false);
 });

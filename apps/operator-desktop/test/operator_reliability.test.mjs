@@ -1,3 +1,4 @@
+import {executionFailureMessage} from '../target_resolution_failure.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {confirmedWriteStatus} from '../write_grant_policy.js';
@@ -28,4 +29,11 @@ test('a bounded reminder reaches the desktop owner before budget exhaustion',()=
  const tracker={},call=()=>retainedExecutionReserveContinuation(a,{status:'retained',execution_continuation:c},tracker);
  assert.match(call().content[0].text,/Stop optional/);call();assert.equal(call(),null);
  c.reason='paused';assert.equal(call(),null);
+});
+
+test('transport loss does not invite a blind retry or assert that an edit failed',()=>{
+ const message=executionFailureMessage(new TypeError('fetch failed'),null,null,'fetch failed');
+ assert.match(message,/Check Tasks/);
+ assert.match(message,/may already/);
+ assert.doesNotMatch(message,/Run failed/);
 });

@@ -1382,3 +1382,13 @@ test('a long requested answer stays in chat, and a note alone is not unfinished 
   assert.doesNotMatch(message,/saved unfinished report|Saved unfinished items/);
   assert.equal(f.state().advisory_followups?.length,1);
 }));
+
+test('current missing deliverable is named once without another unfinished report count',()=>fixture(true,f=>{
+ const gap='The displayed columns do not contain the requested purchase orders.';
+ manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:{
+  claimed_completed:['37 units'],user_facing_text:'37 units. '+gap,remaining_work:[gap],uncertainties:[]}});
+ const answer=finalCodexAssignmentMessageV2(f.state(),'fallback').split('## Details')[0]!;
+ assert.equal(answer.split(gap).length,2);
+ assert.doesNotMatch(answer,/saved unfinished report/);
+ assert.equal(f.state().advisory_followups?.[0]?.state,'open');
+}));

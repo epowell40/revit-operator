@@ -1,4 +1,4 @@
-import {repeatedDiscoveryReads, REPEATED_READ_GUIDANCE} from './advisory_read_pacing.js';
+import {exhaustedPlanScouting, repeatedDiscoveryReads, REPEATED_READ_GUIDANCE} from './advisory_read_pacing.js';
 import {verifiedDeliverableTargetGroupsV2} from "../verification/verified_deliverable_targets_v2.js";
 import {desktopPdfCapability,validDesktopPdfIntent} from '../domain/assignment-kernel/desktop_pdf_save.js';
 import {assertDesktopPdfHost} from './desktop_pdf_host_authority.js';
@@ -547,6 +547,8 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
     const restoration = scheduleFilterRestorationV1(snapshot, operation);
     if (restoration) Object.assign(operation, restoration);
   }
+  if (input.model_discovery && exhaustedPlanScouting(snapshot,operation))
+    throw Error("advisory_inspection_tail: The checklist has no open independent items after 12 or more exploratory reads. Stop searching and report the retained results and specific gaps now. If a requested deliverable is genuinely missing, record that work or perform the direct check. No completion has been inferred.");
   if (input.model_discovery && repeatedDiscoveryReads(snapshot,operation) >= 3)
     throw Error("repeated_unchanged_read: " + REPEATED_READ_GUIDANCE);
   appendCurrentAssignmentKernelEventV2({

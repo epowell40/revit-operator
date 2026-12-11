@@ -203,7 +203,8 @@ export function finalCodexAssignmentMessageV2(snapshot: AssignmentSnapshotV2 | n
     const review = renderWorkReviewHandoffV2(snapshot);
     const presentation = workReportPresentation(snapshot)!;
     const unresolved = (snapshot.advisory_followups ?? []).filter(item =>
-      (item.state === 'open' || item.state === 'deferred') && item.kind === 'remaining_work').length;
+      (item.state === 'open' || item.state === 'deferred') && item.kind === 'remaining_work'
+      && !snapshot.completion_proposal!.remaining_work.includes(item.text)).length;
     return [presentation.summary,
       ...(unresolved ? [`${unresolved} saved unfinished ${unresolved === 1 ? 'report remains' : 'reports remain'} in Details.`] : []),
       '## Details', presentation.details, review?.details, advisoryFollowupsHandoffV2(snapshot)]
