@@ -1,3 +1,4 @@
+import { electricalPlacementGuidance } from "./electrical_placement_guidance.js";
 import { advisoryFollowupsContextV2, advisoryFollowupsHandoffV2 } from "../assignments/advisory_followups_projection.js";
 import { loadPriorAssignmentContext } from "../assignments/prior_assignment_context.js";
 import { advisoryVerificationV2 } from "../domain/assignment-kernel/execution_policy.js";
@@ -118,6 +119,7 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
         `Immutable host limits: ${JSON.stringify(progression.snapshot.spec.execution_policy)}`,
         "Execute the task, inspect results, and repair mistakes. Missing specialized proofs and checklist certification are advisory observations, not instructions to repeat work.",
         scopedHelper?DESKTOP_SCOPED_HELPER_GUIDANCE:ADVISORY_HANDOFF_GUIDANCE,
+        scopedHelper ? "" : electricalPlacementGuidance(progression.snapshot.spec.requested_effect, progression.snapshot.spec.source_user_request),
         advisoryFollowupsContextV2(progression.snapshot),
         codexAssignmentEvidenceContextV2(progression.snapshot)].filter(Boolean).join("\n")
       : concise && progression.decision.decision === "admit_reasoning_turn"

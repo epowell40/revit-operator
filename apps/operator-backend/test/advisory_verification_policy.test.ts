@@ -1392,3 +1392,26 @@ test('current missing deliverable is named once without another unfinished repor
  assert.doesNotMatch(answer,/saved unfinished report/);
  assert.equal(f.state().advisory_followups?.[0]?.state,'open');
 }));
+
+test("electrical placement guidance applies only to the advisory modeling task and preserves authority", () => fixture("installation", () => {
+  const f = setup("apply", "placement", "Draft the lighting plan and receptacles from the attached print.");
+  const policy = structuredClone(f.state().spec.execution_policy);
+  for (const concise of [false, true]) {
+    const prompt = prepareCodexAssignmentProgressV2(f.binding, concise).prompt;
+    assert.match(prompt, /Mounting evidence/);
+    assert.match(prompt, /\+54/);
+    assert.match(prompt, /casework/);
+    assert.match(prompt, /mirror/);
+    assert.match(prompt, /propose_completion/);
+  }
+  assert.deepEqual(f.state().spec.execution_policy, policy);
+  assert.equal(Object.keys(f.state().operations).length, 0);
+}));
+
+test("placement advice does not expand read, preview or other discipline tasks", async () => {
+  const { electricalPlacementGuidance } = await import("../src/brains/electrical_placement_guidance.js");
+  for (const effect of ["read", "preview"]) assert.equal(electricalPlacementGuidance(effect, "Place receptacles"), "");
+  assert.equal(electricalPlacementGuidance("apply", "Draft the mechanical plan"), "");
+  assert.equal(electricalPlacementGuidance("apply", "Rename the electrical schedule"), "");
+  assert.match(electricalPlacementGuidance("apply", "Lay out the power plan"), /ceiling underside/);
+});
