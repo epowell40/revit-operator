@@ -1,3 +1,4 @@
+import { schedulePreviews } from '../equipment/schedule.js';
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -313,7 +314,7 @@ async function extractXlsxExcerpts(fullPath: string): Promise<AttachmentExcerpt[
 
   const endCell = xlsx.utils.encode_cell({ r: r0 + trimmedGrid.length - 1, c: c0 + trimmedGrid[0]!.length - 1 });
   const anchor = `Excel Sheet=${sheetName}, Range=A1:${endCell}`;
-  return [{ anchor, text: previewLines.join("\n") }];
+  return [{ anchor, text: previewLines.join("\n") }, ...schedulePreviews(wb)];
 }
 
 function extLower(p: string): string {
@@ -411,7 +412,7 @@ export async function getAttachmentExcerptsForPrompt(attachments: UserAttachment
         sha = "";
       }
     }
-    const kind = ext === ".pdf" ? "pdf_v2_large_package" : ext === ".docx" ? "docx" : "xlsx";
+    const kind = ext === ".pdf" ? "pdf_v2_large_package" : ext === ".docx" ? "docx" : "xlsx_v2_equipment";
     const cached = sha ? tryReadCache(sha, kind) : null;
     if (cached) {
       out.push({ id, label, relative_path: rp, external_path: extPath || undefined, mime: a.mime, sha256: sha || undefined, excerpts: cached });

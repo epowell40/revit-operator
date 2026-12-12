@@ -1,3 +1,4 @@
+import { equipmentInventoryGuidance } from '../equipment/inventory.js';
 import { electricalPlacementGuidance } from "./electrical_placement_guidance.js";
 import { advisoryFollowupsContextV2, advisoryFollowupsHandoffV2 } from "../assignments/advisory_followups_projection.js";
 import { loadPriorAssignmentContext } from "../assignments/prior_assignment_context.js";
@@ -134,6 +135,7 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
     snapshot: progression.snapshot,
     prompt: prompt ? [prompt,
       TASK_DISCRETION_GUIDANCE,
+      scopedHelper ? "" : equipmentInventoryGuidance(progression.snapshot.spec.source_user_request),
       taskDecisionContext(progression.snapshot),
       `Host budget status: ${JSON.stringify(assignmentBudgetForPrompt(assignmentWorkBudgetStatusV2(progression.snapshot, DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2, new Date().toISOString())))}`,
       ...(helperLease?[`Scoped helper share: ${helperLease.granted_calls} provider calls from the current parent allowance, including your report. Return useful findings and references promptly so the desktop owner can inspect, correct, save and deliver. This is not an additional allowance. A helper-only tool limitation is a handback to that owner, not a reason to exhaust the task or ask the human to operate its tools.`,
