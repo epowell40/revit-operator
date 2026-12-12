@@ -1,3 +1,4 @@
+import {roomUseGuidance} from "./hospital_rooms.js";
 // Plan-only studies. All distances in host feet, on one phase and level.
 // The caller supplies project criteria, never infer occupancy from a room name.
 export type XY = { x: number; y: number };
@@ -111,7 +112,7 @@ export function checkPlan(ids:string[], created:Map<string,string>, phase:string
 }
 
 export function fireAlarmGuidance(request: string): string {
-  if (!/\b(?:fire[- ]?alarm|pull stations?|manual (?:call points?|boxes)|smoke detect(?:ion|ors?)|duct[- ]smokes?|(?:sprinkler|waterflow|tamper) switches?|speaker[- ]?strobes?)\b/i.test(request)) return "";
+  if (!/\b(?:fire[- ]?alarm|pull stations?|manual (?:call points?|boxes)|smoke detect(?:ion|ors?)|duct[- ]smokes?|(?:sprinkler|waterflow|tamper) switches?|fire[- ]pump (?:room|monitoring|supervision)|(?:speaker|horn)[- ]?strobes?|speaker[- ]only|strobes?|candela)\b/i.test(request)) return "";
   const notes = [
     "Fire alarm work: stay within requested functions. Use the project basis, sequence, coordinated discipline sheets and adopted edition. Scope level, link transform, phase and design option. Check worksets and issued views for abandoned equipment. Use scoped source IDs. Count distinct obligations and show only material unresolved decisions. Never claim acceptance or compliance from a model comparison.",
     "For a floor layout, resolve physical locations from design criteria, coordination, support and grid first. Use actual trimmed underside loops and openings before relying on a ceiling outline. Check retained systems and phases for conflicts separately from demand. Prefer a coordinated alternative with equivalent coverage over stacking a new combined unit on an existing speaker. Recheck any change on the real face and grade gaps again. Freeze physical placements for the graphics pass. If a room tag obscures a device, move the editable host view tag within its own room, including a host tag on a linked room. Verify owner view, association, pinned/group/leader constraints, and clearance of the whole label against other graphics. Preserve room identity and device position. Never move a device solely to clear text. Where the label belongs to a link or has no safe location, retain it and report that documentation limit. Recheck rendered legibility.",
@@ -125,7 +126,11 @@ export function fireAlarmGuidance(request: string): string {
     "For duct work start with active mechanical smoke and combination dampers. Exclude fire-only devices unless separately required. Trace same-system duct, airflow, section and detector location per detail. Resolve shared or ambiguous candidates before placement. A fire alarm damper symbol is a proxy. Keep air handler requirements separate.");
   if (broad || /tamper|sprinkler|waterflow/i.test(request)) notes.push(
     "For each sprinkler assembly use zone, riser, valve detail, keyed notes and function. Track waterflow, valve supervision, standpipe isolation, pressure and pump signals separately. A generic input module or count does not establish a physical switch or wiring. Avoid duplicate scope across disciplines.");
-  if (/strobe|notification|candela/i.test(request)) notes.push(
+  if (broad || /fire[- ]pump|tamper|sprinkler|waterflow/i.test(request)) notes.push(
+    "For a fire pump room reconcile enlarged protection and alarm plans, riser, monitoring matrix and exterior details. Map each valve and flow point separately from pump controller signals. Verify any exterior alarm, water motor gong and key box by source, location, trade and function. Never infer a device or monitored point from the room name.");
+  if (broad || /speaker|strobe|notification|candela/i.test(request)) notes.push(
+    roomUseGuidance,
+    "Count unique physical units once. Split speaker-only, strobe-only, speaker/strobe and horn/strobe using the legend, type and instance flags. Compare audible and visual duties separately. Check Candela and Candela Value against annotations, mount, height and actual served area. Break count differences down by room selection, corridor segmentation and settings. Do not merge units or raise ratings to match totals. Preserve independent voice and visible service.",
     "For multiple overhead strobes in a nonsleeping room under a square subdivision method, assign each its own visible subarea. Use actual lens AFF and the farthest perpendicular extent from each point. Cover corners and perimeter, test the union for gaps past returns and holes. Never add candela. Check synchronization, obstructions, audibility and intelligibility separately.");
   return notes.join("\n");
 }
