@@ -1401,7 +1401,7 @@ test("electrical placement guidance applies only to the advisory modeling task a
     assert.match(prompt, /Mounting evidence/);
     assert.match(prompt, /\+54/);
     assert.match(prompt, /casework/);
-    assert.match(prompt, /mirror/);
+    assert.match(prompt, /mirror.*pair flanking.*mirror top.*vertical bars.*Preserve existing connections and tags/);
     assert.match(prompt, /roughed into the wall.*Prefer a plausible wall face.*island.*Do not move or rehost/);
     assert.match(prompt, /cutout.*Exclude large voids.*preserve the printed center.*Verify actual Z.*proxy/);
     assert.match(prompt, /propose_completion/);
