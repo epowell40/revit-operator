@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {roomSide,nearestEdge,routeDistances,generalPowerGuidance} from "../src/equipment/general_power.js";
+import {architecturalOutlet,markerWall,roomSide,nearestEdge,routeDistances,generalPowerGuidance} from "../src/equipment/general_power.js";
 const rooms=[0,10].map(x=>({id:String(x),loops:[[{x,y:0},{x:x+10,y:0},{x:x+10,y:10},{x,y:10}]]}));
 test("coincident wall points require room-side evidence",()=>{
  const p={x:10,y:4};
@@ -26,4 +26,17 @@ test("intent guidance stays scoped",()=>{
  assert.match(generalPowerGuidance("Review corridor receptacles"),/accessible routes/);
  assert.equal(generalPowerGuidance("Count switches"),"");
  assert.equal(generalPowerGuidance("Select receptacles"),"");
+});
+test("filter by type inside mixed architectural families",()=>{
+ for(const type of ["Switch","Thermostat","Data","Junction Box","Quad switch","Duplex data"])assert.equal(architecturalOutlet(type),null);
+ assert.equal(architecturalOutlet("Duplex (Dbl/Emergency)")?.kind,"quad");
+ assert.equal(architecturalOutlet("Duplex (Dbl/Emergency)")?.emergencyHint,true);
+ assert.equal(architecturalOutlet("Duplex (USB)")?.usbHint,true);
+ assert.equal(architecturalOutlet("Duplex (Floor) FB")?.floorHint,true);
+ assert.equal(architecturalOutlet("Double Duplex Receptacle")?.kind,"quad");
+ assert.equal(markerWall(rooms,{x:10,y:2},.15),null);
+ assert.equal(markerWall(rooms,{x:4,y:.05},.15)?.room,"0");
+ assert.equal(markerWall(rooms,{x:4,y:3},.15),null);
+ assert.throws(()=>markerWall(rooms,{x:4,y:0},-1));
+ assert.match(generalPowerGuidance("Design the power layout"),/individual 3D instances/);
 });

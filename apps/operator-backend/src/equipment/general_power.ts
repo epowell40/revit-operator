@@ -82,7 +82,33 @@ export function routeDistances(nodes:XY[],edges:[number,number][],sources:{node:
 }
 
 export function generalPowerGuidance(request:string){
-  if(!/\b(?:general power|power plans?|convenience outlets?|housekeeping outlets?|receptacles?)\b/i.test(request)||
+  if(!/\b(?:general power|power plans?|power outlets?|power layouts?|electrical outlets?|convenience outlets?|housekeeping outlets?|receptacles?)\b/i.test(request)||
      !/\b(?:layout|lay out|design\w*|draft\w*|plan\w*|place\w*|provid\w*|review\w*|evaluat\w*|audit\w*|add|assess\w*|propos\w*)\b/i.test(request))return "";
-  return "For the requested receptacle scope, separate equipment connections, workstation and display power, convenience, flexibility, housekeeping and clinical duties. Read the legend, enlarged plans and peer rooms. Distinguish physical devices, load placeholders and actual circuit membership. A typical room load can represent repeated detail work. Never count it as a receptacle or infer an omission from the floor view alone. Use the served wall face, furniture, doors and heights. Keep uncertain purpose explicit. Check housekeeping reach along accessible routes with a supplied reach assumption. Preserve clinical headwall, source and branch requirements for project-specific verification. Never fill every wall by default or circuit a device without authorization.";
+  return "For the requested receptacle scope, separate equipment connections, workstation and display power, convenience, flexibility, housekeeping and clinical duties. Read the legend, enlarged plans and peer rooms. Distinguish physical devices, load placeholders and actual circuit membership. Inspect linked architectural fixture types in host coordinates, elevation symbols, casework notes and equipment. Deduplicate overlapping extracts by link and source ID, verify the level and check the type for non-power uses. Separate requests from installed devices. Verify actual height independently of family origins and tags. For layout requests, use typical details to design individual 3D instances in every applicable room, adapting to handedness, furniture and wall hosts. Preserve the physical layout when simplifying sheet graphics. Reconcile existing instances and proxy loads before any circuit edits to avoid duplicates. Never count a proxy as a receptacle or infer an omission from the floor view alone. Confirm the served wall face and check the actual projected location against doors, windows and equipment. Keep uncertain purpose explicit. Check housekeeping reach along accessible routes with a supplied reach assumption. Preserve clinical headwall, source and branch requirements for project-specific verification. Never fill every wall by default or circuit a device without authorization.";
+}
+
+// Narrow type rules. A family called "Electrical Receptacle" can include
+// switches, low-voltage devices and thermostats. Retain the original type
+// and source ID separately. A cue never establishes circuit membership.
+export function architecturalOutlet(type:string){
+ const t=type.trim().toLowerCase().replace(/[-_()\/]+/g," ").replace(/\s+/g," ").trim();
+ if(!/^(?:duplex|quad|double duplex)(?: (?:receptacle|outlet|dbl|usb|emergency|floor|fb|pt))*$/.test(t))return null;
+ return {
+  kind:/\b(?:double|dbl|quad)\b/.test(t)?"quad":"duplex",
+  emergencyHint:/\bemergency\b/.test(t),
+  floorHint:/\b(?:floor|fb|pt)\b/.test(t),
+  usbHint:/\busb\b/.test(t)
+ };
+}
+
+// Probe a transformed link marker against finish faces. A family origin
+// on the datum does not supply the device height. Ambiguous sides stay open.
+export function markerWall(rooms:Region[],p:XY,toleranceFt:number){
+ if(!finite(p)||!Number.isFinite(toleranceFt)||toleranceFt<0)throw Error("invalid marker");
+ const candidates=rooms.flatMap(room=>{
+  const edge=nearestEdge(room,p);
+  if(!edge||edge.distance>toleranceFt)return [];
+  return [{room:room.id,...edge}];
+ });
+ return candidates.length===1?candidates[0]:null;
 }
