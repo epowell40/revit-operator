@@ -1402,6 +1402,7 @@ test("electrical placement guidance applies only to the advisory modeling task a
     assert.match(prompt, /\+54/);
     assert.match(prompt, /casework/);
     assert.match(prompt, /mirror/);
+    assert.match(prompt, /cutout.*Exclude large voids.*preserve the printed center.*Verify actual Z.*proxy/);
     assert.match(prompt, /propose_completion/);
   }
   assert.deepEqual(f.state().spec.execution_policy, policy);
