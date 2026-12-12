@@ -1,3 +1,4 @@
+import { fireAlarmGuidance } from '../equipment/fire_alarm.js';
 import { strobeGuidance } from '../equipment/strobe.js';
 import { equipmentInventoryGuidance } from '../equipment/inventory.js';
 import { electricalPlacementGuidance } from "./electrical_placement_guidance.js";
@@ -136,6 +137,7 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
     snapshot: progression.snapshot,
     prompt: prompt ? [prompt,
       TASK_DISCRETION_GUIDANCE,
+      scopedHelper ? "" : fireAlarmGuidance(progression.snapshot.spec.source_user_request),
       scopedHelper ? "" : strobeGuidance(progression.snapshot.spec.source_user_request),
       scopedHelper ? "" : equipmentInventoryGuidance(progression.snapshot.spec.source_user_request),
       taskDecisionContext(progression.snapshot),

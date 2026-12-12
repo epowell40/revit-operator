@@ -98,7 +98,7 @@ export function strobeGuidance(request: string): string {
   ];
   if (/\bNFPA\s*72\s*(?:[-,:/( ]\s*)?(?:edition\s*)?2013\b/i.test(request) &&
       !/\b(?:199\d|20(?:0\d|1[0-24-9]|[2-9]\d))\b/.test(request)) {
-    lines.push("Only for explicitly scoped single-strobe ordinary nonsleeping rooms under NFPA 72 (2013) 18.5.5.4, use feet. Ceiling square side = twice the greatest perpendicular wall distance. Check sightlines separately. Use the first row meeting BOTH limits [maximum lens AFF, maximum side, minimum cd]: " + JSON.stringify(ceiling),
+    lines.push("For explicitly scoped single-strobe ordinary nonsleeping rooms or individual unobstructed square subdivisions in those rooms under NFPA 72 (2013) 18.5.5.4, use feet. Ceiling square side = twice the greatest perpendicular wall distance. Check sightlines separately. Use the first row meeting BOTH limits [maximum lens AFF, maximum side, minimum cd]: " + JSON.stringify(ceiling),
       "For a wall lens entirely within 80–96 inches AFF take the larger of perpendicular room depth and twice the greater along-wall distance to a side wall. Single wall light [maximum side ft, minimum cd]: " + JSON.stringify(wallSingle),
       "No extrapolation. For lens above 30 ft consider suspension or wall. Verify special cases separately. Source https://cityofdevine.org/wp-content/uploads/2016/11/NFPA-72-National-Fire-Alarm-and-Signaling-Code-2013-ed-pdf.pdf#page=113");
   }
