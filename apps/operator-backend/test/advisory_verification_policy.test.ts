@@ -1402,6 +1402,7 @@ test("electrical placement guidance applies only to the advisory modeling task a
     assert.match(prompt, /\+54/);
     assert.match(prompt, /casework/);
     assert.match(prompt, /mirror/);
+    assert.match(prompt, /roughed into the wall.*Prefer a plausible wall face.*island.*Do not move or rehost/);
     assert.match(prompt, /cutout.*Exclude large voids.*preserve the printed center.*Verify actual Z.*proxy/);
     assert.match(prompt, /propose_completion/);
   }
@@ -1414,5 +1415,6 @@ test("placement advice does not expand read, preview or other discipline tasks",
   for (const effect of ["read", "preview"]) assert.equal(electricalPlacementGuidance(effect, "Place receptacles"), "");
   assert.equal(electricalPlacementGuidance("apply", "Draft the mechanical plan"), "");
   assert.equal(electricalPlacementGuidance("apply", "Rename the electrical schedule"), "");
+  assert.doesNotMatch(electricalPlacementGuidance("apply", "Place overhead lights"), /roughed into the wall/);
   assert.match(electricalPlacementGuidance("apply", "Lay out the power plan"), /ceiling underside/);
 });
