@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {replacementRatings,offsetMarkerWall,checkProxyReplacement,architecturalOutlet,markerWall,roomSide,nearestEdge,routeDistances,generalPowerGuidance} from "../src/equipment/general_power.js";
+import {infusionBayEvidence,replacementRatings,offsetMarkerWall,checkProxyReplacement,architecturalOutlet,markerWall,roomSide,nearestEdge,routeDistances,generalPowerGuidance} from "../src/equipment/general_power.js";
 const rooms=[0,10].map(x=>({id:String(x),loops:[[{x,y:0},{x:x+10,y:0},{x:x+10,y:10},{x,y:10}]]}));
 test("coincident wall points require room-side evidence",()=>{
  const p={x:10,y:4};
@@ -65,4 +65,25 @@ test("device VA alone is insufficient for a proxy exchange",()=>{
  for(const b of ["120 V/1-180 VA","120 V/3-360 VA","360 VA",""]){
   assert(!replacementRatings(["120 V/1-360 VA"],[b]).matched);
  }
+});
+test("infusion variants distinguish primary seating from guest furniture and preserve uncertainty",()=>{
+ const bay={name:"INF 4",families:["Computer wall","TV-Monitor","SideChair"],areaSqFt:135,privateToilet:false};
+ assert.equal(infusionBayEvidence(bay)?.variant,"unresolved");
+ assert.equal(infusionBayEvidence(bay,[130,145])?.basis,"provisional peer");
+ assert.equal(infusionBayEvidence({...bay,privateToilet:true},[130,145])?.variant,"stretcher with toilet");
+ assert.equal(infusionBayEvidence({...bay,families:["Stretcher bracket"]})?.variant,"unresolved");
+ assert.equal(infusionBayEvidence({...bay,families:["SerenityRecliners"]},[130,145])?.variant,"chair");
+ assert.equal(infusionBayEvidence({...bay,families:["stretcher","recliner"]})?.variant,"unresolved");
+ for(const name of ["Infusion reception","Infusion manager office","Infusion MGR OFF","INFUSION LOUNGE"])
+  assert.equal(infusionBayEvidence({...bay,name},[130,145]),null);
+ assert.equal(infusionBayEvidence({...bay,name:"Infusion 3",areaSqFt:100},[130,145])?.variant,"unresolved");
+ assert.throws(()=>infusionBayEvidence(bay,[140,110]));
+});
+test("clinical guidance stays scoped",()=>{
+ assert.match(generalPowerGuidance("Design clinical power for a hospital floor"),/recliner versus stretcher/);
+ const guide=generalPowerGuidance("Design a hospital power plan");
+ assert.match(guide,/work wall, equipment wall/);
+ assert.match(guide,/routed gaps/);
+ assert.doesNotMatch(generalPowerGuidance("Design office receptacles"),/recliner/);
+ assert.equal(generalPowerGuidance("Review hospital roofs"),"");
 });

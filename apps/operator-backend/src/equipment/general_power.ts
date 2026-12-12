@@ -82,9 +82,12 @@ export function routeDistances(nodes:XY[],edges:[number,number][],sources:{node:
 }
 
 export function generalPowerGuidance(request:string){
-  if(!/\b(?:general power|power plans?|power outlets?|power layouts?|electrical outlets?|convenience outlets?|housekeeping outlets?|receptacles?)\b/i.test(request)||
+  if(!/\b(?:general power|clinical power|power design|power plans?|power outlets?|power layouts?|electrical outlets?|convenience outlets?|housekeeping outlets?|receptacles?)\b/i.test(request)||
      !/\b(?:layout|lay out|design\w*|draft\w*|plan\w*|place\w*|provid\w*|review\w*|evaluat\w*|audit\w*|add|assess\w*|propos\w*)\b/i.test(request))return "";
-  return "For the requested receptacle scope, separate equipment connections, workstation and display power, convenience, flexibility, housekeeping and clinical duties. Read the legend, enlarged plans and peer rooms. Distinguish physical devices, load placeholders and actual circuit membership. Inspect linked architectural fixture types in host coordinates, elevation symbols, casework notes and equipment. Deduplicate overlapping extracts by link and source ID, verify the level and check the type for non-power uses. Separate requests from installed devices. Verify actual height independently of family origins and tags. For layout requests, use typical details to design individual 3D instances in every applicable room, adapting to handedness, furniture and wall hosts. Preserve the physical layout when simplifying sheet graphics. Reconcile existing instances and proxy loads before any circuit edits to avoid duplicates. Match native system and panel IDs, all shared members, circuit number and true and apparent loads. Check actual connector voltage, poles, load and classification before circuiting. Preserve branch labels and retarget dependent graphics. Hold incomplete replacements. In a floor study, account for every space and separate model visibility from plan presentation. Never count a proxy as a receptacle or infer an omission from the floor view alone. Confirm the served wall face and check the actual projected location against doors, windows and equipment. Keep uncertain purpose explicit. Check housekeeping reach along accessible routes with a supplied reach assumption. Preserve clinical headwall, source and branch requirements for project-specific verification. Never fill every wall by default or circuit a device without authorization.";
+  const clinical=/\b(?:clinical|hospital|infusion|procedure rooms?|recovery|headwalls?|patient|pacu|prep bays?)\b/i.test(request)
+    ? " For clinical layouts inventory by room and equipment first. Group comparable bays by use, recliner versus stretcher, connected toilet, headwall, monitor, computer and sink. A guest chair is not a patient recliner. Missing furniture alone cannot settle the use. Keep uncertain variants provisional. Distinguish wall services from integrated headwall and boom loads. Compare repeated rooms in local wall coordinates allowing reflection. Before placing procedure groups identify the work wall, equipment wall, counters and fixed anchors. Apply the room program to these roles before choosing wall positions. Use the supplied criteria or supported peers. Check mounting heights by use against consistent project examples, including lavatories. Merge matching architectural markers into that layout once and fill only missing duties, including in unmarked rooms. Do not assume branch, rating or isolation from proximity. Batch similar rooms, confirm placement once and report held rooms separately. For corridor coverage distinguish usable low housekeeping outlets from reserved equipment power. Label straight-line samples as estimates. Check routed gaps and redundant coverage before adding outlets."
+    : "";
+  return "For the requested receptacle scope, separate equipment connections, workstation and display power, convenience, flexibility, housekeeping and clinical duties. Read the legend, enlarged plans and peer rooms. Distinguish physical devices, load placeholders and actual circuit membership. Inspect linked architectural fixture types in host coordinates, elevation symbols, casework notes and equipment. Deduplicate overlapping extracts by link and source ID, verify the level and check the type for non-power uses. Separate requests from installed devices. Verify actual height independently of family origins and tags. For layout requests, use typical details to design individual 3D instances in every applicable room, adapting to handedness, furniture and wall hosts. Preserve the physical layout when simplifying sheet graphics. Reconcile existing instances and proxy loads before any circuit edits to avoid duplicates. Match native system and panel IDs, all shared members, circuit number and true and apparent loads. Check actual connector voltage, poles, load and classification before circuiting. Preserve branch labels and retarget dependent graphics. Hold incomplete replacements. In a floor study, account for every space and separate model visibility from plan presentation. Never count a proxy as a receptacle or infer an omission from the floor view alone. Confirm the served wall face and check the actual projected location against doors, windows and equipment. Keep uncertain purpose explicit. Check housekeeping reach along accessible routes with a supplied reach assumption. Preserve clinical headwall, source and branch requirements for project-specific verification. Never fill every wall by default or circuit a device without authorization."+clinical;
 }
 
 // Narrow type rules. A family called "Electrical Receptacle" can include
@@ -167,4 +170,26 @@ export function replacementRatings(proxies:string[],devices:string[]){
  const total=(items:typeof a)=>items.reduce((sum,v)=>sum+(v?.va??0),0);
  const before=total(a),proposed=total(b);
  return {matched:Math.abs(before-proposed)<.001,reason:Math.abs(before-proposed)<.001?"equal stated ratings":"VA mismatch",before,proposed};
+}
+
+// Classify an already scoped infusion bay. Missing furniture is not proof of
+// a stretcher. Only compare area against a supplied project-specific band.
+export function infusionBayEvidence(input:{
+  name:string; families:string[]; areaSqFt:number; privateToilet:boolean;
+},stretcherBand?:readonly [number,number]){
+  const {name,families,areaSqFt,privateToilet}=input;
+  const label=name.replace(/[_-]+/g," ");
+  if(!/\bINFUSION\b|\bINF\.?\s*\d+\b/i.test(label)||
+     /\b(?:NURSE|RECEPTION|WAITING|CORRIDOR|STAFF|WORKROOM|TOILET|TLT|STORAGE|MGR|MANAGER|OFFICE|OFF|DESK|LOUNGE)\b/i.test(label))return null;
+  const chair=families.some(f=>/recliner|infusion[ _-]*chair/i.test(f))||/\b(?:RECLINER|CHAIR)\b/i.test(label);
+  const stretcher=families.some(f=>/stretcher(?![ _-]*(?:accessory|bracket|cover|holder))/i.test(f))||/\bSTRETCHER\b/i.test(label);
+  const services=families.some(f=>/computer|workstation/i.test(f))&&families.some(f=>/tv[ _-]*monitor|television/i.test(f));
+  if(stretcherBand&&(!stretcherBand.every(Number.isFinite)||stretcherBand[0]<=0||stretcherBand[1]<stretcherBand[0]))
+    throw Error("invalid project area band");
+  const inferred=!chair&&!stretcher&&services&&stretcherBand&&areaSqFt>=stretcherBand[0]&&areaSqFt<=stretcherBand[1];
+  if(chair&&stretcher)return {variant:"unresolved",basis:"conflicting furniture"} as const;
+  if(chair)return {variant:"chair",basis:"explicit"} as const;
+  if(stretcher||inferred)return {variant:privateToilet?"stretcher with toilet":"stretcher",
+    basis:stretcher?"explicit":"provisional peer"} as const;
+  return {variant:"unresolved",basis:"insufficient evidence"} as const;
 }
