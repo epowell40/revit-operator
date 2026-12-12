@@ -7,6 +7,22 @@ namespace RevitBridge.Common.Tests
     public class HostedPlacementDryRunContractTests
     {
         [Fact]
+        public void BatchHostedPlacementUsesOriginalNestedFacesAndRetainsHostChecks()
+        {
+            var source = File.ReadAllText(Path.Combine(FindRevitBridgeAddinRoot(), "RevitBridge.Logic", "Handlers", "PlaceFamiliesHandler.cs"));
+            var resolver = Slice(source, "private static ResolvedHostFace ResolveClosestHostFace", "private static XYZ TangentDirection");
+            Assert.DoesNotContain("GetInstanceGeometry(", resolver);
+            Assert.Contains("instance.GetSymbolGeometry()", resolver);
+            Assert.Contains("toHost.Multiply(instance.Transform)", resolver);
+            Assert.Contains("toHost.Inverse.OfPoint(requestedPoint)", resolver);
+            Assert.Contains("transform.Multiply(selected.toHost)", resolver);
+            Assert.Contains("faceToModel.OfPoint(selected.projection.XYZPoint)", resolver);
+            Assert.Contains("faceToModel.OfVector(selected.face.ComputeNormal", resolver);
+            Assert.Contains("selected.face.Reference.CreateLinkReference(link)", resolver);
+            Assert.Contains("!MatchesExplicitHost(fi, instData.hostElementId.Value, instData.linkedHostElementId)", source);
+        }
+
+        [Fact]
         public void HostedPlacementDryRunsCaptureAndDeleteWarningsBeforeCommit()
         {
             var root = FindRevitBridgeAddinRoot();

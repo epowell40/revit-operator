@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {architecturalOutlet,markerWall,roomSide,nearestEdge,routeDistances,generalPowerGuidance} from "../src/equipment/general_power.js";
+import {replacementRatings,offsetMarkerWall,checkProxyReplacement,architecturalOutlet,markerWall,roomSide,nearestEdge,routeDistances,generalPowerGuidance} from "../src/equipment/general_power.js";
 const rooms=[0,10].map(x=>({id:String(x),loops:[[{x,y:0},{x:x+10,y:0},{x:x+10,y:10},{x,y:10}]]}));
 test("coincident wall points require room-side evidence",()=>{
  const p={x:10,y:4};
@@ -39,4 +39,30 @@ test("filter by type inside mixed architectural families",()=>{
  assert.equal(markerWall(rooms,{x:4,y:3},.15),null);
  assert.throws(()=>markerWall(rooms,{x:4,y:0},-1));
  assert.match(generalPowerGuidance("Design the power layout"),/individual 3D instances/);
+});
+
+test("proxy substitution preserves shared members, system, panel and both loads",()=>{
+ const before={complete:true,systemUniqueId:"s",panelUniqueId:"p",circuitNumber:"2",memberElementIds:[1,2],apparentLoadInternal:123,trueLoadInternal:100};
+ const after={...before,memberElementIds:[3,2,4]};
+ assert(checkProxyReplacement(before,after,1,[3,4]).verified);
+ for(const bad of [{memberElementIds:[3,4]},{memberElementIds:[2,3,3]},{memberElementIds:[1,2,3,4]},
+   {apparentLoadInternal:124},{trueLoadInternal:NaN},{systemUniqueId:"x"},{panelUniqueId:"x"},{circuitNumber:"3"},{complete:false}])
+   assert(!checkProxyReplacement(before,{...after,...bad},1,[3,4]).verified);
+ assert(!checkProxyReplacement(before,after,1,[2,3,4]).verified);
+});
+
+test("offset marker must point toward its own room face",()=>{
+ const p={x:9.67,y:4};
+ assert.equal(offsetMarkerWall(rooms,p,{x:1,y:0},.5)?.room,"0");
+ assert.equal(offsetMarkerWall(rooms,p,{x:-1,y:0},.5),null);
+ assert.equal(offsetMarkerWall(rooms,p,{x:1,y:0},.2),null);
+ assert.equal(offsetMarkerWall([...rooms,rooms[0]],p,{x:1,y:0},.5),null);
+ assert.equal(offsetMarkerWall(rooms,p,{x:0,y:0},.5),null);
+});
+test("device VA alone is insufficient for a proxy exchange",()=>{
+ assert.equal(replacementRatings(["120 V/1-360 VA"],["360 V/1-360 VA"]).matched,false);
+ assert.equal(replacementRatings(["120 V/1-360 VA"],["120 V/1-180 VA","120 V/1-180 VA"]).matched,true);
+ for(const b of ["120 V/1-180 VA","120 V/3-360 VA","360 VA",""]){
+  assert(!replacementRatings(["120 V/1-360 VA"],[b]).matched);
+ }
 });

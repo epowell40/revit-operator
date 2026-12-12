@@ -815,8 +815,8 @@ namespace RevitBridge.Logic.Handlers
             if (geometryHost == null || geometryHost is ElementType)
                 throw new Exception("The requested linked host element is unavailable or is not a model instance.");
             var localPoint = transform.Inverse.OfPoint(requestedPoint);
-            var candidates = new List<(Face face, IntersectionResult projection, double distance)>();
-            CollectFaceCandidates(geometryHost.get_Geometry(options), localPoint, candidates);
+            var candidates = new List<(Face face, IntersectionResult projection, Transform toHost, double distance)>();
+            CollectFaceCandidates(geometryHost.get_Geometry(options), localPoint, Transform.Identity, candidates);
             var selected = candidates
                 .Where(candidate => candidate.face.Reference != null)
                 .OrderBy(candidate => candidate.distance)
@@ -826,10 +826,11 @@ namespace RevitBridge.Logic.Handlers
                 throw new Exception($"Host element {RevitBridge.Common.ElementIdCompat.GetValue(host.Id)} has no referenced face near the requested point.");
             }
 
-            var normal = transform.OfVector(selected.face.ComputeNormal(selected.projection.UVPoint)).Normalize();
+            var faceToModel = transform.Multiply(selected.toHost);
+            var normal = faceToModel.OfVector(selected.face.ComputeNormal(selected.projection.UVPoint)).Normalize();
             var referenceDirection = TangentDirection(normal);
             var placementReference = link == null ? selected.face.Reference : selected.face.Reference.CreateLinkReference(link);
-            var modelPoint = transform.OfPoint(selected.projection.XYZPoint);
+            var modelPoint = faceToModel.OfPoint(selected.projection.XYZPoint);
             return new ResolvedHostFace
             {
                 Reference = placementReference,
@@ -849,25 +850,30 @@ namespace RevitBridge.Logic.Handlers
         private static void CollectFaceCandidates(
             GeometryElement? geometry,
             XYZ requestedPoint,
-            List<(Face face, IntersectionResult projection, double distance)> candidates)
+            Transform toHost,
+            List<(Face face, IntersectionResult projection, Transform toHost, double distance)> candidates)
         {
             if (geometry == null) return;
+            var localPoint = toHost.Inverse.OfPoint(requestedPoint);
             foreach (var geometryObject in geometry)
             {
                 if (geometryObject is Solid solid && solid.Volume > 1e-12)
                 {
                     foreach (Face face in solid.Faces)
                     {
-                        var projection = face.Project(requestedPoint);
+                        var projection = face.Project(localPoint);
                         if (projection != null && face.IsInside(projection.UVPoint))
                         {
-                            candidates.Add((face, projection, projection.XYZPoint.DistanceTo(requestedPoint)));
+                            candidates.Add((face, projection, toHost, toHost.OfPoint(projection.XYZPoint).DistanceTo(requestedPoint)));
                         }
                     }
                 }
                 else if (geometryObject is GeometryInstance instance)
                 {
-                    CollectFaceCandidates(instance.GetInstanceGeometry(), requestedPoint, candidates);
+                    // Instance geometry is a copy. Preserve the original face reference for
+                    // hosting and carry the nested symbol transform separately.
+                    CollectFaceCandidates(instance.GetSymbolGeometry(), requestedPoint,
+                        toHost.Multiply(instance.Transform), candidates);
                 }
             }
         }

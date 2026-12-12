@@ -84,7 +84,7 @@ export function routeDistances(nodes:XY[],edges:[number,number][],sources:{node:
 export function generalPowerGuidance(request:string){
   if(!/\b(?:general power|power plans?|power outlets?|power layouts?|electrical outlets?|convenience outlets?|housekeeping outlets?|receptacles?)\b/i.test(request)||
      !/\b(?:layout|lay out|design\w*|draft\w*|plan\w*|place\w*|provid\w*|review\w*|evaluat\w*|audit\w*|add|assess\w*|propos\w*)\b/i.test(request))return "";
-  return "For the requested receptacle scope, separate equipment connections, workstation and display power, convenience, flexibility, housekeeping and clinical duties. Read the legend, enlarged plans and peer rooms. Distinguish physical devices, load placeholders and actual circuit membership. Inspect linked architectural fixture types in host coordinates, elevation symbols, casework notes and equipment. Deduplicate overlapping extracts by link and source ID, verify the level and check the type for non-power uses. Separate requests from installed devices. Verify actual height independently of family origins and tags. For layout requests, use typical details to design individual 3D instances in every applicable room, adapting to handedness, furniture and wall hosts. Preserve the physical layout when simplifying sheet graphics. Reconcile existing instances and proxy loads before any circuit edits to avoid duplicates. Never count a proxy as a receptacle or infer an omission from the floor view alone. Confirm the served wall face and check the actual projected location against doors, windows and equipment. Keep uncertain purpose explicit. Check housekeeping reach along accessible routes with a supplied reach assumption. Preserve clinical headwall, source and branch requirements for project-specific verification. Never fill every wall by default or circuit a device without authorization.";
+  return "For the requested receptacle scope, separate equipment connections, workstation and display power, convenience, flexibility, housekeeping and clinical duties. Read the legend, enlarged plans and peer rooms. Distinguish physical devices, load placeholders and actual circuit membership. Inspect linked architectural fixture types in host coordinates, elevation symbols, casework notes and equipment. Deduplicate overlapping extracts by link and source ID, verify the level and check the type for non-power uses. Separate requests from installed devices. Verify actual height independently of family origins and tags. For layout requests, use typical details to design individual 3D instances in every applicable room, adapting to handedness, furniture and wall hosts. Preserve the physical layout when simplifying sheet graphics. Reconcile existing instances and proxy loads before any circuit edits to avoid duplicates. Match native system and panel IDs, all shared members, circuit number and true and apparent loads. Check actual connector voltage, poles, load and classification before circuiting. Preserve branch labels and retarget dependent graphics. Hold incomplete replacements. In a floor study, account for every space and separate model visibility from plan presentation. Never count a proxy as a receptacle or infer an omission from the floor view alone. Confirm the served wall face and check the actual projected location against doors, windows and equipment. Keep uncertain purpose explicit. Check housekeeping reach along accessible routes with a supplied reach assumption. Preserve clinical headwall, source and branch requirements for project-specific verification. Never fill every wall by default or circuit a device without authorization.";
 }
 
 // Narrow type rules. A family called "Electrical Receptacle" can include
@@ -111,4 +111,60 @@ export function markerWall(rooms:Region[],p:XY,toleranceFt:number){
   return [{room:room.id,...edge}];
  });
  return candidates.length===1?candidates[0]:null;
+}
+
+// Compare native membership, not labels. Demand and load classification
+// remain separate engineering checks. This function authorizes no writes.
+export type PowerSnapshot={
+  systemUniqueId:string; panelUniqueId:string; circuitNumber:string;
+  memberElementIds:number[]; apparentLoadInternal:number; trueLoadInternal:number; complete:boolean
+};
+export function checkProxyReplacement(before:PowerSnapshot,after:PowerSnapshot,proxy:number,targets:number[]){
+ const valid=(ids:number[])=>ids.length>0&&new Set(ids).size===ids.length&&ids.every(i=>Number.isSafeInteger(i)&&i>0);
+ const failures:string[]=[];
+ if(!before.complete||!after.complete||!before.systemUniqueId||!before.panelUniqueId||!before.circuitNumber||
+    before.systemUniqueId!==after.systemUniqueId||before.panelUniqueId!==after.panelUniqueId||
+    before.circuitNumber!==after.circuitNumber)failures.push("identity");
+ const expected=new Set([...before.memberElementIds.filter(i=>i!==proxy),...targets]);
+ if(!valid(before.memberElementIds)||!valid(after.memberElementIds)||!valid(targets)||
+    !before.memberElementIds.includes(proxy)||targets.some(i=>before.memberElementIds.includes(i))||
+    after.memberElementIds.length!==expected.size||after.memberElementIds.some(i=>!expected.has(i)))failures.push("membership");
+ for(const key of ["apparentLoadInternal","trueLoadInternal"] as const){
+  if(!Number.isFinite(before[key])||!Number.isFinite(after[key])||before[key]<0||after[key]<0||
+     Math.abs(before[key]-after[key])>1e-7*Math.max(1,before[key]))failures.push(key);
+ }
+ return {verified:failures.length===0,failures};
+}
+
+// Family direction has to be calibrated in the linked model first.
+// Allow a small in-room standoff, not a search across a partition.
+export function offsetMarkerWall(rooms:Region[],p:XY,towardWall:XY,limitFt:number){
+ if(!finite(p)||!finite(towardWall)||!Number.isFinite(limitFt)||limitFt<=0)throw Error("invalid offset evidence");
+ const length=Math.hypot(towardWall.x,towardWall.y);
+ if(length<.99||length>1.01)return null;
+ const owners=rooms.filter(r=>insideRoom(p,r.loops));
+ if(owners.length!==1)return null;
+ const owner=owners[0],edge=nearestEdge(owner,p);
+ if(!edge||edge.distance<.01||edge.distance>limitFt)return null;
+ const direction={x:(edge.point.x-p.x)/edge.distance,y:(edge.point.y-p.y)/edge.distance};
+ if((towardWall.x*direction.x+towardWall.y*direction.y)/length<.98)return null;
+ if(!insideRoom({x:edge.point.x-.1*direction.x,y:edge.point.y-.1*direction.y},owner.loops))return null;
+ return {room:owner.id,...edge};
+}
+
+export function replacementRatings(proxies:string[],devices:string[]){
+ const parse=(labels:string[])=>labels.map(label=>{
+  const match=/^\s*(\d+(?:\.\d+)?)\s*V\s*\/\s*(\d+)\s*-\s*(\d+(?:\.\d+)?)\s*VA\s*$/i.exec(label);
+  if(!match)return null;
+  const [volts,phase,va]=match.slice(1).map(Number);
+  if(![volts,phase,va].every(v=>v>0&&Number.isFinite(v)))return null;
+  return {volts,phase,va};
+ });
+ const a=parse(proxies),b=parse(devices);
+ if(!a.length||!b.length||!a[0]||[...a,...b].some(i=>!i))return {matched:false,reason:"missing or ambiguous rating"};
+ const ref=a[0];
+ if([...a,...b].some(i=>i?.volts!==ref.volts||i.phase!==ref.phase))return {matched:false,reason:"voltage or phase mismatch"};
+ const total=(items:typeof a)=>items.reduce((sum,v)=>sum+(v?.va??0),0);
+ const before=total(a),proposed=total(b);
+ return {matched:Math.abs(before-proposed)<.001,reason:Math.abs(before-proposed)<.001?"equal stated ratings":"VA mismatch",before,proposed};
 }
