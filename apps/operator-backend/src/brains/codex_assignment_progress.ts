@@ -1,3 +1,4 @@
+import { strobeGuidance } from '../equipment/strobe.js';
 import { equipmentInventoryGuidance } from '../equipment/inventory.js';
 import { electricalPlacementGuidance } from "./electrical_placement_guidance.js";
 import { advisoryFollowupsContextV2, advisoryFollowupsHandoffV2 } from "../assignments/advisory_followups_projection.js";
@@ -135,6 +136,7 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
     snapshot: progression.snapshot,
     prompt: prompt ? [prompt,
       TASK_DISCRETION_GUIDANCE,
+      scopedHelper ? "" : strobeGuidance(progression.snapshot.spec.source_user_request),
       scopedHelper ? "" : equipmentInventoryGuidance(progression.snapshot.spec.source_user_request),
       taskDecisionContext(progression.snapshot),
       `Host budget status: ${JSON.stringify(assignmentBudgetForPrompt(assignmentWorkBudgetStatusV2(progression.snapshot, DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2, new Date().toISOString())))}`,
