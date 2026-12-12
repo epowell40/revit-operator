@@ -51,11 +51,13 @@ export function hospitalMatrix(aliases:ReadonlyArray<readonly [string,HospitalUs
     const byId=scopedId?ids.get(scopedId):undefined,byName=names.get(normalized);
     const candidates=rules.filter(([,r])=>r.test(normalized)).map(([use])=>use);
     const modifiers:string[]=normalized.match(/\b(?:POS|AII|AIIR|ADA|BH|SANE|IOS|ISOLATION|BARIATRIC)\b/g)??[];
-    const ambiguous=modifiers.includes("POS");
+    const sizeTerms:string[]=modifiers.flatMap(m=>m==="IOS"?["individual of size"]:m==="POS"?["patient of size"]:[]);
+    const ambiguous=modifiers.includes("POS") && !["patient","exam","critical-care","procedure","treatment","recovery"].includes(candidates[0]);
     const source=byId?"room":byName?"alias":candidates.length?"pattern":"unresolved";
     const use:HospitalUse=byId??byName??candidates[0]??"unknown";
-    return {label,normalized,use,source,modifiers,ambiguous,candidates};
+    if(ambiguous)sizeTerms.splice(0,sizeTerms.length,...sizeTerms.filter(t=>t!=="patient of size"));
+    return {label,normalized,use,source,modifiers,sizeTerms,ambiguous,candidates};
   };
 }
 export const roomUseGuidance =
- "Separate room use from department and modifiers. Recognize exam or patient rooms despite prefixes, suffixes, numbers and punctuation. Preserve AII and ICU specificity. POS is ambiguous. Never infer pressure or patient size from it. Distinguish a care team station, toilet, office, equipment room or corridor from the patient area it serves. Prefer documented project aliases and scoped room exceptions. Apply the project room matrix separately. Resolve unknowns with plans, schedules or peers and group unresolved uses without guessing requirements.";
+ "Separate room use from department and modifiers. Recognize exam or patient rooms despite prefixes, suffixes, numbers and punctuation. Preserve AII and ICU specificity. In hospital clinical room labels POS means patient of size and IOS means individual of size. Preserve original labels. Do not infer pressure, dimensions or requirements from those terms. For a clinical leader or manager, check room area and furniture for a single workstation and visitor seating before inferring private office use. Distinguish a care team station, toilet, office, equipment room or corridor from the patient area it serves. Prefer documented project aliases and scoped room exceptions. Apply the project room matrix separately. Resolve unknowns with plans, schedules or peers and group unresolved uses without guessing requirements.";

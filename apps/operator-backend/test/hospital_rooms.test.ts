@@ -7,7 +7,10 @@ test("department, modifier and number do not erase the primary room use",()=>{
  for(const label of ["AII EXAM","exam 12 - A.I.I.","POS-Exam","P.O.S. Exam room","exam02","Examination Rm #8","Exam 6 - I.O.S. AII"])assert.equal(resolve(label).use,"exam",label);
  for(const label of ["PAT ROOM","patient patient","Pt. Rm 3","PATIENT ROOM ADA/AII"])assert.equal(resolve(label).use,"patient",label);
  for(const label of ["ICU 17","I.C.U.","Intensive Care Unit","NICU","ICU patient room"])assert.equal(resolve(label).use,"critical-care",label);
- assert.equal(resolve("P.O.S. EXAM").ambiguous,true);
+ assert.equal(resolve("P.O.S. EXAM").ambiguous,false);
+ assert.deepEqual(resolve("P.O.S. EXAM").sizeTerms,["patient of size"]);
+ assert.deepEqual(resolve("I.O.S. EXAM").sizeTerms,["individual of size"]);
+ assert.deepEqual(resolve("POS terminal").sizeTerms,[]);
  assert.equal(resolve("POST OP").ambiguous,false);
  assert.deepEqual(resolve("Exam 6 - I.O.S. AII").modifiers,["IOS","AII"]);
 });
@@ -23,7 +26,7 @@ test("scoped overrides take precedence, conflicting aliases fail closed",()=>{
 });
 test("Operator instructions separate counts, settings and pump evidence",()=>{
  const g=fireAlarmGuidance("Review fire alarm efficiency");
- for(const s of ["POS is ambiguous","speaker-only","candela","pump controller","water motor gong"])assert(g.includes(s),s);
+ for(const s of ["POS means patient of size","speaker-only","candela","pump controller","water motor gong"])assert(g.includes(s),s);
  assert.match(fireAlarmGuidance("fire pump monitoring"),/pump controller/);
  assert.equal(fireAlarmGuidance("water pump loads"),"");
 });
