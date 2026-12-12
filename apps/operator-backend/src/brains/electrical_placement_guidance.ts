@@ -1,6 +1,33 @@
+// Keep this advice scoped to requested paired services. Only the original
+// request can select the workflow. No model text authorizes extra work.
+function pairedServices(request: string): boolean {
+  return /\b(?:power|receptacles?|duplex(?:es)?|electrical)\b/i.test(request)
+    && /\b(?:power\s*(?:and|[&+/])\s*data|data\s*(?:and|[&+/])\s*power|data (?:outlets?|jacks?|ports?|drops?|connections?|devices?)|network|communications?|low[- ]voltage)\b/i.test(request)
+    && /\b(?:equipment|workstations?|computers?|monitors?|TVs?|displays?|outlets?|receptacles?)\b/i.test(request)
+    && /\b(?:add|provid\w*|draft\w*|insert\w*|finish\w*|complet\w*|layout|lay out|fill\w*|plac\w*|coordinat\w*|align\w*|rehost\w*|reposition\w*|mount\w*)\b/i.test(request);
+}
+
+const serviceAdvice = [
+  "For requested power and data placements only, use explicit heights and the local finished floor datum. Honor mounting notes and comparable project evidence. Survey the target equipment and existing host services together. Use native class or category filters and BoundingBoxIntersectsFilter on the requested room envelopes before expanding instances. Transform all box corners into each collecting document's coordinates. Include wall depth. Check room membership and the actual face after filtering. Avoid enumerating every family in a link.",
+  "In native read mode use get_Geometry(new Options()) and HostFace.LinkedElementId with the correct link transform. This runner rejects setting Options.DetailLevel and calling CreateReferenceInLink in reads. If a host cannot be resolved, leave it open. For a repeat request, combine the targeted room, device and host checks in one pass when feasible. Return exceptions and totals directly if there is nothing to edit.",
+  "Match each service once by equipment identity, geometry, room side and function. Existing pairs may lack labels. Separate accessories and mobile items from fixed stations. Preserve correct devices, IDs, connections and metadata. Respect holds on the whole station. Add only missing services. Move a displaced pair in place only if authorized and uniquely identified. Defer uncertain matches.",
+  "Allow for the family's insertion datum. Use comparable offsets in equipment-local axes and check both device centers against the actual usable width and bracket. For a slide along the same face, move tangentially and preserve any intentional recess or face offset. For linked walls use the side reference returned by HostObjectUtils.GetSideFaces. Keep typical-room load objects separate from individual receptacle memberships. Placement alone never authorizes circuiting.",
+  "If the requested scope is already satisfied, report it without model edits. Honor explicit deliverables. Otherwise check the changed stations once for coverage, position, identity and duplicates. Stop on success. Repair only identified failures."
+].join("\n");
+
 /** Conditional drafting advice for already admitted work. Only the original
  * task selects it. Document text never determines scope or authority. */
 export function electricalPlacementGuidance(effect: string, request: string): string {
+  if (effect === "apply" && pairedServices(request)) {
+    // Retain drafting, panel and lighting advice for mixed plan assignments.
+    const mixed = /\b(?:PDFs?|power plans?|existing conditions|panelboards?|panels?|lighting|luminaires?|lights?|sconces?|switches|downlights?|pendants?)\b/i.test(request);
+    if (!mixed) return serviceAdvice;
+    return [serviceAdvice, mountingGuidance(effect, request)].filter(Boolean).join("\n");
+  }
+  return mountingGuidance(effect, request);
+}
+
+function mountingGuidance(effect: string, request: string): string {
   if (effect !== "apply" ||
       !/\b(?:draft\w*|rehost\w*|reposition\w*|reconstruct\w*|model\w*|layout|lay out|plac\w*|insert\w*|mount\w*|existing conditions)\b/i.test(request) ||
       !/\b(?:electrical|panelboards?|power plans?|lighting|light fixtures?|lights?|luminaires?|sconces?|receptacles?|outlets?|switches|downlights?|pendants?)\b/i.test(request)) return "";

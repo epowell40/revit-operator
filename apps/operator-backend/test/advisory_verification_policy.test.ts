@@ -1431,3 +1431,32 @@ test("panel placement checks the accessible face and preserves existing circuitr
   }
   assert.equal(electricalPlacementGuidance("read", "Rehost panelboards"), "");
 });
+
+test("equipment service completion filters linked instances first and preserves existing work", async () => {
+  const { electricalPlacementGuidance } = await import("../src/brains/electrical_placement_guidance.js");
+  for (const request of [
+    "Finish power and data behind the TVs", "Provide a data outlet and a receptacle for each monitor", "Add power & data at workstations",
+    "Add a receptacle and network jack per workstation",
+    "Place electrical and low-voltage outlets behind fixed equipment",
+    "Complete the power and data layout for wall computers"
+  ]) {
+    const advice = electricalPlacementGuidance("apply", request);
+    assert.match(advice, /BoundingBoxIntersectsFilter.*before expanding instances/);
+    assert.match(advice, /new Options.*HostFace\.LinkedElementId.*Options\.DetailLevel.*CreateReferenceInLink/);
+    assert.match(advice, /Preserve correct devices.*holds on the whole station.*only missing services/);
+    assert.match(advice, /typical-room load objects.*never authorizes circuiting/);
+    assert.match(advice, /already satisfied.*without model edits.*Stop on success/);
+    for (const effect of ["preview", "read"]) assert.equal(electricalPlacementGuidance(effect, request), "");
+  }
+  const mixed = electricalPlacementGuidance("apply", "Place power and data outlets for equipment and draft lighting and electrical panels");
+  assert.match(mixed, /BoundingBoxIntersectsFilter/);
+  assert.match(mixed, /flush front edge/);
+  assert.match(mixed, /ceiling underside/);
+  for (const request of [
+    "List power and data outlets", "Add data to the electrical panel schedule",
+    "Draft a lighting plan", "Place power receptacles", "Rename the power and data outlets",
+    "Move a TV", "Complete the mechanical equipment data table", "Add electrical equipment data to the schedule"
+  ]) {
+    assert.doesNotMatch(electricalPlacementGuidance("apply", request), /BoundingBoxIntersectsFilter/);
+  }
+});
