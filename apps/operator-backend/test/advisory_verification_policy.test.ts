@@ -1418,3 +1418,16 @@ test("placement advice does not expand read, preview or other discipline tasks",
   assert.doesNotMatch(electricalPlacementGuidance("apply", "Place overhead lights"), /roughed into the wall/);
   assert.match(electricalPlacementGuidance("apply", "Lay out the power plan"), /ceiling underside/);
 });
+
+test("panel placement checks the accessible face and preserves existing circuitry", async () => {
+  const { electricalPlacementGuidance } = await import("../src/brains/electrical_placement_guidance.js");
+  for (const request of ["Draft the power plan", "Rehost panelboards", "Correct electrical panel placement"]) {
+    const advice = electricalPlacementGuidance("apply", request);
+    assert.match(advice, /both wall faces.*flush front edge.*signed face normal/);
+    assert.match(advice, /circuit IDs and numbers.*roll back on any mismatch/);
+  }
+  for (const request of ["Place curtain panels", "Rename the panelboards", "Place overhead lights"]) {
+    assert.doesNotMatch(electricalPlacementGuidance("apply", request), /flush front edge/);
+  }
+  assert.equal(electricalPlacementGuidance("read", "Rehost panelboards"), "");
+});
