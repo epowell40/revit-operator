@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {infusionBayEvidence,replacementRatings,offsetMarkerWall,checkProxyReplacement,architecturalOutlet,markerWall,roomSide,nearestEdge,routeDistances,generalPowerGuidance} from "../src/equipment/general_power.js";
+import {selectReachCoverage,reconcileOutletRoles,infusionBayEvidence,replacementRatings,offsetMarkerWall,checkProxyReplacement,architecturalOutlet,markerWall,roomSide,nearestEdge,routeDistances,generalPowerGuidance} from "../src/equipment/general_power.js";
 const rooms=[0,10].map(x=>({id:String(x),loops:[[{x,y:0},{x:x+10,y:0},{x:x+10,y:10},{x,y:10}]]}));
 test("coincident wall points require room-side evidence",()=>{
  const p={x:10,y:4};
@@ -86,4 +86,20 @@ test("clinical guidance stays scoped",()=>{
  assert.match(guide,/routed gaps/);
  assert.doesNotMatch(generalPowerGuidance("Design office receptacles"),/recliner/);
  assert.equal(generalPowerGuidance("Review hospital roofs"),"");
+});
+
+test("routed coverage protects fixed duty and reports unreachable samples",()=>{
+ assert.deepEqual(selectReachCoverage(7,[[0,0,0,1],[2,3,4],[4,5],[2,5]],[0,1]),{selected:[1,2],missing:[6]});
+ assert.deepEqual(selectReachCoverage(6,[[0,1,2,3],[0,1,4],[2,3,5]]),{selected:[1,2],missing:[]});
+ assert.throws(()=>selectReachCoverage(2,[[2]]));
+ assert.throws(()=>selectReachCoverage(1,[],[-1]));
+ assert.deepEqual(selectReachCoverage(0,[]),{selected:[],missing:[]});
+});
+test("room reconciliation handles competing outlets and preserves service requests",()=>{
+ const p={x:0,y:0,kind:"quad",aff:54};
+ assert.deepEqual(reconcileOutletRoles([{...p,x:1},p],[p,{...p,x:2}],1).requestByRole,[1,0]);
+ assert.deepEqual(reconcileOutletRoles([p,p],[p],1).requestByRole,[0,null]);
+ const a=reconcileOutletRoles([{...p,emergency:false}],[{...p,emergency:true},{...p,kind:"duplex"},{...p,aff:58},{...p,x:5}],1);
+ assert.deepEqual(a,{requestByRole:[null],unmatched:[0,1,2,3]});
+ assert.throws(()=>reconcileOutletRoles([p],[p],NaN));
 });

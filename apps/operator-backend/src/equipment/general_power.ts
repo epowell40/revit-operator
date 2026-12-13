@@ -193,3 +193,64 @@ export function infusionBayEvidence(input:{
     basis:stretcher?"explicit":"provisional peer"} as const;
   return {variant:"unresolved",basis:"insufficient evidence"} as const;
 }
+
+// Each route footprint must already account for walls, obstacles, usable
+// outlet type and the cord lead. Keep dedicated equipment out of this set.
+// Greedy coverage with a reverse deletion pass. No optimality assumption.
+export function selectReachCoverage(samples:number, footprints:readonly (readonly number[])[],
+                                    fixed:readonly number[]=[]){
+  if(!Number.isSafeInteger(samples)||samples<0)throw Error("invalid sample count");
+  const validate=(ids:readonly number[])=>{
+    if(ids.some(i=>!Number.isSafeInteger(i)||i<0||i>=samples))throw Error("invalid sample index");
+    return [...new Set(ids)];
+  };
+  const counts=new Uint32Array(samples),selected:number[]=[];
+  const options=footprints.map(validate);
+  for(const i of validate(fixed))counts[i]=1;
+  while(true){
+    let best=-1,gain=0;
+    for(const [j,points] of options.entries()){
+      let next=0;
+      for(const p of points)if(!counts[p])next++;
+      if(next>gain){best=j;gain=next}
+    }
+    if(best<0)break;
+    selected.push(best);
+    for(const i of options[best])counts[i]++;
+  }
+  for(let j=selected.length-1;j>=0;j--){
+    const points=options[selected[j]];
+    if(points.every(p=>counts[p]>1)){
+      for(const p of points)counts[p]--;
+      selected.splice(j,1);
+    }
+  }
+  const missing:number[]=[];
+  counts.forEach((count,i)=>{if(!count)missing.push(i)});
+  return {selected,missing};
+}
+
+type OutletIntent=XY & {kind:string;aff:number;emergency?:boolean};
+// Supply a single room at a time. One architectural request can account
+// for at most one duty, even in a dense group of identical devices.
+export function reconcileOutletRoles(roles:readonly OutletIntent[],requests:readonly OutletIntent[],radius:number){
+  if(!Number.isFinite(radius)||radius<0||[...roles,...requests].some(p=>!finite(p)||!Number.isFinite(p.aff)||!p.kind))
+    throw Error("invalid outlet intent");
+  const owners=new Map<number,number>();
+  const choices=roles.map(a=>requests.map((b,j)=>({j,b,d:dist(a,b)}))
+    .filter(({b,d})=>d<=radius&&a.kind===b.kind&&Math.abs(a.aff-b.aff)<=3&&
+      (a.emergency===undefined||b.emergency===undefined||a.emergency===b.emergency))
+    .sort((a,b)=>a.d-b.d));
+  function assign(i:number,seen:Set<number>):boolean{
+    for(const {j} of choices[i]){
+      if(seen.has(j))continue;
+      seen.add(j);
+      if(!owners.has(j)||assign(owners.get(j)!,seen)){owners.set(j,i);return true}
+    }
+    return false;
+  }
+  for(let i=0;i<roles.length;i++)assign(i,new Set());
+  const matched=new Map([...owners].map(([j,i])=>[i,j]));
+  return {requestByRole:roles.map((_,i)=>matched.get(i)??null),
+    unmatched:requests.flatMap((_,j)=>owners.has(j)?[]:[j])};
+}
