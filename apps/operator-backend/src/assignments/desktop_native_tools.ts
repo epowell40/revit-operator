@@ -1,3 +1,4 @@
+import {powerPlanGuidance,registeredPowerPlan,resolvePowerBatch} from './power_batches.js';
 import {createHash} from 'node:crypto';
 import {NEW_DOCUMENT_HANDOFF_TOOL} from './new_document_handoff_tool.js';
 import {requestsNewProject} from '../domain/assignment-kernel/new_document_handoff.js';
@@ -155,6 +156,7 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
       'You are the sole execution agent. Use native__ tools for native work and tracked SaveAs/file inspection, UI tools for interaction and independent review_current_work for appearance. Keep the whole request here; no execution-agent handoffs.',
       'Preserve the existing startup view and framing on edits to an existing model. Review the requested changes and proceed to the authorized save once those checks are satisfied. A separate copy alone calls for no opening-view inspection or configuration. For newly drafted deliverables or an explicit opening-view request, use supported native view settings when needed to provide useful framing while preserving the requested visible scope. StartingViewSettings chooses the opening view. SaveAs PreviewViewId controls the thumbnail. Use native view state to check framing that needs to persist after reopen.',
       desktopNativeInitialContext(current.snapshot),
+      ...powerPlanGuidance(current),
       ...(current.snapshot.spec.document_parent_binding?['The requested new project has already been created and the host has continued this chat in it. Do not create another project. Continue the remaining original work, using fresh native IDs from this document.']
         :requestsNewProject(current.snapshot.spec)?['Create the requested new project through the Revit UI, then immediately call native__continue_in_new_revit_model alone before native inspection or geometry in it. Do not attempt to edit the original model for a new-project request.']:[]),
       'The native compiler does not reference Newtonsoft.Json or System.Text.Json. For custom readbacks, return focused text using ordinary strings or string.Join. If a tool contract requires structured JSON, return only the needed fields and encode values safely with the available framework types.',
@@ -345,8 +347,9 @@ async function executeDesktopNativeCallSettled(binding:AssignmentKernelBindingIn
         bindTeammateLoopOwnerTurn(owner,turnId);
         runtime.bindAssignmentKernelV2TurnStop(turnId,reason=>{stopReason=reason;});
         courier=beginRevitCourierTurnContext({session_id:binding.session_id,message_id:messageId,ttl_ms:600_000,...target});
+        const resolvedArgs=resolvePowerBatch(selected.tool,selected.arguments,()=>registeredPowerPlan(current));
         const result=await handleCodexDynamicToolCall(runtime,{id:callId,method:'item/tool/call',
-          params:{namespace:'revit_operator',tool:selected.tool,arguments:selected.arguments,turnId}});
+          params:{namespace:'revit_operator',tool:selected.tool,arguments:resolvedArgs,turnId}});
         runtime.flushAssignmentKernelV2TurnStop(turnId);
         const outputScope={
           session_id:binding.session_id,assignment_id:binding.assignment_id,run_id:binding.run_id,generation:binding.generation

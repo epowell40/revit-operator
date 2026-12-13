@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {registeredPowerPlan,resolvePowerBatch} from '../src/assignments/power_batches.js';
+
+test('local power registration binds exact request, drawing, owner and pinned bytes',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'power-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const hash=(v:string)=>createHash('sha256').update(v).digest('hex');
+ const file=join(dir,'plan.json'), fingerprint=hash('template');
+ const target={document_session_id:'doc',document_path:'input.rvt',revit_process_id:15};
+ const b={document_fingerprint:fingerprint,session_id:'chat',assignment_id:'a',run_id:'b',generation:2};
+ const spec={execution_policy:{mode:'local_advisory_v1'},requested_effect:'apply',source_user_request:'draft'};
+ const owner={goal:{work_budget:target},snapshot:{spec,current_binding:b}} as any;
+ const row={x:1,y:2,wall:44,aff:18,comment:'desk'};
+ const raw=JSON.stringify({version:1,requestHash:hash('draft'),processId:15,documentSession:'doc',path:'input.rvt',
+   fingerprint,link:12,symbol:55,level:'Level 1',view:88,batches:[[row],[{...row,aff:54}]]});
+ writeFileSync(file,raw);
+ const env={REVIT_OPERATOR_MODE:'local',OPERATOR_POWER_STUDY_PATH:file,OPERATOR_POWER_STUDY_SHA256:hash(raw)};
+ const lookup=()=>registeredPowerPlan(owner,env,true);
+ const entry=lookup();assert.ok(entry);
+ assert.equal(registeredPowerPlan(owner,env,false),undefined);
+ assert.equal(registeredPowerPlan(owner,{},true),undefined);
+ for(const [object,field,value] of [[spec,'requested_effect','read'],[spec,'source_user_request','other'],
+   [target,'document_session_id','other'],[target,'document_path','copy.rvt'],[target,'revit_process_id',17],
+   [b,'document_fingerprint',hash('other')],[env,'REVIT_OPERATOR_MODE','hosted']] as const){
+   const prev=(object as any)[field];(object as any)[field]=value;assert.equal(lookup(),undefined);(object as any)[field]=prev;
+ }
+ const call=(extra:object={})=>resolvePowerBatch('revit_call_tool',{method:'POST',path:'/revit/place-families',
+   body:{power_plan:entry.key,batch:2,dryRun:true,...extra}},lookup).body as any;
+ assert.equal(call().instances[0].z,4.5);
+ assert.equal(call().dryRun,true);assert.equal(call({dryRun:false}).dryRun,false);
+ assert.deepEqual(call().idempotency,{enabled:true,toleranceFt:0.01});
+ for(const invalid of [{batch:0},{batch:3},{batch:1.5},{instances:[]},{dryRun:'false'},{power_plan:hash('wrong')}]){
+   assert.throws(()=>call(invalid));
+ }
+ b.generation++;assert.throws(()=>call());b.generation--;
+ const plain={body:{dryRun:false}};
+ assert.equal(resolvePowerBatch('revit_call_tool',plain,()=>{throw Error()}),plain);
+ writeFileSync(file,raw+' ');assert.equal(lookup(),undefined);
+ const bad=raw.replace('"wall":44','"wall":44,"parameters":{}');
+ writeFileSync(file,bad);env.OPERATOR_POWER_STUDY_SHA256=hash(bad);assert.equal(lookup(),undefined);
+});
