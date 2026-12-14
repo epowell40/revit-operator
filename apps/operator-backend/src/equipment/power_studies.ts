@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { appliancePrecedent } from "./appliance_service.js";
 import { circulationAccess, circulationTargets } from "./circulation_access.js";
+import { corridorLayout } from "./corridor_layout.js";
 import { reconcileOutletRoles, roomSide, routeDistances, typicalServiceOffsets } from "./general_power.js";
 import { plateConvention } from "./plate_convention.js";
 import { balanceAccess } from "./room_access.js";
@@ -242,6 +243,16 @@ export const POWER_STUDIES = {
       allowance:z.enum(["provisional","requested","dedicated"]), onlyService:flag,
       doors:z.array(xy).max(32), current:reach, options:z.array(reach.extend({clear:flag})).max(1024)
     }), balanceAccess),
+  corridor_layout: study(
+    "One connected study or floor. Supply measured walkable boundary loops in feet with door cuts, fixed obstructions and holes (even-odd fill). No crossing or shared edges. Optional offset [x,y] shifts the one-foot grid by fractions of a foot. Use actual usable wall sites, inward unit nx,ny and aff inches. Fixed means usable and retained. Clear means screened candidate. Review needs wall coordination. Exclude all reserved, dedicated, glazed or blocked points. Set allowReview and convenience explicitly. Nominal reach includes vertical lead. Reserve is 80% length, short half length. Alternative counts two points at least 8 ft apart. Optional gains only apply beyond half reach. Reconcile heldFixed before additions. Check missing samples, small pockets, narrow passages, all placements and wall reviews independently. No circuit or code inference.",
+    z.strictObject({
+      floor:key, cordFt:positive.max(150), allowReview:flag, convenience:flag,
+      offset:xy.optional(),
+      loops:z.array(z.array(xy).min(3).max(2048)).min(1).max(256),
+      sites:z.array(point.extend({
+        id:key.max(80), nx:value, ny:value, aff:height, use:z.enum(["fixed","clear","review"])
+      })).max(896)
+    }), corridorLayout),
   corridor_targets: study(
     "Equal-area routed samples. Contour is the full corridor perimeter including returns. Use distinct physical floors, same cord and lead convention. Available counts usable lows. HalfReach and secondLocation count samples reached at half cord or by two separate locations respectively.",
     z.strictObject({target:route, examples:routeExamples}),

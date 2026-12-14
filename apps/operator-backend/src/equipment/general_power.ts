@@ -45,43 +45,52 @@ export function nearestEdge(room:Region,p:XY){
 // The caller must split at physical barriers and account for the lead from
 // each actual outlet. Never jump between two nearby but disconnected paths.
 export function routeDistances(nodes:XY[],edges:[number,number][],sources:{node:number;lead:number}[]){
-  const adj=nodes.map(()=>[] as number[]),best=nodes.map(()=>Infinity);
+  return routedNetwork(nodes,edges)(sources);
+}
+
+/** Reuse the same undirected, unobstructed edges for independent sources. */
+export function routedNetwork(nodes:XY[],edges:[number,number][]){
+  const adj=nodes.map(()=>[] as number[]);
   const check=(j:number)=>{if(!Number.isSafeInteger(j)||j<0||j>=nodes.length)throw Error("invalid route index")};
   if(!nodes.every(finite))throw Error("invalid route point");
   for(const [i,j] of edges){check(i);check(j);adj[i].push(j);adj[j].push(i)}
-  const heap:{i:number;cost:number}[]=[];
-  function relax(i:number,cost:number){
-    if(cost>=best[i])return;
-    best[i]=cost;
-    let k=heap.length;
-    heap.push({i,cost});
-    while(k>0){
-      const parent=(k-1)>>1;
-      if(heap[parent].cost<=cost)break;
-      heap[k]=heap[parent];k=parent;
-    }
-    heap[k]={i,cost};
-  }
-  for(const {node,lead} of sources){
-    check(node);
-    if(!Number.isFinite(lead)||lead<0)throw Error("invalid lead");
-    relax(node,lead);
-  }
-  while(heap.length){
-    const {i,cost}=heap[0],last=heap.pop()!;
-    if(heap.length){
-      let j=0;
-      while(2*j+1<heap.length){
-        let child=2*j+1;
-        if(child+1<heap.length&&heap[child+1].cost<heap[child].cost)child++;
-        if(heap[child].cost>=last.cost)break;
-        heap[j]=heap[child];j=child;
+  return (sources:{node:number;lead:number}[],limit=Infinity)=>{
+    if(!(limit>=0))throw Error("invalid distance limit");
+    const best=nodes.map(()=>Infinity);
+    const heap:{i:number;cost:number}[]=[];
+    function relax(i:number,cost:number){
+      if(cost>limit||cost>=best[i])return;
+      best[i]=cost;
+      let k=heap.length;
+      heap.push({i,cost});
+      while(k>0){
+        const parent=(k-1)>>1;
+        if(heap[parent].cost<=cost)break;
+        heap[k]=heap[parent];k=parent;
       }
-      heap[j]=last;
+      heap[k]={i,cost};
     }
-    if(cost===best[i])for(const k of adj[i])relax(k,cost+dist(nodes[i],nodes[k]));
-  }
-  return best;
+    for(const {node,lead} of sources){
+      check(node);
+      if(!Number.isFinite(lead)||lead<0)throw Error("invalid lead");
+      relax(node,lead);
+    }
+    while(heap.length){
+      const {i,cost}=heap[0],last=heap.pop()!;
+      if(heap.length){
+        let j=0;
+        while(2*j+1<heap.length){
+          let child=2*j+1;
+          if(child+1<heap.length&&heap[child+1].cost<heap[child].cost)child++;
+          if(heap[child].cost>=last.cost)break;
+          heap[j]=heap[child];j=child;
+        }
+        heap[j]=last;
+      }
+      if(cost===best[i])for(const k of adj[i])relax(k,cost+dist(nodes[i],nodes[k]));
+    }
+    return best;
+  };
 }
 
 const discretionaryPower=[
