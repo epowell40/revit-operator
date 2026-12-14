@@ -3,6 +3,7 @@ import { appliancePrecedent } from "./appliance_service.js";
 import { circulationAccess, circulationTargets } from "./circulation_access.js";
 import { reconcileOutletRoles, roomSide, routeDistances, typicalServiceOffsets } from "./general_power.js";
 import { plateConvention } from "./plate_convention.js";
+import { balanceAccess } from "./room_access.js";
 import { seatingAccess } from "./seating_access.js";
 import { stationReconciliation } from "./station_alignment.js";
 import { storageFrontage } from "./storage_frontage.js";
@@ -43,6 +44,9 @@ const route = z.strictObject({floor:key, cordFt:positive, contourFt:positive, sa
 const routeExamples = z.array(route.extend({
   available:count, halfReach:count, secondLocation:count
 })).max(100);
+const reach=z.strictObject({
+  samples:count.min(1), reached:count, worstFt:value.min(0), meanFt:value.min(0), farDoorFt:value.min(0)
+});
 const location = point.extend({id:key, full:z.array(count).max(20000), half:z.array(count).max(20000)});
 const routeSite=route.extend({
   samples:count.min(1).max(20000),
@@ -190,6 +194,12 @@ export const POWER_STUDIES = {
         uncovered:distances.flatMap((d,i)=>d>q.cordFt?[i]:[])
       };
     }),
+  room_access: study(
+    "Consider relocating one inferred low in a through room. Use both door approach areas and the same equal-area grid with obstacles and lead. Supply all inward unit door normals. Report sample count, count reached, longest, mean and farther door distance in feet for each supported station. Keep a dedicated, reserved or requested location. A null result keeps the existing layout.",
+    z.strictObject({
+      allowance:z.enum(["provisional","requested","dedicated"]), onlyService:flag,
+      doors:z.array(xy).max(32), current:reach, options:z.array(reach.extend({clear:flag})).max(1024)
+    }), balanceAccess),
   corridor_targets: study(
     "Equal-area routed samples. Contour is the full corridor perimeter including returns. Use distinct physical floors, same cord and lead convention. Available counts usable lows. HalfReach and secondLocation count samples reached at half cord or by two separate locations respectively.",
     z.strictObject({target:route, examples:routeExamples}),
