@@ -7,6 +7,7 @@ import { balanceAccess } from "./room_access.js";
 import { seatingAccess } from "./seating_access.js";
 import { stationReconciliation } from "./station_alignment.js";
 import { stationCapacity } from "./station_capacity.js";
+import { stationInventory } from "./station_inventory.js";
 import { storageFrontage } from "./storage_frontage.js";
 import { supportProgram } from "./support_program.js";
 import { fitSupportedSpan } from "./supported_span.js";
@@ -195,6 +196,12 @@ export const POWER_STUDIES = {
         uncovered:distances.flatMap((d,i)=>d>q.cordFt?[i]:[])
       };
     }),
+  station_inventory: study(
+    "One complete furniture group. Use unique scoped keys and zero-based results. Give each PC, table or printer its own row. Collapse only integral parts via componentOf. Distinguish hosting from product membership. Use the actual type label including monitor count. A table needs an identified source to classify its drive. Zero is a manual drive. Keep other accessories separate. Pass estimates to station_capacity as assumptions only and keep null quantities open.",
+    z.strictObject({products:z.array(z.strictObject({
+      key,role:z.enum(["computer","table","printer","component"]),label:key,componentOf:key.optional(),
+      motor:z.enum(["powered","manual"]).optional(),evidence:key.optional()
+    })).min(1).max(160)}),stationInventory),
   station_capacity: study(
     "One connected group of desks per item. Give independent plugs needed per device or group. Count computers, screens and powered furniture separately when warranted. Use estimate for assumptions, null for unknown quantity. Access means separate user-facing service. Scheduled positions need explicit evidence of usable outlets. Feeds and data offer none. Reserve assigned or restricted plugs. Include only compatible, same-side paths in feet. Complete requires an unobstructed route including vertical travel and furniture movement. Limit is usable cord after slack. Measured counts present endpoints on complete bounded paths for stated quantities. Potential is a separate scenario admitting estimates, draft outlets and candidate routes. Link triples use zero-based need, outlet and plug count. Unknown, excluded and mixed lists contain indices. Mixed flags multiple source labels for one need and requires review. Never infer electrical capacity or permission to combine sources from counts.",
     z.strictObject({
