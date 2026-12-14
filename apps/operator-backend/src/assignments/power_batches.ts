@@ -10,6 +10,19 @@ const digest=z.string().regex(/^[a-f0-9]{64}$/);
 const point=z.strictObject({x:z.number().min(-50000).max(50000),y:z.number().min(-50000).max(50000),
   aff:z.number().min(1).max(120),wall:id,comment:label,
   normal:z.tuple([z.number(),z.number()]).refine(([x,y])=>Math.abs(x*x+y*y-1)<=1e-6).optional()});
+// Immutable switch settings for the named annotation profile only. The
+// symbols have to be checked for these instance parameters in the actual
+// document. A printed branch hint does not create or validate a circuit.
+const graphics=z.strictObject({profile:z.literal('counter_54in'),aboveCounter:z.boolean(),
+  emergency:z.boolean(),usb:z.boolean()});
+const elevatedPoint=point.required({normal:true}).extend({graphics:graphics.optional()});
+function plateParameters(p:z.infer<typeof point> & {graphics?:z.infer<typeof graphics>}){
+  const common={Comments:p.comment};
+  if(!p.graphics)return common;
+  const g=p.graphics;
+  return {...common,'Counter 54in':g.aboveCounter?'1':'0',Emergency:g.emergency?'1':'0',
+    ...(g.usb?{'Text Side 1':'U'}:{})};
+}
 // Version 1 is retained for existing zero-datum fixtures. The model base
 // and the symbol for each version 2 batch come only from the sealed study.
 const groundStudy=z.strictObject({
@@ -23,7 +36,7 @@ const floorStudy=groundStudy.omit({symbol:true}).extend({
   levelModelZFt:z.number().min(-50000).max(50000),
   faceOrientation:z.literal('local_y_up'),
   batches:z.array(z.strictObject({
-    symbol:id,points:z.array(point.required({normal:true})).min(1).max(60)
+    symbol:id,points:z.array(elevatedPoint).min(1).max(60)
   })).min(1).max(32)
 });
 const study=z.discriminatedUnion('version',[groundStudy,floorStudy]);
@@ -76,13 +89,22 @@ export function resolvePowerBatch(tool:string,args:Record<string,unknown>,lookup
   if(tool!=='revit_call_tool'||!args.body||typeof args.body!=='object'||!Object.hasOwn(args.body,'power_plan'))return args;
   const request=command.safeParse(args),entry=lookup();
   if(!request.success||!entry||request.data.body.power_plan!==entry.key)throw Error('power_plan_request_invalid');
-  const {batch,dryRun}=request.data.body, {plan}=entry;
+  const {batch,dryRun}=request.data.body;
+  return {...args,body:preparePowerBatch(entry.plan,batch,dryRun)};
+}
+
+// Pure input to native family placement. Useful for inspecting a sealed
+// batch offline. No file access, authority, command routing or dispatch.
+export function preparePowerBatch(input:unknown,batch:number,dryRun:boolean){
+  const plan=study.parse(input);
+  id.parse(batch);
+  z.boolean().parse(dryRun);
   if(batch>plan.batches.length)throw Error('power_plan_batch_out_of_range');
   const {symbol,points,base}=batchFor(plan,batch-1);
-  return {...args,body:{familySymbolId:symbol,levelName:plan.level,viewId:plan.view,
+  return {familySymbolId:symbol,levelName:plan.level,viewId:plan.view,
     behavior:'bestEffort',dryRun,idempotency:{enabled:true,toleranceFt:0.01},
     instances:points.map(p=>({x:p.x,y:p.y,z:base+p.aff/12,coordinateMode:'absolute_model',maxHostProjectionFt:0.01,
       ...(plan.faceOrientation?{faceOrientation:plan.faceOrientation}:{}),
       ...(p.normal?{expectedFaceNormal:[...p.normal,0]}:{}),
-      hostElementId:plan.link,linkedHostElementId:p.wall,parameters:{Comments:p.comment}}))}};
+      hostElementId:plan.link,linkedHostElementId:p.wall,parameters:plateParameters(p)}))};
 }

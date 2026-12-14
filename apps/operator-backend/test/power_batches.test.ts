@@ -4,7 +4,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {registeredPowerPlan,resolvePowerBatch} from '../src/assignments/power_batches.js';
+import {preparePowerBatch,registeredPowerPlan,resolvePowerBatch} from '../src/assignments/power_batches.js';
 
 test('local power registration binds exact request, drawing, owner and pinned bytes',t=>{
  const dir=mkdtempSync(join(tmpdir(),'power-'));
@@ -93,6 +93,26 @@ test('local power registration binds exact request, drawing, owner and pinned by
  registered.levelModelZFt=0;
  delete registered.batches[0].points[0].normal;assert.equal(pin(),undefined);
  registered.batches[0].points[0].normal=[0,1];assert.ok(pin());
+ const point=registered.batches[1].points[0];
+ const signed={profile:'counter_54in',aboveCounter:true,emergency:false,usb:true};
+ point.graphics=signed;
+ const graphic=pin();assert.ok(graphic);
+ const saved=call({power_plan:graphic.key});
+ assert.deepEqual(preparePowerBatch(registered,2,true),saved);
+ for(const n of [0,3,NaN,1.4])assert.throws(()=>preparePowerBatch(registered,n,true));
+ assert.throws(()=>preparePowerBatch(registered,1,'true' as any));
+ assert.deepEqual(saved.instances[0].parameters,{'Comments':'desk','Counter 54in':'1','Emergency':'0','Text Side 1':'U'});
+ assert.throws(()=>call({power_plan:graphic.key,graphics:signed}),/power_plan_request_invalid/);
+ assert.throws(()=>call({power_plan:graphic.key,parameters:{Emergency:'1'}}),/power_plan_request_invalid/);
+ for(const illegal of [{...signed,profile:'other'},{...signed,emergency:1},{...signed,parameters:{}},
+   {...signed,branch:'A'},{...signed,usb:'X'},{aboveCounter:false},null]){
+   point.graphics=illegal;assert.equal(pin(),undefined);
+ }
+ point.graphics={...signed,aboveCounter:false,emergency:true,usb:false};
+ const red=pin();assert.ok(red);
+ assert.deepEqual(call({power_plan:red.key}).instances[0].parameters,
+   {'Comments':'desk','Counter 54in':'0','Emergency':'1'});
+ delete point.graphics;
  registered.faceOrientation='guess';assert.equal(pin(),undefined);
  const bad=raw.replace('"wall":44','"wall":44,"parameters":{}');
  writeFileSync(file,bad);env.OPERATOR_POWER_STUDY_SHA256=hash(bad);assert.equal(lookup(),undefined);
