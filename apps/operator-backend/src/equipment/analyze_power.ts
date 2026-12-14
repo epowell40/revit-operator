@@ -30,7 +30,7 @@ export function powerStudyGuidance(request:string, desktop:boolean) {
     "Find operator_analyze_power with tool search.";
   return [
     desktop ? "" : guidance, how,
-    "For a requested receptacle layout, use measured room faces, equipment and explicit design information first. The study can check room side, typical offsets, single-use matches, appliances, desk returns, plate markings, assembly support, seating, storage and routed cord reach. In a through room compare provisional door-side allowance against full room reach with room_access. Preserve requested and dedicated locations.",
+    "For a requested receptacle layout, use measured room faces, equipment and explicit design information first. The study can check room side, typical offsets, single-use matches, appliances, desk returns, plate markings, assembly support, seating, storage and routed cord reach. In a through room compare provisional door-side allowance against full room reach with room_access. Preserve requested and dedicated locations. Use station_capacity on complete desk groups. Distinguish floor feeds from usable outlets and separate powered furniture, computers, monitors, printers and user access. Count each available plug once.",
     "Send a method alone for its units and schema, then batch comparable rooms. Use readOperationId with a current operator.power-input.v1 survey to avoid transcribing coordinates. A null proposal leaves work unresolved. Stop at the supported scope and report concrete holds once. Verify actual placements separately."
   ].filter(Boolean).join(" ");
 }

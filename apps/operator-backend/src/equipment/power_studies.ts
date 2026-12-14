@@ -6,6 +6,7 @@ import { plateConvention } from "./plate_convention.js";
 import { balanceAccess } from "./room_access.js";
 import { seatingAccess } from "./seating_access.js";
 import { stationReconciliation } from "./station_alignment.js";
+import { stationCapacity } from "./station_capacity.js";
 import { storageFrontage } from "./storage_frontage.js";
 import { supportProgram } from "./support_program.js";
 import { fitSupportedSpan } from "./supported_span.js";
@@ -194,6 +195,16 @@ export const POWER_STUDIES = {
         uncovered:distances.flatMap((d,i)=>d>q.cordFt?[i]:[])
       };
     }),
+  station_capacity: study(
+    "One connected group of desks per item. Give independent plugs needed per device or group. Count computers, screens and powered furniture separately when warranted. Use estimate for assumptions, null for unknown quantity. Access means separate user-facing service. Scheduled positions need explicit evidence of usable outlets. Feeds and data offer none. Reserve assigned or restricted plugs. Include only compatible, same-side paths in feet. Complete requires an unobstructed route including vertical travel and furniture movement. Limit is usable cord after slack. Measured counts present endpoints on complete bounded paths for stated quantities. Potential is a separate scenario admitting estimates, draft outlets and candidate routes. Link triples use zero-based need, outlet and plug count. Unknown, excluded and mixed lists contain indices. Mixed flags multiple source labels for one need and requires review. Never infer electrical capacity or permission to combine sources from counts.",
+    z.strictObject({
+      needs:z.array(z.strictObject({key,tier:z.enum(["equipment","access"]),plugs:count.min(1).max(32).nullable(),estimate:flag,
+        required:z.enum(["normal","emergency"]).optional()})).min(1).max(48),
+      outlets:z.array(z.strictObject({key,tier:z.enum(["equipment","access","unspecified"]),
+        kind:z.enum(["duplex","quad","scheduled","feed","data"]),positions:count.min(1).max(32).optional(),
+        reserved:count.max(32),state:z.enum(["present","layout","unknown"]),source:hint})).max(96),
+      paths:z.array(z.strictObject({need:key,outlet:key,lengthFt:value.min(0),limitFt:positive.optional(),complete:flag})).max(512)
+    }),stationCapacity),
   room_access: study(
     "Consider relocating one inferred low in a through room. Use both door approach areas and the same equal-area grid with obstacles and lead. Supply all inward unit door normals. Report sample count, count reached, longest, mean and farther door distance in feet for each supported station. Keep a dedicated, reserved or requested location. A null result keeps the existing layout.",
     z.strictObject({
