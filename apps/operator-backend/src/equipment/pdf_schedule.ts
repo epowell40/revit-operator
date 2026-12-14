@@ -1,6 +1,18 @@
 import { buildPdfJsDocumentOptions, loadPdfJsForNode } from "../pdf/pdfjs_node.js";
 import type { Span } from "./schedule.js";
 
+type TextPosition = { str?: string; transform: number[]; width: number };
+type Viewport = { convertToViewportPoint: (x: number, y: number) => number[] };
+export function positionedText(viewport: Viewport, items: TextPosition[]) {
+  const spans: Span[] = [];
+  for (const item of items) {
+    if (!item.str?.trim()) continue;
+    const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+    spans.push([item.str.trim(), Math.round(x), Math.round(y), Math.round(item.width)]);
+  }
+  return spans;
+}
+
 /** The caller selects the document and one-based pages. Only their text is
  * decoded. PDF.js may take ownership of the supplied byte array. */
 export async function schedulePages(data: Uint8Array, requested: number[]) {
@@ -16,12 +28,7 @@ export async function schedulePages(data: Uint8Array, requested: number[]) {
       const page = await doc.getPage(n);
       try {
         const viewport = page.getViewport({ scale: 1 });
-        const spans: Span[] = [];
-        for (const item of (await page.getTextContent()).items) {
-          if (!item.str?.trim()) continue;
-          const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
-          spans.push([item.str.trim(), Math.round(x), Math.round(y), Math.round(item.width)]);
-        }
+        const spans = positionedText(viewport, (await page.getTextContent()).items);
         if (!spans.length) throw Error("No selectable text on page " + n);
         pages.set(n, spans);
       } finally {
