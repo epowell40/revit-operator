@@ -65,6 +65,34 @@ test('local power registration binds exact request, drawing, owner and pinned by
    registered.batches[1][0].normal=bad;assert.equal(pin(),undefined);
  }
  registered.batches[1][0].normal=[1,0];
+ // A level hosted above or below the model origin cannot use AFF as
+ // absolute Z. Neither a symbol nor the project elevation is caller-editable.
+ const elevated=JSON.parse(raw);
+ Object.assign(registered,{...elevated,version:2,faceOrientation:'local_y_up',levelModelZFt:130.75,
+   batches:[{symbol:90,points:[{...row,normal:[0,1]}]},{symbol:91,points:[{...row,aff:48,normal:[-1,0]}]}]});
+ assert.equal(pin(),undefined); // rejects ambiguous global symbol
+ delete registered.symbol;
+ const second=pin();assert.ok(second);
+ const projected=call({power_plan:second.key,batch:2});
+ assert.equal(projected.familySymbolId,91);
+ assert.equal(projected.instances[0].z,134.75);
+ assert.equal(projected.instances[0].coordinateMode,'absolute_model');
+ assert.deepEqual(projected.instances[0].expectedFaceNormal,[-1,0,0]);
+ assert.equal(call({power_plan:second.key,batch:1,dryRun:false}).instances[0].z,132.25);
+ for(const forbidden of [{levelModelZFt:0},{symbol:12},{points:[]},{z:5}]){
+  assert.throws(()=>call({power_plan:second.key,...forbidden}),/power_plan_request_invalid/);
+ }
+ registered.levelModelZFt=-13;
+ const below=pin();assert.ok(below);
+ assert.throws(()=>call({power_plan:second.key}),/power_plan_request_invalid/);
+ assert.equal(call({power_plan:below.key}).instances[0].z,-9);
+ assert.throws(()=>call({power_plan:below.key,batch:3}),/power_plan_batch_out_of_range/);
+ for(const invalid of [null,undefined,true,'100',1e6]){
+   registered.levelModelZFt=invalid;assert.equal(pin(),undefined);
+ }
+ registered.levelModelZFt=0;
+ delete registered.batches[0].points[0].normal;assert.equal(pin(),undefined);
+ registered.batches[0].points[0].normal=[0,1];assert.ok(pin());
  registered.faceOrientation='guess';assert.equal(pin(),undefined);
  const bad=raw.replace('"wall":44','"wall":44,"parameters":{}');
  writeFileSync(file,bad);env.OPERATOR_POWER_STUDY_SHA256=hash(bad);assert.equal(lookup(),undefined);
