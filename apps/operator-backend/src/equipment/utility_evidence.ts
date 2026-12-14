@@ -20,15 +20,15 @@ export type Finding = {
 };
 
 const headers: [Service, RegExp][] = [
-  ["power", /^(?:(?:electrical|electric|elec|power)(?: supply| power| service| connection| load| rating| req| reqd| req d| required)?|v|vac|volts?|voltage|line voltage|supply voltage|electrical potential|electrical voltage|nominal voltage|(?:indoor |outdoor )?volts? phase (?:hz|hertz)|volts? (?:hertz|hz)|voltage v|volts? v|v ph hz|apparent load|full load amps|fla|mca|input watts|power watts|kw|kva)$/],
+  ["power", /^(?:(?:electrical|electric|elec|power)(?: supply| power| service| (?:connection|conn)(?: type)?| load| rating| req| reqd| req d| required)?|v|vac|volts?|voltage|conn plug(?: nema)?|(?:conn )?nema plug|plug nema|rated volts?|rated voltage|line voltage|supply voltage|electrical potential|electrical voltage|nominal voltage|(?:indoor |outdoor )?volts? phase (?:hz|hertz)|volts? (?:hertz|hz)|voltage v|volts? v|v ph hz|apparent load|full load amps|fl amps|amps|fla|mca|input watts|power watts|kw|kva)$/],
   ["data", /^(?:data|network|ethernet|rj ?45|lan|telecom)(?: jack| drop| outlet| connection| required)?$/],
-  ["ventilation", /^(?:ventilation|exhaust|exhaust air|supply air|return air|outside air|fresh air|airflow|air flow|cfm|oa|ea|sa)(?: required| connection| rate| flow| cfm)?$|^(?:min|max|design|minimum|maximum) (?:oa |supply |exhaust )?(?:cfm|airflow|air flow)$/],
+  ["ventilation", /^(?:ventilation|exhaust|exhaust air|supply air|return air|outside air|fresh air|airflow|air flow|cfm|oa|ea|sa)(?: required| connection| rate| flow| volume| cfm)?$|^(?:min|max|design|minimum|maximum) (?:oa |supply |exhaust )?(?:cfm|airflow|air flow)$/],
   ["hydronic", /^(?:hs hr|chw|chws|chwr|hhw|hhws|hhwr|chilled water|heating water|condenser water)(?: flow| connection| supply| return| gpm| size)?$/],
   ["coldWater", /^(?:cold water|domestic cold water|cw|dcw|c w)(?: supply| connection| size| required| gpm)?$/],
   ["hotWater", /^(?:hot water|domestic hot water|hw|dhw|h w)(?: supply| connection| size| required| gpm)?$/],
   ["treatedWater", /^(?:pure water|ro water|di water|purified water|treated water|ro di|deionized water)$/],
   ["water", /^(?:domestic )?water(?: supply| connection| required| service| req| reqd| req d| inlet)?$/],
-  ["waste", /^(?:drain|floor drain|drainage|indirect waste|sanitary|sanitary waste|waste|san|condensate drain)(?: required| connection| size| outlet)?$/],
+  ["waste", /^(?:drain|floor drain|drainage|direct waste|indirect waste|sanitary|sanitary waste|waste|san|condensate drain)(?: required| connection| size| outlet)?$/],
   ["steam", /^(?:steam|lps|hps|low pressure steam|high pressure steam)(?: supply| required| connection)?$/],
   ["compressedAir", /^(?:compressed air|instrument air|shop air)(?: connection| required)?$/],
   ["medicalGas", /^(?:med(?:ical)? gas(?:es)?|medical air|medical vacuum|oxygen|nitrous oxide)(?: required| outlet| connection)?$/],
@@ -44,7 +44,8 @@ function voltage(name: string, value: string): string | undefined {
   // Require a unit in prose. Bare numbers count only in explicit voltage fields.
   const withUnit = /(?:^|[^\d.,-])(\d{1,4}(?:\.\d+)?(?:\s*\/\s*\d{2,4})?)\s*(?:v(?:ac|dc)?|volts?)\b/i.exec(value);
   const bare = /^(?:v|vac|v ph hz|.*\bvolt(?:s|age)?(?: v| hz| hertz| phase (?:hz|hertz))?)$/.test(name)
-    ? /^(\d{1,4}(?:\.\d+)?)(?:\s*[/\-]\s*[13]\s*[/\-]\s*(?:50|60))?$/.exec(value) : null;
+    ? /^(\d{1,4}(?:\.\d+)?(?:\s*\/\s*\d{2,4})?)(?:\s*[/\-]\s*[13]\s*[/\-]\s*(?:50|60))?$/.exec(value) : null;
+  if (withUnit && /\b\d+(?:\.\d+)?\s*(?:v(?:ac|dc)?|volts?)\b/i.test(value.slice(withUnit.index + withUnit[0].length))) return;
   const level = (withUnit?.[1] ?? bare?.[1])?.replace(/\s/g, "");
   if (/\d\s*v(?:ac|dc)?\s*[-–/]\s*\d(?!\d*\s*hz\b)/i.test(value)) return;
   if (!level || !level.split("/").every(v => Number(v) > 0)) return;

@@ -1,3 +1,4 @@
+import { powerConnection } from "./power_connection.js";
 import { normalize, requirements, type Field } from "./utility_evidence.js";
 
 type Point = { x: number; y: number; z?: number };
@@ -106,7 +107,7 @@ export function inventory(input: Snapshot) {
       designation: get("desig", "designation", "equipment id", "equipment number", "type mark"),
       manufacturer: get("manufacturer"), model: get("model", "model number"),
       description: get("description"), phase: get("phase created"), demolished: get("phase demolished"),
-      workset: get("workset"), services: requirements(evidence)
+      workset: get("workset"), services: requirements(evidence), powerConnection: powerConnection(evidence)
     };
   });
   return { coverage: input.sourceCoverage, rows };
@@ -118,6 +119,6 @@ export function equipmentInventoryGuidance(request: string) {
   return [
     "Equipment inventory. Respect the requested scope. Check host, loaded links and unavailable sources. Keep link instance and element IDs together. Include mechanical equipment, plumbing fixtures, specialty, medical and electrical equipment where relevant.",
     "Use read-only native queries. Inspect each document’s placed instances, types, formatted values, connectors, phase, workset, system classification, manufacturer and model. GetLinkDocument and GetTotalTransform help compare linked examples in host coordinates. Never query a linked ID as a host ID. Split truncated reads by category. Count tag variants separately. A category or repeated tag is not a physical unit count.",
-    "Keep power/data, ventilation, hydronic, heat, plumbing and gas clues separate. Record raw ratings (including 120 V or 120V), CW, drain, CFM and remarks with source. Check table legends and exact room, tag and model before merging cut sheets. Distinguish X/yes, explicit no, conflicts and blank/zero/unknown. Ratings and notes alone do not authorize a connection. Report unavailable sources once, with bounded results, and stop when requested evidence is covered."
+    "Keep power/data, ventilation, hydronic, heat, plumbing and gas clues separate. Record raw ratings (including 120 V or 120V), CW, drain, CFM and remarks with source. Check legends, revision, room, full tag with suffix and model before merging. Distinguish field outlets, direct wiring, shared outlets and equipment fed through another item. Trace both ends. A missing connector does not rule out a service. Distinguish X/yes, explicit no, conflicts and blank/zero/unknown. Ratings and notes alone do not authorize a connection. Report unavailable sources once, with bounded results, and stop when requested evidence is covered."
   ].join("\n");
 }

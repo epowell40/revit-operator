@@ -1,3 +1,4 @@
+import { powerConnection } from "../src/equipment/power_connection.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { read, utils, write } from "xlsx";
@@ -91,4 +92,89 @@ test("same numeric IDs in different documents never share evidence", () => {
   assert.throws(() => inventory({ ...input, rows: [row, row] }), /Duplicate/);
   assert.equal(equipmentInventoryGuidance("place electrical fixtures"), "");
   assert.match(equipmentInventoryGuidance("Inventory equipment"), /Never query a linked ID as a host ID/);
+});
+
+test("distinguish direct, downstream and outlet evidence in a vendor workbook", () => {
+  const book = utils.book_new();
+  const data = [
+    ["Item #", "Conn. Type", "Volts", "RI Height", "Remarks"],
+    ["Kit-B", "DIRECT", "120/208 V", '10"', "From floor to serve items #5 & #7"],
+    ["5", "RECEPT.", "120 V", '0"', "Serviced thru item #Kit-B"],
+    ["7", "RECEPT.", "115 V", '48"', "Powered through items #A-1 & 24"],
+    ["8", "RECEPT.", "120 V", '0"', "Powered thru various workroom outlets"],
+    ["9", "RECEPT.", "208 V", '4\' - 2"', "Verify rating with supplier"],
+  ];
+  utils.book_append_sheet(book, utils.aoa_to_sheet(data), "Connections");
+  const { rows } = readSchedule(book, "Connections")!;
+  const connection = rows.map(r => r.powerConnection);
+  assert.deepEqual(connection.map(c => c?.route), ["direct", "via equipment", "via equipment", "shared outlets", "outlet"]);
+  assert.deepEqual(connection[0]?.serves, ["5", "7"]);
+  assert.deepEqual(connection[1]?.via, ["KIT-B"]);
+  assert.deepEqual(connection[2]?.via, ["A-1", "24"]);
+  assert.deepEqual(connection.map(c => c?.roughInInches), [10, undefined, 48, undefined, 50]);
+  assert.ok(connection[1]?.sources.includes("Connections!E3"));
+  assert.match(schedulePreviews(book)[0].text, /via equipment/);
+});
+
+test("retain paired utility clues in equipment tables without counting dimensions as services", () => {
+  for (const [name, service] of [
+    ["Direct Waste Size", "waste"], ["Indirect waste size", "waste"], ["Exhaust volume", "ventilation"],
+    ["FL Amps", "power"], ["Electric Connection Type", "power"], ["Rated Volts", "power"]
+  ]) assert.equal(serviceFor(name), service);
+  for (const name of ["Drain height", "Hot water RI height", "Vent width", "Direct waste height", "Phase", "Pipe connection type"])
+    assert.equal(serviceFor(name), undefined);
+});
+
+test("guard mixed utility rows, ambiguous routing, competing heights and unqualified ratings", () => {
+  const p = f("Electric Connection Type", "RECEPT.");
+  assert.equal(powerConnection([f("Conn Type", "DIRECT"), f("Cold Water", "X")]), undefined);
+  assert.equal(powerConnection([f("Conn Type", "DIRECT"), f("Cold Water", "X"), f("Volts", "240")]), undefined);
+  assert.equal(powerConnection([f("FL Amps", "20 A"), f("Rated Volts", "115V")]), undefined);
+  for (const value of ["Not fed through item #B", "If serviced via item #P", "Serviced thru items #3-9",
+    "Powered thru item #9 or #10", "No outlet", "Hardwired only", "Supplied via panel"])
+    assert.equal(powerConnection([p, f("Notes", value)])?.route, "review", value);
+  for (const other of [f("Power", "No"), f("Electrical Conn.", "DIRECT"), f("Notes", "No power required")])
+    assert.equal(powerConnection([p, other])?.route, "review");
+  assert.equal(powerConnection([f("Notes", "Serviced thru item #B")]), undefined);
+  assert.deepEqual(powerConnection([f("Notes", "Powered through item #B.")])?.via, ["B"]);
+  for (const raw of ['0"', '1\'-13"', "100", "48 mm", "by others", '12" or 36"', ""])
+    assert.equal(powerConnection([p, f("RI Height", raw)])?.roughInInches, undefined);
+  assert.deepEqual(powerConnection([p, f("Remarks", "To serve items #12, 14, 16, & (2) duplex recept.")])?.serves, ["12", "14", "16"]);
+  assert.equal(powerConnection([f("Power connection", "DIRECT?")])?.route, "review");
+  assert.equal(powerConnection([f("Volts", "verify 1st"), f("Conn Type", "DIRECT")]), undefined);
+  assert.equal(powerConnection([f("Electric connection type", "DIRECT"), f("Conn Plug", "none")])?.route, "direct");
+  const fromFamily = powerConnection([p, f("Elec Conn RI Height", '4\' - 0"'), f("Electrical Remarks", "Serviced thru #ABC"),
+    f("Conn Plug NEMA", "L6-30P")]);
+  assert.equal(fromFamily?.route, "via equipment");
+  assert.equal(fromFamily?.roughInInches, 48);
+  assert.ok(fromFamily?.evidence.some(q => q.value === "L6-30P"));
+  const conflict = powerConnection([p, f("RI Height", '12"'), f("Power Rough-In Height", '48"')]);
+  assert.equal(conflict?.roughInInches, undefined);
+  assert.equal(conflict?.route, "review");
+  for (const n of ["120/208", "120 / 208 V"]) assert.equal(facts(f("Rated volts", n))[0]?.volts, "120/208");
+  for (const v of ["120 V or 240 V", "115V/208V"]) assert.equal(facts(f("Remarks", v))[0]?.volts, undefined);
+});
+
+test("same power routes for formatted family values, link summaries and anchored PDF rows", () => {
+  const row: Candidate = { id: 3, source: "host", category: "Equipment", family: "", type: "", name: "" };
+  const { rows: [a, b] } = inventory({
+    rows: [row, { ...row, source: "link", linkInstanceId: 99 }], rooms: [], levelMap: {},
+    sourceCoverage: { complete: true }, types: [], geometry: [],
+    instances: [{ id: 3, uniqueId: "h", parameterDetails: [
+      { name: "Power Connection", storageType: "String", value: "hardwired" },
+      { name: "RI height", storageType: "Double", value: 0.5 }
+    ] }],
+    linked: [{ sourceScopedId: "link:99:3", uniqueId: "l", parameters: { electricConnectionType: "CORD & PLUG" } }]
+  });
+  assert.equal(a.powerConnection?.route, "direct");
+  assert.equal(a.powerConnection?.roughInInches, undefined);
+  assert.equal(b.powerConnection?.route, "outlet");
+  assert.equal(b.powerConnection?.evidence[0].origin, "linked");
+  const r = readRegion(new Map<number, Span[]>([[1, [
+    ["A42", 1, 2, 5], ["DIRECT", 8, 2, 5], ["Supplied via item #B2", 22, 2, 5]
+  ]]]), { page: 1, anchor: [0, 0, 7, 4], tag: "A42", origin: "schedule", cells: [
+    { name: "Electrical Connection Type", box: [7, 0, 19, 4] }, { name: "Remarks", box: [19, 0, 55, 4] }
+  ] });
+  assert.deepEqual(r.powerConnection?.via, ["B2"]);
+  assert.equal(r.powerConnection?.sources[1], "p1 [19,0,55,4]");
 });

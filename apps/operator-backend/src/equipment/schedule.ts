@@ -1,3 +1,4 @@
+import { powerConnection } from "./power_connection.js";
 import { utils, type WorkBook } from "xlsx";
 import { normalize, requirements, serviceFor, type Field, type Service } from "./utility_evidence.js";
 
@@ -6,7 +7,8 @@ const isRemark = (s: string) => /^(?:notes?|remarks?|comments?|utilities|utility
 const roomHeader = /^(?:rm|room|room no|room number|room id|rm no|space number)$/;
 const tagHeader = /^(?:(?:equipment|equip|eq|item|device|fixture)(?: tag| id| no| number| mark| code| name)?|tag|mark|model number)$/;
 function record(tag: string, room: string, source: string, fields: Field[]) {
-  return { tag, room, source, fields, services: requirements(fields) };
+  const connection = powerConnection(fields);
+  return { tag, room, source, fields, services: requirements(fields), ...(connection ? { powerConnection: connection } : {}) };
 }
 type Entry = ReturnType<typeof record>;
 
@@ -63,13 +65,15 @@ export function schedulePreviews(book: WorkBook) {
     if (book.Workbook?.Sheets?.[book.SheetNames.indexOf(name)]?.Hidden) continue;
     const sheet = readSchedule(book, name, {}, 50);
     if (!sheet?.rows.length) continue;
-    const sample = sheet.rows.filter(row => Object.keys(row.services).length).slice(0, 6).map(row => {
+    const sample = sheet.rows.filter(row => row.powerConnection || Object.keys(row.services).length).slice(0, 6).map(row => {
       const signals = Object.entries(row.services).map(([service, f]) => [service, f.status,
         ...f.evidence.slice(0, 2).map(e => [e.source, e.name, e.value.slice(0, 90)])]);
-      return JSON.stringify([row.source, row.room, row.tag, signals]);
+      const c = row.powerConnection;
+      const route = c ? [{ route: c.route, via: c.via, serves: c.serves, roughInInches: c.roughInInches, sources: c.sources.slice(0, 4) }] : [];
+      return JSON.stringify([row.source, row.room, row.tag, signals, ...route]);
     });
     if (!sample.length) continue;
-    const text = ["Sample only. Check legend and original cells. Blank means unknown. Columns are cell, room, item, utility clues.", ...sample].join("\n");
+    const text = ["Sample only. Check legend and original cells. Blank means unknown. Columns are cell, room, item, utility clues and any power route.", ...sample].join("\n");
     out.push({ anchor: "Equipment sample · " + name + " · header row " + sheet.headerRow, text: text.length > 1800 ? text.slice(0, 1790) + "…" : text });
     if (out.length === 2) break;
   }
