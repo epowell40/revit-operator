@@ -135,14 +135,38 @@ export const POWER_STUDIES = {
       })).max(400)
     }), appliancePrecedent),
   worktop: study(
-    "One continuous desk return. Along and aff in inches measured relative to the reserved printer and finish floor. Supply independently compatible existing marks for each provisional duty. Never remove an explicit request.",
+    "One continuous desk return. Along and aff in inches measured relative to the reserved printer and finish floor. Supply compatible marks per provisional duty. Omit movement only for a confirmed fixed surface. For adjustable or uncertain desks pass movement, even if empty. List only accessible user outlets on a stationary return. Crossing for equipment needs evidence of both lead travel and drive provision at that exact mark. Preserve every explicit request and retained placeholder.",
     z.strictObject({
       target:office.extend({
-        singleWorktop:flag, placeholders:z.array(z.strictObject({
+        singleWorktop:flag,
+        movement:z.strictObject({
+          stationaryAccess:z.array(key).max(64).optional(),
+          coordinatedLow:z.strictObject({mark:key,leadEvidence:key,driveEvidence:key}).optional()
+        }).optional(),
+        placeholders:z.array(z.strictObject({
           key, duty:z.enum(["workstation","desk access"]), eligible:z.array(key).max(64)
         })).max(8)
       }), examples:z.array(office).max(256)
-    }), q => stationReconciliation(q.target,q.examples)),
+    }), ({target,examples}) => {
+      const result=stationReconciliation(target,examples);
+      const movement=target.movement;
+      if(!movement||!result)return result;
+      const access=movement.stationaryAccess??[];
+      const low=movement.coordinatedLow?.mark;
+      const eligible=(duty:string,id:string) => target.placeholders.some(p=>p.duty===duty&&p.eligible.includes(id))
+        && target.marks.some(m=>m.key===id&&m.assigned===undefined);
+      if(new Set(access).size!==access.length || access.some(id=>!eligible("desk access",id))
+        || (low!==undefined && (!eligible("workstation",low)||access.includes(low))))
+        throw Error("Check office movement evidence against unreserved candidates");
+      const retain:string[]=[], changes=[];
+      for(const change of result.changes) {
+        if(change.duty==="workstation" ? low===change.use : access.includes(change.use))
+          changes.push(change);
+        else retain.push(change.remove);
+      }
+      return {...result,changes,retain,review:retain.length?
+        "Keep local service. Check drive supply, travel and plug clearance. Do not assume a stationary return moves with the desk.":result.review};
+    }),
   plate: study(
     "Use only when the project legend defines a transverse bar as above counter. All heights in inches above finish floor. Explicit cross and height come from independent marks. Unknown worktop differs from a checked open wall.",
     z.strictObject({
