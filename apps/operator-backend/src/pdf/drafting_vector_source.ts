@@ -95,7 +95,15 @@ export async function inspectDraftingVectorSource(bytes: Uint8Array, input: Draf
     let state:GraphicsState={matrix:matrix(viewport.transform),lineWidth:1,strokeRgb:[0,0,0],fillRgb:[0,0,0],dash:[],dashPhase:0,lineCap:0,lineJoin:0,clipIds:[]};
     const stack:Array<{kind:"save"|"form";state:GraphicsState}>=[];
     let commands:PathCommand[]=[], current:PaperPoint|null=null, start:PaperPoint|null=null, pendingClip:boolean|null=null;
-    let segmentCount=0;
+    // A small crop on a dense sheet still has to traverse the full graphics
+    // state. Bound traversal separately from the geometry we materialize.
+    // Charge complete paint groups and all clips, never partial contours.
+    const focused=(region[2]-region[0])*(region[3]-region[1])<=viewport.width*viewport.height*.25;
+    const scanLimit=focused?1000000:200000;
+    let segmentCount=0, retained=0;
+    const retain=(n:number)=>{
+      if((retained+=n)>200000)throw Error("PDF path budget exceeded; source was not truncated");
+    };
     const paths:DraftingVectorPath[]=[], clips:DraftingVectorSource["clips"]=[], unsupported:DraftingVectorSource["unsupported"]=[], requirements=new Set<string>();
     const contours=(cmds:PathCommand[],key:string):DraftingVectorContour[]=>{
       const parts:PathCommand[][]=[];
@@ -105,7 +113,11 @@ export async function inspectDraftingVectorSource(bytes: Uint8Array, input: Draf
         return{id:id("contour",key+":"+i),commands:part,conservativeBounds:box,intersectsRegion:overlaps(box,region),crossesRegion:overlaps(box,region)&&!inside(box,region)};
       });
     };
-    const add=(command:PathCommand)=>{if(++segmentCount>200000)throw Error("PDF path budget exceeded; source was not truncated");commands.push(command);};
+    const add=(command:PathCommand)=>{
+      if(++segmentCount>scanLimit||commands.length>=200000)
+        throw Error("PDF path budget exceeded; source was not truncated");
+      commands.push(command);
+    };
     const colors=(args:any)=>{
       const v=Array.from(args.length===1&&(Array.isArray(args[0])||ArrayBuffer.isView(args[0]))?args[0]:args) as number[];
       if(v.length!==3||!v.every(n=>Number.isInteger(n)&&n>=0&&n<=255))throw Error("Unsupported PDF RGB representation");return v;
@@ -129,6 +141,7 @@ export async function inspectDraftingVectorSource(bytes: Uint8Array, input: Draf
           const b=Array.from(a[1]) as number[];if(b.length!==4||!b.every(finite)||b[0]>=b[2]||b[1]>=b[3])throw Error("Invalid form bounds");
           const p=[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]]].map(v=>transform(state.matrix,v[0],v[1]));
           const cs:PathCommand[]=[{kind:"move",point:p[0]},...p.map((pt,j)=>({kind:"line" as const,start:pt,end:p[(j+1)%4]}))];
+          retain(cs.length);
           const clipId=id("clip",i);clips.push({id:clipId,evenOdd:false,contours:contours(cs,"form:"+i)});state.clipIds.push(clipId);
         }continue;
       }
@@ -162,10 +175,15 @@ export async function inspectDraftingVectorSource(bytes: Uint8Array, input: Draf
       if(paintOps.has(fn)){
         const paint=paintOps.get(fn);
         if(paint?.close&&current&&start){add({kind:"close",start:current,end:start});current=start;}
-        const parts=contours(commands,String(i));
+        // Test the complete control hull before allocating ids for off-crop
+        // contours. Never discard clip state, even for an off-page clip.
+        const groupBounds=commands.length?bounds(commands.flatMap(commandPoints)):null;
+        const parts=pendingClip!==null||groupBounds&&overlaps(groupBounds,region)
+          ?contours(commands,String(i)):[];
+        if(pendingClip!==null||paint&&parts.some(p=>p.intersectsRegion))retain(commands.length);
         if(paint&&parts.some(p=>p.intersectsRegion)){
           const {close,...publicPaint}=paint;
-          paths.push({id:id("path",i),operatorIndex:i,contours:parts,paint:publicPaint,style:structuredClone(state),conservativeBounds:bounds(commands.flatMap(commandPoints))});
+          paths.push({id:id("path",i),operatorIndex:i,contours:parts,paint:publicPaint,style:structuredClone(state),conservativeBounds:groupBounds!});
           if(parts.some(p=>p.crossesRegion))requirements.add("clip_crossing_contours_to_selected_region");
           if(state.clipIds.length)requirements.add("apply_source_clipping_before_native_conversion");
           const m=state.matrix,sx=Math.hypot(m[0],m[1]),sy=Math.hypot(m[2],m[3]);

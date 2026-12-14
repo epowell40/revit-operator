@@ -160,3 +160,27 @@ test("page/region/hash and paging bounds reject invalid requests",async()=>{
   const a=await inspect("10 10 m 20 20 l S");
   for(const [offset,limit]of[[-1,1],[0,0],[0,201],[0.5,1],[2,1]])assert.throws(()=>pageDraftingVectorSource(a,a.planSha256,"contours",offset,limit),/bounds|offset/);
 });
+
+test("focused inspection can cross dense off-crop paths and retain full selected groups and clip state",async()=>{
+  const other=("140 30 1 1 re ".repeat(1000)+"S\n").repeat(34);
+  const clip="q 0 0 180 98 re W n ";
+  const group="10 10 m 40 20 l 112 51 m 120 53 l S Q";
+  const region:[number,number,number,number]=[3,60,43,99];
+  const a=await inspect(clip+other+group,{region});
+  assert.equal(a.paths.length,1);
+  assert.equal(a.clips.length,1);
+  assert.deepEqual(a.paths[0]!.style.clipIds,[a.clips[0]!.id]);
+  assert.deepEqual(a.paths[0]!.contours.map(c=>c.intersectsRegion),[true,false]);
+  assert.equal(a.paths[0]!.contours[0]!.commands.length,2);
+  await assert.rejects(inspect(clip+other+group),/path budget/);
+});
+
+test("a small crop does not permit excessive off-crop scanning or a single oversized path",async()=>{
+  const region:[number,number,number,number]=[2,66,41,98];
+  const rect="150 2 3 3 re ";
+  await assert.rejects(inspect((rect.repeat(1000)+"n\n").repeat(167),{region}),/path budget/);
+  await assert.rejects(inspect(rect.repeat(33334)+"S",{region}),/path budget/);
+  // Complete paint groups hit the retained limit independently of the scan cap.
+  const selected="10 20 m "+"12 23 l 10 20 l ".repeat(500)+"S\n";
+  await assert.rejects(inspect(selected.repeat(200),{region}),/path budget/);
+});
