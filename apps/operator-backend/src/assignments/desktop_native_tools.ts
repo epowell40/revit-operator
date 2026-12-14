@@ -1,3 +1,5 @@
+import {powerScope} from '../equipment/power_scope.js';
+import {POWER_SURVEY_TOOL} from '../equipment/power_survey.js';
 import {powerStudyGuidance} from '../equipment/analyze_power.js';
 import {powerPlanGuidance,registeredPowerPlan,resolvePowerBatch} from './power_batches.js';
 import {createHash} from 'node:crypto';
@@ -93,7 +95,7 @@ function resolve(binding:AssignmentKernelBindingInputV2,responseId?:string) {
   return resolved;
 }
 
-export function desktopNativeModelTools(tools:Tool[]) {
+export function desktopNativeModelTools(tools:Tool[],request="") {
   // The general read/write executor is a primary drafting capability. Keep its
   // current host schema and SDK instructions in Responses.tools, outside the
   // compacted conversation. Only expose it when present in this same catalog;
@@ -104,7 +106,8 @@ export function desktopNativeModelTools(tools:Tool[]) {
   // alias of the owner's existing evidence reader, in every execution turn.
   // Without the direct executor preserve the existing eager interface.
   const supplemental=new Set(['operator_evaluate_assignment_criteria','operator_retrieve_evidence']);
-  const result=tools.filter(tool=>(tool.deferLoading!==true||tool.name==='operator_run_dynamic_revit_program'||directExecutor&&['operator_manage_work_plan','revit_search_tools','revit_call_tool'].includes(tool.name))
+  const survey=directExecutor && !!powerScope(request);
+  const result=tools.filter(tool=>(tool.deferLoading!==true||survey&&tool.name===POWER_SURVEY_TOOL.name||tool.name==='operator_run_dynamic_revit_program'||directExecutor&&['operator_manage_work_plan','revit_search_tools','revit_call_tool'].includes(tool.name))
     &&!(directExecutor&&supplemental.has(tool.name))).map(tool=>({type:'function',name:PREFIX+tool.name,
     description:tool.description,parameters:tool.inputSchema,strict:false}));
   result.push({type:'function',name:PREFIX+'invoke',strict:false,
@@ -152,7 +155,7 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
   const catalog=await runtime.getDynamicToolNamespace();
   const current=resolve(binding); // Catalog startup may have overlapped Pause or generation change.
   return {schema:'operator.desktop-native-tools.v1',execution_mode:current.snapshot.spec.execution_policy?.mode??null,
-    tools:[...desktopNativeModelTools(catalog.tools),...(requestsNewProject(current.snapshot.spec)?[NEW_DOCUMENT_HANDOFF_TOOL]:[])],
+    tools:[...desktopNativeModelTools(catalog.tools,current.snapshot.spec.source_user_request),...(requestsNewProject(current.snapshot.spec)?[NEW_DOCUMENT_HANDOFF_TOOL]:[])],
     guidance:[
       'You are the sole execution agent. Use native__ tools for native work and tracked SaveAs/file inspection, UI tools for interaction and independent review_current_work for appearance. Keep the whole request here; no execution-agent handoffs.',
       'Preserve the existing startup view and framing on edits to an existing model. Review the requested changes and proceed to the authorized save once those checks are satisfied. A separate copy alone calls for no opening-view inspection or configuration. For newly drafted deliverables or an explicit opening-view request, use supported native view settings when needed to provide useful framing while preserving the requested visible scope. StartingViewSettings chooses the opening view. SaveAs PreviewViewId controls the thumbnail. Use native view state to check framing that needs to persist after reopen.',

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assemblyOutlets } from "./assembly_outlets.js";
 import { appliancePrecedent } from "./appliance_service.js";
 import { circulationAccess, circulationTargets } from "./circulation_access.js";
 import { corridorLayout } from "./corridor_layout.js";
@@ -105,6 +106,20 @@ const office = z.strictObject({
 const service = z.strictObject({room:key, familyType:key, use:key});
 
 export const POWER_STUDIES = {
+  assembly_outlets: study(
+    "One complete, measured assembly. First separate front and reverse using face normals and room probes at each member. Supply the served front room, scoped member keys, measured local x, depth and z in inches. Exclude blanks, switches, data and bed locators. Use explicit kind for a full receptacle, unresolved for uncertain units, contact for a component, parent only for a nested receptacle's individual contacts. Only pair loose contacts of the same pattern using a measured or documented duplex spacing, axis and tolerance in inches. Verify kind against a detail. Use unknown for unresolved supplies. Emergency does not establish critical. A type mismatch needs reconciliation. Output indices are zero-based. Front plates and nominal plug positions are separate design counts. Inferred pairs, even at the requested count, establish neither installed service, hospital grade nor code compliance.",
+    z.strictObject({
+      room:key, selectedType:key.optional(), requestedType:key.optional(),
+      patterns:z.array(z.strictObject({
+        key,axis:z.enum(["vertical","horizontal"]), spacing:positive.max(12), tolerance:height.max(2)
+      })).max(16),
+      parts:z.array(z.strictObject({
+        key, side:z.enum(["front","back","unknown"]), room:key.nullable(),
+        kind:z.enum(["contact","single","duplex","quad","unresolved"]),
+        source:z.enum(["normal","emergency","critical","unknown"]),
+        x:value,depth:value,z:value,parent:key.optional(),pattern:key.optional()
+      })).max(120)
+    }), assemblyOutlets),
   room_side: study(
     "Feet. Use ordered room boundaries including holes and physical device origin. Calibrate the physical body direction first. Omit body if unknown. Keep conflicting probes unresolved.",
     z.strictObject({

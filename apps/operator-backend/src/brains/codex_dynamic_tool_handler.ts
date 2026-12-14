@@ -69,6 +69,7 @@ import {
 } from "../assignments/assignment_kernel_v2_progress.js";
 import { assignmentWorkBudgetStatusV2,defaultAssignmentWorkBudgetV2 } from "../assignments/assignment_work_allowance_v2.js";
 import { ANALYZE_POWER_TOOL } from "../equipment/analyze_power.js";
+import { POWER_SURVEY_TOOL, expandPowerSurvey, surveyTools } from "../equipment/power_survey.js";
 import { assignmentKernelV2ForBinding } from "../assignments/assignment_kernel_v2_factory.js";
 import { deriveProgressGapsV2,decideAssignmentProgressV2,assignmentNativeReadbackResourceBlockerV2,sameAssignmentBindingV2 } from "../domain/assignment-kernel/index.js";
 import { reconcileCanonicalToolVerification } from "../teammate_verification_state.js";
@@ -275,6 +276,33 @@ export async function handleCodexDynamicToolCall(runtime: CodexMcpToolRuntime, r
   if(peekDesktopHelperReturnV1(runtime,params.turnId)){
     runtime.queueAssignmentKernelV2TurnStop(params.turnId,DESKTOP_HELPER_RETURN_REASON);
     return {contentItems:[{type:'inputText',text:'Scoped helper return is retained; no further helper tool was dispatched. The desktop owner must consume the report after provider drain.'}],success:false};
+  }
+  if (params.tool===POWER_SURVEY_TOOL.name) {
+    // Resolve to exactly one ordinary native read *before* admission. The
+    // executor still owns validation, quarantine, authorization, assignment
+    // state, operation history and result handling. No separate read channel.
+    let read:ReturnType<typeof expandPowerSurvey>;
+    try {
+      if (!v2Binding || !v2Snapshot || hostBoundary!==undefined ||
+          teammateLoopSessionIdForOwner(runtime,params.turnId)!==sessionId ||
+          !teammateLoopHasBoundTurn(runtime,params.turnId) || teammateLoopIsConversationForOwner(runtime,params.turnId))
+        throw Error("Power survey requires the current model task and turn.");
+      read=expandPowerSurvey(params.arguments);
+      const catalog=await runtime.getDynamicToolNamespace();
+      const live=runtime.assignmentKernelV2Binding(params.turnId,sessionId);
+      const current=live ? assignmentKernelV2ForBinding(live)?.snapshot : null;
+      if (!live || !current || !sameAssignmentBindingV2(live,v2Binding) ||
+          !sameAssignmentBindingV2(current.current_binding,v2Binding) || live.session_id!==sessionId ||
+          !teammateLoopHasBoundTurn(runtime,params.turnId) || teammateLoopSessionIdForOwner(runtime,params.turnId)!==sessionId ||
+          teammateLoopIsConversationForOwner(runtime,params.turnId) || current.terminal || current.completion_proposal ||
+          current.execution_control?.state==="paused" || ["awaiting_user_input","awaiting_user_review"].includes(current.outcome) ||
+          findInterruptedAutoGoalForSession(sessionId) || !surveyTools(catalog.tools).length ||
+          !catalog.tools.some((t:{name:string})=>t.name===POWER_SURVEY_TOOL.name))
+        throw Error("No active power survey and native executor available for this turn.");
+    } catch(error) {
+      return {success:false,contentItems:[{type:"inputText",text:error instanceof Error ? error.message : "Power survey unavailable"}]};
+    }
+    return handleCodexDynamicToolCall(runtime,{...request,params:{...params,tool:"operator_run_dynamic_revit_program",arguments:read}});
   }
   const boundArguments = bindCanonicalAssignmentToolArguments(params.tool, params.arguments ?? {}, {
     session_id: sessionId,

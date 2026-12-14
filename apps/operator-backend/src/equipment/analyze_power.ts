@@ -1,3 +1,4 @@
+import { powerScope, surveyGuidance } from "./power_scope.js";
 import { generalPowerGuidance } from "./general_power.js";
 import { POWER_STUDIES } from "./power_studies.js";
 
@@ -24,14 +25,18 @@ export const ANALYZE_POWER_TOOL = {
 } as const;
 
 export function powerStudyGuidance(request:string, desktop:boolean) {
+  const scope=powerScope(request);
+  const survey=surveyGuidance(request,desktop);
+  if (scope==="televisions" || scope==="equipment") return survey;
   const guidance=generalPowerGuidance(request);
-  if (!guidance) return "";
+  if (!guidance) return survey;
   const how=desktop ? "Use native__describe_tool then native__invoke for operator_analyze_power." :
     "Find operator_analyze_power with tool search.";
   return [
-    desktop ? "" : guidance, how,
+    survey, desktop ? "" : guidance, how,
+    "Start with explicit requirements and equipment for the entire scope. For clinical work account by bed and use assembly_outlets for measured repeated units. Keep plate counts, plug positions and verified circuits separate. Check the selected type against the intended variant, each face against its served room and power sources against the criterion. A generic emergency mark is not proof of critical-branch service. Group identical conflicts once with the affected IDs. Preserve open duties even if the room total looks good. Then cover workstations and ordinary needs. For discretionary choices explain the reason and accept workable alternatives. Do not spend the remaining run refining corridor location, redundancy or density unless asked. Stop after a bounded verification and report unresolved service.",
     "For a requested receptacle layout, use measured room faces, equipment and explicit design information first. The study can check room side, typical offsets, single-use matches, appliances, desk returns, plate markings, assembly support, seating, storage and routed cord reach. In a through room compare provisional door-side allowance against full room reach with room_access. Preserve requested and dedicated locations. Use station_inventory on complete desk groups before station_capacity. For fixed counters use worktop_paths to check measured openings and intervening panels before proposing paths to lower outlets. Treat each path as provisional. Distinguish floor feeds from usable outlets and separate powered furniture, computers, monitors, printers and user access. Count each available plug once. For a moving or uncertain desk, pass movement to worktop. Protect local service and check the travel envelope before consolidating.",
-    "For corridors, use corridor_layout with measured walkable loops and unreserved low wall options. Account for door cuts, obstacles and review surfaces. Compare nominal coverage and optional short runs separately. Avoid density quotas and chasing issued locations.",
+    "If the user requests detailed corridor analysis, use corridor_layout with measured walkable loops and unreserved low wall options. Account for door cuts, obstacles and review surfaces.",
     "Send a method alone for its units and schema, then batch comparable rooms. Use readOperationId with a current operator.power-input.v1 survey to avoid transcribing coordinates. A null proposal leaves work unresolved. Stop at the supported scope and report concrete holds once. Verify actual placements separately."
   ].filter(Boolean).join(" ");
 }

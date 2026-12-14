@@ -9,6 +9,7 @@ import { AssignmentKernelTurnLeaseRegistryV2, type AssignmentKernelTurnLeaseV2 }
 import type { AssignmentKernelTurnBindingV2 } from "../assignments/assignment_kernel_v2_factory.js";
 import type { AssignmentKernelOperationLeaseV2 } from "../assignments/assignment_kernel_v2_execution.js";
 import { McpInputValidator } from "./mcp_input_validation.js";
+import { POWER_SURVEY_TOOL, surveyTools } from "../equipment/power_survey.js";
 import { ANALYZE_POWER_TOOL } from "../equipment/analyze_power.js";
 import { analyzePowerInput } from "../assignments/power_read_input.js";
 import { assignmentKernelV2ForBinding } from "../assignments/assignment_kernel_v2_factory.js";
@@ -246,6 +247,7 @@ export class CodexMcpToolRuntime {
     assignmentKernelV2Binding?: AssignmentKernelTurnBindingV2;
     onMcpAccepted?: () => void;
   }): Promise<any> {
+    if (String(tool)===POWER_SURVEY_TOOL.name) throw Error("Power surveys require the host native executor.");
     if (String(tool)===ANALYZE_POWER_TOOL.name) throw Error("Power analysis only runs on the assignment host.");
     await this.ensureStarted();
     const client = this.client;
@@ -322,8 +324,8 @@ export class CodexMcpToolRuntime {
       type: "namespace",
       name: "revit_operator",
       description: "Use native Revit C# for custom reads and useful edit batches. Basic document, navigation, sheet/view creation and PDF export tools remain directly available. For saving, printing and other supported native operations, use revit_tool_doc and revit_call_tool with the exact route, including POST /revit/save-as, /revit/print or /revit/create-view. Supported native API and MCP tools remain available; retrieve other exact contracts on demand. Inspect actual results and correct remaining discrepancies. No separate execution strategy declaration or task-specific planning program is required. Existing authorization, settlement, review and task-completion rules still apply.",
-      tools: [READ_ATTACHMENT_TOOL, READ_OUTPUT_PDF_TOOL, ANALYZE_POWER_TOOL, ...listed.tools.filter(tool =>
-        tool.name !== ANALYZE_POWER_TOOL.name && tool.name !== READ_ATTACHMENT_TOOL.name && tool.name !== READ_OUTPUT_PDF_TOOL.name
+      tools: [READ_ATTACHMENT_TOOL, READ_OUTPUT_PDF_TOOL, ANALYZE_POWER_TOOL, ...surveyTools(listed.tools), ...listed.tools.filter(tool =>
+        tool.name !== POWER_SURVEY_TOOL.name && tool.name !== ANALYZE_POWER_TOOL.name && tool.name !== READ_ATTACHMENT_TOOL.name && tool.name !== READ_OUTPUT_PDF_TOOL.name
         && !(assignmentKernelV2Enabled(this.opts.spawnEnv)
           && ["operator_submit_read_completion", "operator_submit_noop_completion"].includes(tool.name))).map(tool => ({
         type: "function",
