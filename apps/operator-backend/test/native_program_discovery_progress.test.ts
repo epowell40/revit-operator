@@ -159,3 +159,77 @@ test('power study reuses only the named same-task read and never exposes source 
     (e:any)=>!e.message.includes("raw-private-field"));
  }
 }));
+
+// Exercise the real read resolver with synthetic, source-bound receipts.
+function sampleCorridor() {
+ const tag="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+ const seen:number[]=[];
+ const add=(v:number)=>{
+   let i=seen.indexOf(v);
+   if(i===-1)i=seen.push(v)-1;
+   return tag.charAt(i>>6)+tag.charAt(i%64);
+ };
+ const loops=[[[0,0],[80,0],[80,8],[0,8]], [[21.13,3],[26,3],[26,5],[21.13,5]]];
+ const sites=Array.from({length:480},(_,i)=>({
+   id:"site-"+i,x:i*.15625+.1,y:0,nx:0,ny:1,aff:18,
+   use:i===0?"fixed":i%2?"clear":"review"
+ }));
+ const meta={floor:"trial",cordFt:50,allowReview:true,convenience:true,offset:[0.25,0]};
+ const order=[...loops.flat(2), ...sites.flatMap(p=>[p.x,p.y,p.nx,p.ny,p.aff])].map(add).join("");
+ const bytes=Buffer.alloc(seen.length*8);
+ seen.forEach((v,j)=>bytes.writeDoubleLE(v,j*8));
+ const surveyV1={values:bytes.toString("base64"),order,ids:sites.map(s=>s.id),
+   roles:sites.map(s=>s.use.charAt(0)).join(""),rings:loops.map(r=>r.length)};
+ return {
+   regular:{method:"corridor_layout",items:[{...meta,loops,sites}]},
+   packet:{schema:"operator.power-input.v1",method:"corridor_layout",items:[{...meta,surveyV1}]}
+ };
+}
+test("compact corridor read preserves measurements, roles and ring holes",()=>workspace(()=>{
+ const {regular,packet}=sampleCorridor();
+ const text=JSON.stringify(packet);
+ assert.ok(JSON.stringify(regular).length>32768 && text.length<32768);
+ const args={method:packet.method,readOperationId:"path"};
+ const fixture=read(initial(),"path",[apiA],{output:text});
+ const help:any=analyzePowerInput({method:packet.method},()=>null);
+ assert.match(help.retainedSurvey.csharp,/static string PackCorridor\(/);
+ const direct:any=analyzePowerInput(regular,()=>null);
+ const actual:any=analyzePowerInput(args,()=>fixture);
+ assert.deepEqual(actual,{...direct,readOperationId:"path"});
+ assert.equal(actual.rows[0].before.points,1);
+ const whole=structuredClone(regular);
+ whole.items[0]!.loops.pop();
+ assert.ok((analyzePowerInput(whole,()=>null) as any).rows[0].before.samples>direct.rows[0].before.samples);
+ // Only the retained route accepts the compact format.
+ assert.throws(()=>analyzePowerInput({method:packet.method,items:packet.items},()=>null));
+ const stale=structuredClone(fixture);
+ stale.input_invalidated_operation_ids=["path"];
+ assert.throws(()=>analyzePowerInput(args,()=>stale),/current completed/);
+ assert.throws(()=>analyzePowerInput({...args,shared:{}},()=>fixture),/current completed/);
+ assert.throws(()=>analyzePowerInput({...args,method:"corridor"},()=>fixture),/current completed/);
+}));
+
+test("compact corridor packets cannot override normal study limits or supply partial geometry",()=>workspace(()=>{
+ const {packet}=sampleCorridor();
+ const edits=[
+   (q:any)=>q.order=q.order.slice(2), (q:any)=>q.order="//"+q.order.slice(2),
+   (q:any)=>q.order="?A"+q.order.slice(2), (q:any)=>q.rings=[2048,4],
+   (q:any)=>q.rings[0]=4.5, (q:any)=>q.roles=q.roles.slice(1),
+   (q:any)=>q.roles="X"+q.roles.slice(1), (q:any)=>q.ids[0]=q.ids[1],
+   (q:any)=>q.ids[0]="  bad", (q:any)=>q.values+="!", (q:any)=>q.unused=true,
+   (q:any)=>{const b=Buffer.from(q.values,"base64");b.writeDoubleLE(NaN);q.values=b.toString("base64");},
+   (q:any)=>{const b=Buffer.from(q.values,"base64");b.writeDoubleLE(1e10);q.values=b.toString("base64");},
+   (q:any)=>q.values=Buffer.concat([Buffer.from(q.values,"base64"),Buffer.alloc(8)]).toString("base64"),
+   (q:any,r:any)=>r.sites=[], (q:any,r:any)=>r.loops=[], (q:any,r:any)=>r.cordFt=-1,
+   (q:any,r:any)=>r.readOperationId="not-an-id", (q:any,r:any,p:any)=>p.shared={},
+   (q:any,r:any,p:any)=>p.items.push(r)
+ ];
+ for(const [j,edit]of edits.entries()){
+   const copy=structuredClone(packet);const row=copy.items[0]!;
+   edit(row.surveyV1,row,copy);
+   const id="compact-"+j;
+   const fixture=read(initial(),id,[apiA],{output:JSON.stringify(copy)});
+   assert.throws(()=>analyzePowerInput({method:copy.method,readOperationId:id},()=>fixture),
+     (e:any)=>!e.message.includes("not-an-id")&&!e.message.includes("site-"),String(edit));
+ }
+}));
