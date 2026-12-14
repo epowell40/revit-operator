@@ -65,6 +65,31 @@ function outline(loops:Pair[][]) {
   return {edges,touches};
 }
 
+/** Checks a single simple outline using the same closed-edge convention.
+ * Keep all coordinates in one unit. Touching an edge is an intersection. */
+export function planBoundary(ring:Pair[]) {
+  const {edges}=outline([ring]);
+  const intersectsEdge=(a:XY,b:XY)=>edges.some(e=>meet(a,b,e));
+  function inside(p:XY) {
+    return interior(edges,p);
+  }
+  return {
+    inside,
+    encloses:(a:XY,b:XY)=>inside(a) && !intersectsEdge(a,b),
+    intersects:(a:XY,b:XY)=>inside(a) || intersectsEdge(a,b)
+  };
+}
+
+function interior(row:Edge[],p:XY) {
+  let hit=false;
+  for(const e of row){
+    if(meet(p,p,e))return false;
+    const {a,b}=e;
+    if((a.y>p.y)!==(b.y>p.y) && p.x<a.x+(p.y-a.y)*(b.x-a.x)/(b.y-a.y))hit=!hit;
+  }
+  return hit;
+}
+
 /** A one-foot grid with an explicit offset in model coordinates. Closed
  * segments that graze a corner are deliberately excluded. Preserve isolated
  * samples. A pocket smaller than the grid can still be missed. */
@@ -92,13 +117,7 @@ export function corridorGrid(loops:Pair[][], offset:Pair=[0,0]) {
   function inside(p:XY) {
     const row=boundaries(Math.floor(p.y));
     use(row.length);
-    let hit=false;
-    for(const e of row){
-      if(meet(p,p,e))return false;
-      const {a,b}=e;
-      if((a.y>p.y)!==(b.y>p.y) && p.x<a.x+(p.y-a.y)*(b.x-a.x)/(b.y-a.y))hit=!hit;
-    }
-    return hit;
+    return interior(row,p);
   }
   if(!offset.every(t=>Number.isFinite(t)&&t>=0&&t<1))throw Error("Invalid sample grid offset");
   const x0=minX+.5+offset[0],y0=minY+.5+offset[1];

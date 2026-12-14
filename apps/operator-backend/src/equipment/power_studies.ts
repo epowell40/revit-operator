@@ -12,6 +12,7 @@ import { stationInventory } from "./station_inventory.js";
 import { storageFrontage } from "./storage_frontage.js";
 import { supportProgram } from "./support_program.js";
 import { fitSupportedSpan } from "./supported_span.js";
+import { worktopPaths } from "./worktop_paths.js";
 
 // Keep the advertised tool small. Describe and validate each method from the
 // same closed schema. Units at this boundary match the source calculations.
@@ -227,6 +228,16 @@ export const POWER_STUDIES = {
       key,role:z.enum(["computer","table","printer","component"]),label:key,componentOf:key.optional(),
       motor:z.enum(["powered","manual"]).optional(),evidence:key.optional()
     })).min(1).max(160)}),stationInventory),
+  worktop_paths: study(
+    "One continuous fixed worktop. All XY pairs and heights are local inches, same datum. Supply exterior outline without repeated vertices, thickness via topIn and undersideIn, and riseIn from the top to the upper test path. Supply supported equipment exit projections, observed openings (insert means a fitting to verify), inward outlet unit vectors, and other solid obstructions as vertical prisms. Include intervening decks and dividers, not the pierced top or outlet host. Omit reserved outlets. Route horizontally to an opening, vertically to outlet AFF, then to its front. Optional limitFt is usable cord after slack. Routes are [equipment, outlet, opening, lengthFt] with zero-based indices and rounded-up lengths. Pending and outside index equipment, blocked indexes openings with no lower route. Candidates only. Use compatible links as incomplete paths in station_capacity once across the entire group. Check shared passage and accessories separately. No route does not prove infeasibility.",
+    z.strictObject({
+      topIn:positive, undersideIn:positive,riseIn:height,
+      outline:z.array(xy).min(3).max(512),
+      equipment:z.array(z.strictObject({key,at:xy,limitFt:positive.optional()})).max(32),
+      openings:z.array(z.strictObject({key,at:xy,passage:z.enum(["opening","insert","closed"])})).max(24),
+      outlets:z.array(z.strictObject({key,at:xy,inward:xy,affIn:height})).max(48),
+      blocks:z.array(z.strictObject({lowIn:value,highIn:value,outline:z.array(xy).min(3).max(256)})).max(48)
+    }), worktopPaths),
   station_capacity: study(
     "One connected group of desks per item. Give independent plugs needed per device or group. Count computers, screens and powered furniture separately when warranted. Use estimate for assumptions, null for unknown quantity. Access means separate user-facing service. Scheduled positions need explicit evidence of usable outlets. Feeds and data offer none. Reserve assigned or restricted plugs. Include only compatible, same-side paths in feet. Complete requires an unobstructed route including vertical travel and furniture movement. Limit is usable cord after slack. Measured counts present endpoints on complete bounded paths for stated quantities. Potential is a separate scenario admitting estimates, draft outlets and candidate routes. Link triples use zero-based need, outlet and plug count. Unknown, excluded and mixed lists contain indices. Mixed flags multiple source labels for one need and requires review. Never infer electrical capacity or permission to combine sources from counts.",
     z.strictObject({
