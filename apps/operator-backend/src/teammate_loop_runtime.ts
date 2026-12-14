@@ -513,7 +513,7 @@ function classifyMcpCall(toolValue: unknown, argsValue: unknown): PendingCall {
   const operation = operationFor(tool, args);
   const expected_values = [...expectedPostconditionValuesV2(args, operation !== "create", { tool })];
   const call = (effect: Effect, signaturePath = tool): PendingCall => ({ effect, signature: actionSignature(signaturePath, args), path: tool, target_tokens, principal_target_tokens, expected_values, operation, raw_body: args });
-  if (isTeammateDiscoveryTool(tool)) return call("discovery");
+  if (tool === "operator_analyze_power" || isTeammateDiscoveryTool(tool)) return call("discovery");
   // Durable EvidenceRef expansion is a bounded certified host read. It neither
   // calls Revit nor creates fresh truth or consumes the Revit discovery budget.
   if (tool === "operator_retrieve_evidence") return call("evidence_read");
@@ -1153,6 +1153,11 @@ export function teammateLoopSessionIdForOwner(owner: object, turnIdValue: unknow
   if (!state) return null;
   const separator = state.key.lastIndexOf("::");
   return separator >= 0 ? state.key.slice(0, separator) : null;
+}
+
+/** The pure planning boundary may not borrow an unbound or adjacent turn. */
+export function teammateLoopHasBoundTurn(owner:object, turn:unknown):boolean {
+  return typeof turn==="string" && !!statesByOwner.get(owner)?.by_turn.has(turn);
 }
 
 export function teammateLoopIsConversationForOwner(owner: object, turnId: unknown): boolean { return ownerState(owner, turnId)?.contract.turn_kind === "conversation"; }

@@ -1,0 +1,77 @@
+import { generalPowerGuidance } from "./general_power.js";
+import { POWER_STUDIES } from "./power_studies.js";
+
+const limit = 64;
+const bytes = 256 * 1024;
+const replyLimit = 24 * 1024;
+type Method = keyof typeof POWER_STUDIES;
+type Row = Record<string,unknown>;
+
+export const ANALYZE_POWER_TOOL = {
+  type: "function",
+  name: "operator_analyze_power",
+  deferLoading: true,
+  description: "Compute preliminary receptacle layout options from your supplied observations. Send method alone once for exact item schema and units. Then batch independent items in order. Common fields may go in shared and must be absent from each item. Up to 64 items and 256 KiB expanded. No model access, edits, circuit design, code check or verification. Keep explicit duties and unresolved conflicts visible.",
+  inputSchema: {
+    type: "object", additionalProperties: false, required: ["method"],
+    properties: {
+      method:{type:"string", enum:Object.keys(POWER_STUDIES)},
+      shared:{type:"object", maxProperties:24},
+      items:{type:"array", minItems:1, maxItems:limit, items:{type:"object", maxProperties:24}}
+    }
+  }
+} as const;
+
+export function powerStudyGuidance(request:string, desktop:boolean) {
+  const guidance=generalPowerGuidance(request);
+  if (!guidance) return "";
+  const how=desktop ? "Use native__describe_tool then native__invoke for operator_analyze_power." :
+    "Find operator_analyze_power with tool search.";
+  return [
+    desktop ? "" : guidance, how,
+    "For a requested receptacle layout, use measured room faces, equipment and explicit design information first. The study can check room side, typical offsets, single-use matches, appliances, desk returns, plate markings, assembly support, seating, storage and routed cord reach.",
+    "Send a method alone for its units and schema, then batch comparable rooms. A null proposal leaves work unresolved. Stop at the supported scope and report concrete holds once. Verify actual placements separately."
+  ].filter(Boolean).join(" ");
+}
+
+function object(value:unknown):value is Row {
+  return !!value && typeof value==="object" && !Array.isArray(value)
+    && [Object.prototype,null].includes(Object.getPrototypeOf(value)) && Object.keys(value).length<=24;
+}
+
+function size(value:unknown) {
+  return Buffer.byteLength(JSON.stringify(value, (key,x)=>{
+    if (["__proto__","constructor","prototype"].includes(key) ||
+        typeof x==="number" && !Number.isFinite(x)) throw Error("Invalid study data");
+    return x;
+  }));
+}
+
+/** Stateless calculation only. Never interpret input as paths, tools, IDs to
+ * retrieve, executable expressions or independent observations of the model. */
+export function analyzePower(input:unknown) {
+  if (!object(input) || Object.keys(input).some(k=>!["method","items","shared"].includes(k)) ||
+      typeof input.method!=="string" || !Object.hasOwn(POWER_STUDIES,input.method))
+    throw Error("Choose a listed power method");
+  const method=input.method as Method;
+  const study=POWER_STUDIES[method];
+  if (input.items===undefined && input.shared===undefined) return {method, ...study.describe()};
+  const common=input.shared===undefined ? {} : input.shared;
+  const items=input.items;
+  if (!object(common) || !Array.isArray(items) || !items.length || items.length>limit ||
+      size(input)+(items.length-1)*size(common)>bytes) throw Error("Provide a bounded batch of 1 to 64 items within 256 KiB expanded");
+  if (method==="corridor" && items.length>1) throw Error("Use one corridor floor per call");
+  const rows=items.map((item,i)=>{
+    if (!object(item) || Object.keys(item).some(k=>Object.hasOwn(common,k)))
+      throw Error("Supply distinct shared and item fields at index "+i);
+    try {
+      return study.run({...common,...item});
+    } catch (e) {
+      const reason=e instanceof Error ? e.message.slice(0,160) : "Check measurements";
+      throw Error("Check "+method+" item "+i+". "+reason);
+    }
+  });
+  const result={method, rows, scope:"Preliminary calculations on supplied inputs only. Verify against source and model. Null proposals need review."};
+  if (size(result)>replyLimit) throw Error("Study result exceeds 24 KiB. Split the input.");
+  return result;
+}

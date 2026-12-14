@@ -1,0 +1,201 @@
+import { z } from "zod";
+import { appliancePrecedent } from "./appliance_service.js";
+import { circulationAccess, circulationTargets } from "./circulation_access.js";
+import { reconcileOutletRoles, roomSide, routeDistances, typicalServiceOffsets } from "./general_power.js";
+import { plateConvention } from "./plate_convention.js";
+import { seatingAccess } from "./seating_access.js";
+import { stationReconciliation } from "./station_alignment.js";
+import { storageFrontage } from "./storage_frontage.js";
+import { supportProgram } from "./support_program.js";
+import { fitSupportedSpan } from "./supported_span.js";
+
+// Keep the advertised tool small. Describe and validate each method from the
+// same closed schema. Units at this boundary match the source calculations.
+function study<T extends z.ZodType>(note: string, input: T, calculate: (value: z.output<T>) => unknown) {
+  return {
+    describe: () => ({ note, itemSchema: z.toJSONSchema(input, {io:"input", target:"draft-7"}) }),
+    run(value: unknown) {
+      const parsed = input.safeParse(value);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]!;
+        // Only field paths from closed schemas, never the supplied value.
+        throw Error("Invalid " + (issue.path.join(".") || "item") + " (" + issue.code + ")");
+      }
+      return calculate(parsed.data);
+    }
+  };
+}
+
+const key = z.string().trim().min(1).max(240);
+const value = z.number().min(-1e7).max(1e7);
+const positive = z.number().positive().max(1e7);
+const height = z.number().min(0).lt(10000);
+const count = z.int().min(0).max(2_000_000);
+const xy = z.tuple([value, value]);
+const point = z.strictObject({x:value, y:value});
+const kind = z.enum(["duplex","quad"]);
+const hint = z.enum(["normal","emergency","unknown"]);
+const flag = z.boolean();
+const intent = point.extend({kind:key, aff:height, emergency:flag.optional()});
+const space = z.strictObject({key, level:key, name:key});
+const footprint = z.strictObject({xy, seats:z.array(count).max(256)});
+const route = z.strictObject({floor:key, cordFt:positive, contourFt:positive, samples:count.min(1)});
+const routeExamples = z.array(route.extend({
+  available:count, halfReach:count, secondLocation:count
+})).max(100);
+const location = point.extend({id:key, full:z.array(count).max(20000), half:z.array(count).max(20000)});
+const routeSite=route.extend({
+  samples:count.min(1).max(20000),
+  existing:z.array(location.extend({specialReview:flag.optional()})).max(128),
+  candidates:z.array(location.extend({specialReview:flag})).max(768),
+  allowReview:flag,
+  sampleEncoding:z.enum(["indices","gap_length"]).optional()
+});
+
+// Whole-floor reach sets repeat long stretches of adjacent sample indices.
+// Accept lossless runs while bounding expanded data and optional selections.
+// The caller remains responsible for the measurement behind every bit.
+function roomRoutes(target:z.output<typeof routeSite>, examples:z.output<typeof routeExamples>) {
+  let remainingIndices=1_000_000;
+  function decode(values:number[]) {
+    if (target.sampleEncoding!=="gap_length") {
+      if ((remainingIndices-=values.length)<0) throw Error("Subdivide the measured area");
+      return values;
+    }
+    if (values.length%2) throw Error("Each run needs a gap and a length");
+    const out:number[]=[];
+    let cursor=0;
+    for (let i=0;i<values.length;i+=2) {
+      const start=cursor+values[i]!, length=values[i+1]!;
+      if (!length || start+length>target.samples || (remainingIndices-=length)<0)
+        throw Error("Check run extents and subdivide large measurements");
+      cursor=start+length;
+      for(let j=start;j<cursor;j++) out.push(j);
+    }
+    return out;
+  }
+  const decodePoint=<T extends z.output<typeof location>>(p:T) => ({...p,full:decode(p.full),half:decode(p.half)});
+  const reach=circulationTargets(target,examples);
+  const count=Math.min(target.candidates.length,Math.max(0,(reach?.allowance??0)-target.existing.length));
+  if (count>64) throw Error("Subdivide the optional corridor comparison");
+  const existing=target.existing.map(decodePoint);
+  const candidates=target.candidates.map(decodePoint);
+  return circulationAccess({...target,existing,candidates},examples);
+}
+
+const appliance = z.strictObject({
+  key, space:key, level:key,
+  identity:z.strictObject({category:key, family:key, type:key, description:z.string().max(1024)})
+});
+const office = z.strictObject({
+  space:key, floor:key, desktopCount:count, printerCount:count,
+  marks:z.array(z.strictObject({
+    key, along:value, aff:height, kind, source:hint, usb:flag,
+    assigned:z.enum(["workstation","desk access","printer","reserved"]).optional()
+  })).max(64)
+});
+const service = z.strictObject({room:key, familyType:key, use:key});
+
+export const POWER_STUDIES = {
+  room_side: study(
+    "Feet. Use ordered room boundaries including holes and physical device origin. Calibrate the physical body direction first. Omit body if unknown. Keep conflicting probes unresolved.",
+    z.strictObject({
+      rooms:z.array(z.strictObject({id:key, loops:z.array(z.array(point).min(3).max(2048)).min(1).max(64)})).min(1).max(128),
+      origin:point, body:point.optional(), sense:z.enum(["recessed","toward"]).optional()
+    }),
+    q => {
+      if (new Set(q.rooms.map(r=>r.id)).size!==q.rooms.length) throw Error("Duplicate room");
+      return roomSide(q.rooms,q.origin,q.body,q.sense);
+    }),
+  match_roles: study(
+    "One room and compatible face or work zone per item. XY and radius in feet, aff in inches. Match each duty to at most one architectural request. Keep unmatched requests. Indices start at zero.",
+    z.strictObject({roles:z.array(intent).max(96), requests:z.array(intent).max(96), radius:value.min(0)}),
+    q => reconcileOutletRoles(q.roles,q.requests,q.radius)),
+  typical: study(
+    "Same use and family type. Supply the complete pattern for each example in the same local frame in inches, including mirrored axes where needed. Test fit separately. Keep conflicting or missing service provisional.",
+    z.strictObject({
+      target:service, examples:z.array(service.extend({
+        object:key, points:z.array(z.strictObject({kind, alongIn:value, affIn:height, hint})).min(1).max(64)
+      })).max(256)
+    }), q => typicalServiceOffsets(q.target,q.examples)),
+  appliance: study(
+    "Use a fixed equipment datum. Measure unclaimed direct markers in signed local inches. Facing is a dot product. Include zeros and ambiguous examples on other floors. Never infer the connection type or circuit from a match.",
+    z.strictObject({
+      target:appliance, occupied:flag, service:z.enum(["unknown","none","direct","receptacle","conflict"]),
+      examples:z.array(appliance.extend({
+        markers:z.array(z.strictObject({
+          id:key, kind, alongIn:value, normalIn:value, affIn:height, facing:value, exclusive:flag
+        })).max(64)
+      })).max(400)
+    }), appliancePrecedent),
+  worktop: study(
+    "One continuous desk return. Along and aff in inches measured relative to the reserved printer and finish floor. Supply independently compatible existing marks for each provisional duty. Never remove an explicit request.",
+    z.strictObject({
+      target:office.extend({
+        singleWorktop:flag, placeholders:z.array(z.strictObject({
+          key, duty:z.enum(["workstation","desk access"]), eligible:z.array(key).max(64)
+        })).max(8)
+      }), examples:z.array(office).max(256)
+    }), q => stationReconciliation(q.target,q.examples)),
+  plate: study(
+    "Use only when the project legend defines a transverse bar as above counter. All heights in inches above finish floor. Explicit cross and height come from independent marks. Unknown worktop differs from a checked open wall.",
+    z.strictObject({
+      aff:height, use:z.enum(["counter","below","display","charging","headwall","equipment","wall","unspecified"]),
+      explicitCross:flag.optional(), explicitHeight:height.optional(), provisionalCross:flag.optional(),
+      standardLow:height.optional(), surface:z.union([
+        z.strictObject({state:z.enum(["open","unknown"])}),
+        z.strictObject({state:z.literal("counter"), height})
+      ])
+    }), plateConvention),
+  span: study(
+    "Continuous support for an assembly. Each required backing height gets a row of usable [start,end] intervals in inches along one verified face relative to its requested start. Exclude openings and returns. Shift limit at most one quarter of length.",
+    z.strictObject({lengthIn:positive, maxShiftIn:value.min(0), rows:z.array(z.array(xy).max(2048)).min(1).max(128)}),
+    fitSupportedSpan),
+  support: study(
+    "Electrical support rooms. Use complete comparable floors with zeros, unresolved plans and nonstandard plates included. Mark incomplete evidence explicitly. Check equipment working space and access independently.",
+    z.strictObject({
+      target:space.extend({areaFt2:positive, occupiedOrReserved:flag}),
+      examples:z.array(space.extend({
+        areaFt2:positive, complete:flag, marks:z.array(z.strictObject({
+          id:key, kind:z.enum(["lowDuplex","other"]), hint
+        })).max(128)
+      })).max(400)
+    }), q => supportProgram(q.target,q.examples)),
+  storage: study(
+    "Empty dedicated equipment storage. Area in square feet, XY in feet, aff in inches. Use distinct duplex requests on other floors including empty rooms. Split straight runs at obstructions, glazing and turns. Every station fits both tiers and backing. Sample at most 0.5 ft apart. Use larger unless comparing density options.",
+    z.strictObject({
+      target:space.extend({area:positive, furnished:flag, reserved:flag, hasSpecificService:flag, entry:z.array(xy).max(64)}),
+      examples:z.array(space.extend({
+        area:positive, marks:z.array(z.strictObject({point:xy, normal:xy, aff:height})).max(128)
+      })).max(250),
+      runs:z.array(z.strictObject({stations:z.array(xy).min(1).max(5000)})).max(120),
+      mode:z.enum(["pooled","upper","larger"]).optional()
+    }), q => storageFrontage(q.target,q.examples,q.runs,q.mode)),
+  seats: study(
+    "One occupied seating group. XY in feet, area in square feet. Use only available lows and surveyed clear wall options. Supply zero-based seat indices with confirmed unobstructed access within 5 ft. Include comparable rooms with zero outlets. Charging is a proposal.",
+    z.strictObject({
+      key, floor:key, area:positive, seats:z.array(xy).max(512), fixed:z.array(footprint).max(128),
+      options:z.array(footprint.extend({marginFt:value.min(0)})).max(2048),
+      peers:z.array(z.strictObject({key, floor:key, outlets:count, charging:count})).max(512)
+    }), seatingAccess),
+  routes: study(
+    "Undirected unobstructed walking segments only. Split at junctions and barriers. Edges and sources use zero-based node indices. Include outlet lead. All distances are feet. Null distance means disconnected.",
+    z.strictObject({
+      nodes:z.array(point).min(1).max(2048), edges:z.array(z.tuple([count,count])).max(8192),
+      sources:z.array(z.strictObject({node:count, lead:value.min(0)})).max(256), cordFt:positive
+    }), q => {
+      const distances=routeDistances(q.nodes,q.edges,q.sources);
+      return {
+        distanceFt:distances.map(d=>Number.isFinite(d)?d:null),
+        uncovered:distances.flatMap((d,i)=>d>q.cordFt?[i]:[])
+      };
+    }),
+  corridor_targets: study(
+    "Equal-area routed samples. Contour is the full corridor perimeter including returns. Use distinct physical floors, same cord and lead convention. Available counts usable lows. HalfReach and secondLocation count samples reached at half cord or by two separate locations respectively.",
+    z.strictObject({target:route, examples:routeExamples}),
+    q => circulationTargets(q.target,q.examples)),
+  corridor: study(
+    "One floor per call. After nominal reach, compare optional access. Use corridor_targets measurements and zero-based full and half cord sample indices. With sampleEncoding gap_length, each list instead alternates a gap and a positive length, starting at zero. [2,3,1,2] describes indices 2,3,4,6,7. Keep disconnected samples. Exclude reserved power, obstacles and unsupported wall. Indicate required wall reviews.",
+    z.strictObject({target:routeSite, examples:routeExamples}),
+    q => roomRoutes(q.target,q.examples))
+};

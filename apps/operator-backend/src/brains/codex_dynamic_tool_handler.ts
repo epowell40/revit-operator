@@ -21,6 +21,7 @@ import {
   guardTeammateMcpCall,
   recordTeammateMcpResult,
   reconcileTeammateCanonicalSettlementV2,
+  teammateLoopHasBoundTurn,
   teammateLoopIsConversationForOwner,
   teammateDesktopHelperScopeForOwner,
   teammateDesktopHelperCallLeaseForOwner,
@@ -67,7 +68,9 @@ import {
   recordAssignmentProgressEpochV2
 } from "../assignments/assignment_kernel_v2_progress.js";
 import { assignmentWorkBudgetStatusV2,defaultAssignmentWorkBudgetV2 } from "../assignments/assignment_work_allowance_v2.js";
-import { deriveProgressGapsV2,decideAssignmentProgressV2,assignmentNativeReadbackResourceBlockerV2 } from "../domain/assignment-kernel/index.js";
+import { ANALYZE_POWER_TOOL } from "../equipment/analyze_power.js";
+import { assignmentKernelV2ForBinding } from "../assignments/assignment_kernel_v2_factory.js";
+import { deriveProgressGapsV2,decideAssignmentProgressV2,assignmentNativeReadbackResourceBlockerV2,sameAssignmentBindingV2 } from "../domain/assignment-kernel/index.js";
 import { reconcileCanonicalToolVerification } from "../teammate_verification_state.js";
 import { expandExactRegisteredStageToolArguments } from "../existing_conditions/registered_stage_handoff_http.js";
 import { committedTagReadbackPlanV2 } from "../verification/committed_tag_readback_plan_v2.js";
@@ -328,6 +331,41 @@ export async function handleCodexDynamicToolCall(runtime: CodexMcpToolRuntime, r
   if (!teammateGate.allowed) {
     parallel.release();
     return { contentItems: [{ type: "inputText", text: teammateGate.message ?? "Host teammate-loop guard blocked this Revit call." }], success: false };
+  }
+  // A planning calculation over caller data cannot produce fresh Revit facts.
+  // Recheck the binding after the asynchronous catalog lookup. Do not open,
+  // settle or verify a native operation, even for a successful calculation.
+  if (params.tool === ANALYZE_POWER_TOOL.name) {
+    try {
+      const live=runtime.assignmentKernelV2Binding(params.turnId,sessionId);
+      const current=live ? assignmentKernelV2ForBinding(live)?.snapshot : null;
+      const legacy=live ? null : currentAssignmentJournalContext(sessionId);
+      const active=v2Binding
+        ? live && current && sameAssignmentBindingV2(live,v2Binding)
+          && sameAssignmentBindingV2(current.current_binding,v2Binding)
+          && live.session_id===sessionId && !current.terminal && !current.completion_proposal
+          && current.execution_control?.state!=="paused"
+          && !["awaiting_user_input","awaiting_user_review"].includes(current.outcome)
+        : !live && legacy && journalContext && legacy.assignmentId===journalContext.assignmentId
+          && legacy.runId===journalContext.runId && legacy.generation===journalContext.generation
+          && legacy.projection.terminal_state==="open";
+      if (!active || hostBoundary!==undefined || !teammateLoopHasBoundTurn(runtime,params.turnId)
+          || teammateLoopSessionIdForOwner(runtime,params.turnId)!==sessionId
+          || teammateLoopIsConversationForOwner(runtime,params.turnId) || peekDesktopHelperReturnV1(runtime,params.turnId)
+          || findInterruptedAutoGoalForSession(sessionId)) {
+        throw Error("Power studies require the current active task and turn.");
+      }
+      const result=runtime.analyzePowerForTurn(boundArguments.arguments,{turnId:params.turnId,sessionId});
+      const response=adaptMcpToolCallResultToDynamicResponse(result);
+      if (current) attachCurrentAssignmentContext(response,params.tool,current.current_binding.assignment_id);
+      recordTeammateMcpResult(runtime,teammateGate,{isError:false});
+      return response;
+    } catch (error) {
+      recordTeammateMcpResult(runtime,teammateGate,{isError:true});
+      return {success:false,contentItems:[{type:"inputText",text:error instanceof Error ? error.message : "Study unavailable"}]};
+    } finally {
+      parallel.release();
+    }
   }
   if (v2Snapshot && v2Binding) {
     refreshRevitCourierDocumentTarget(v2Snapshot);

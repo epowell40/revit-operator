@@ -1,3 +1,4 @@
+import {powerStudyGuidance} from '../equipment/analyze_power.js';
 import {powerPlanGuidance,registeredPowerPlan,resolvePowerBatch} from './power_batches.js';
 import {createHash} from 'node:crypto';
 import {NEW_DOCUMENT_HANDOFF_TOOL} from './new_document_handoff_tool.js';
@@ -157,6 +158,7 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
       'Preserve the existing startup view and framing on edits to an existing model. Review the requested changes and proceed to the authorized save once those checks are satisfied. A separate copy alone calls for no opening-view inspection or configuration. For newly drafted deliverables or an explicit opening-view request, use supported native view settings when needed to provide useful framing while preserving the requested visible scope. StartingViewSettings chooses the opening view. SaveAs PreviewViewId controls the thumbnail. Use native view state to check framing that needs to persist after reopen.',
       desktopNativeInitialContext(current.snapshot),
       ...powerPlanGuidance(current),
+      ...[powerStudyGuidance(current.snapshot.spec.source_user_request,true)].filter(Boolean),
       ...(current.snapshot.spec.document_parent_binding?['The requested new project has already been created and the host has continued this chat in it. Do not create another project. Continue the remaining original work, using fresh native IDs from this document.']
         :requestsNewProject(current.snapshot.spec)?['Create the requested new project through the Revit UI, then immediately call native__continue_in_new_revit_model alone before native inspection or geometry in it. Do not attempt to edit the original model for a new-project request.']:[]),
       'The native compiler does not reference Newtonsoft.Json or System.Text.Json. For custom readbacks, return focused text using ordinary strings or string.Join. If a tool contract requires structured JSON, return only the needed fields and encode values safely with the available framework types.',
