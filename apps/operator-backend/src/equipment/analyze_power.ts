@@ -11,11 +11,12 @@ export const ANALYZE_POWER_TOOL = {
   type: "function",
   name: "operator_analyze_power",
   deferLoading: true,
-  description: "Compute preliminary receptacle layout options from your supplied observations. Send method alone once for exact item schema and units. Then batch independent items in order. Common fields may go in shared and must be absent from each item. Up to 64 items and 256 KiB expanded. No model access, edits, circuit design, code check or verification. Keep explicit duties and unresolved conflicts visible.",
+  description: "Compute preliminary receptacle layout options from your supplied observations. Send method alone once for exact item schema and units. Then batch independent items in order. Common fields may go in shared and must be absent from each item. Up to 64 items and 256 KiB expanded. To avoid retyping a prior survey, an authorized C# read can return JSON with schema 'operator.power-input.v1', method, items and optional shared. Then pass method and readOperationId alone in this task before changes. No Revit calls, edits, circuit design, code check or verification. Keep explicit duties and unresolved conflicts visible.",
   inputSchema: {
     type: "object", additionalProperties: false, required: ["method"],
     properties: {
       method:{type:"string", enum:Object.keys(POWER_STUDIES)},
+      readOperationId:{type:"string",minLength:1,maxLength:512},
       shared:{type:"object", maxProperties:24},
       items:{type:"array", minItems:1, maxItems:limit, items:{type:"object", maxProperties:24}}
     }
@@ -30,7 +31,7 @@ export function powerStudyGuidance(request:string, desktop:boolean) {
   return [
     desktop ? "" : guidance, how,
     "For a requested receptacle layout, use measured room faces, equipment and explicit design information first. The study can check room side, typical offsets, single-use matches, appliances, desk returns, plate markings, assembly support, seating, storage and routed cord reach.",
-    "Send a method alone for its units and schema, then batch comparable rooms. A null proposal leaves work unresolved. Stop at the supported scope and report concrete holds once. Verify actual placements separately."
+    "Send a method alone for its units and schema, then batch comparable rooms. Use readOperationId with a current operator.power-input.v1 survey to avoid transcribing coordinates. A null proposal leaves work unresolved. Stop at the supported scope and report concrete holds once. Verify actual placements separately."
   ].filter(Boolean).join(" ");
 }
 

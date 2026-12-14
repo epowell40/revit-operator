@@ -9,7 +9,9 @@ import { AssignmentKernelTurnLeaseRegistryV2, type AssignmentKernelTurnLeaseV2 }
 import type { AssignmentKernelTurnBindingV2 } from "../assignments/assignment_kernel_v2_factory.js";
 import type { AssignmentKernelOperationLeaseV2 } from "../assignments/assignment_kernel_v2_execution.js";
 import { McpInputValidator } from "./mcp_input_validation.js";
-import { ANALYZE_POWER_TOOL, analyzePower } from "../equipment/analyze_power.js";
+import { ANALYZE_POWER_TOOL } from "../equipment/analyze_power.js";
+import { analyzePowerInput } from "../assignments/power_read_input.js";
+import { assignmentKernelV2ForBinding } from "../assignments/assignment_kernel_v2_factory.js";
 import { READ_ATTACHMENT_TOOL, readRegisteredPdfAttachment } from "../attachments/read_attachment.js";
 import {addDraftingReferenceTracking} from '../attachments/drafting_reference_tracking.js';
 import {getAssignmentKernelSnapshotV2} from '../assignments/assignment_kernel_v2_store.js';
@@ -285,7 +287,10 @@ export class CodexMcpToolRuntime {
 
   analyzePowerForTurn(args:unknown, binding:{turnId:unknown; sessionId:string}) {
     this.backendAuthLeases.resolve(binding.turnId,binding.sessionId);
-    const result=analyzePower(args);
+    const result=analyzePowerInput(args,()=>{
+      const task=this.assignmentKernelV2Binding(binding.turnId,binding.sessionId);
+      return task?.session_id===binding.sessionId ? assignmentKernelV2ForBinding(task)?.snapshot??null : null;
+    });
     return {content:[{type:"text",text:JSON.stringify(result)}]};
   }
 

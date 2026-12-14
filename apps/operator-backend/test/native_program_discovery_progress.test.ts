@@ -1,3 +1,4 @@
+import {analyzePowerInput} from '../src/assignments/power_read_input.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {createHash} from 'node:crypto';
@@ -98,4 +99,63 @@ test('failed, stale, invalidated, detached and gapless observations cannot creat
   (s:any)=>s.operations.next.resolves_gap_ids=[],(s:any)=>s.observations['obs-next'].facts[0].value=false
  ]){const after=structuredClone(good);mutate(after);assert.equal(epoch(before,after).genuine_progress,false,String(mutate));}
  assert.deepEqual(Object.keys(nativeProgramDiscoveryIdentitiesV2(good)),['seed','next']);
+}));
+
+// This fixture writes an actual scoped EvidenceRef and a synthetic native receipt.
+test('power study reuses only the named same-task read and never exposes source text',()=>workspace(()=>{
+ const input={schema:"operator.power-input.v1",method:"plate",items:[
+  {aff:46,use:"equipment",surface:{state:"open"},standardLow:18}
+ ]};
+ const args={method:input.method,readOperationId:"survey"};
+ const output=JSON.stringify(input);
+ const fixture=read(initial(),"survey",[apiA],{output});
+ const before=structuredClone(fixture);
+ const answer:any=analyzePowerInput(args,()=>fixture);
+ assert.equal(answer.readOperationId,"survey");
+ assert.equal(answer.rows[0].heightNote,46);
+ assert.equal(answer.rows[0].aboveCounter,false);
+ assert.equal(JSON.stringify(answer).includes("operator.power-input"),false);
+ assert.deepEqual(fixture,before);
+ assert.throws(()=>analyzePowerInput(args,()=>null));
+ assert.throws(()=>analyzePowerInput({...args,items:[]},()=>fixture));
+ assert.throws(()=>analyzePowerInput({...args,method:"seats"},()=>fixture));
+ assert.throws(()=>analyzePowerInput({...args,readOperationId:"__proto__"},()=>fixture));
+ assert.throws(()=>analyzePowerInput({...args,readOperationId:"elsewhere"},()=>fixture));
+ for(const mutate of [
+  (s:any)=>s.operations.survey.input.source+=" changed",
+  (s:any)=>s.observations["obs-survey"].binding={...binding,assignment_id:"another"},
+  (s:any)=>s.operations.survey.result.raw_payload_hash="wrong",
+  (s:any)=>s.operations.survey.result.persistent_effect="applied",
+  (s:any)=>s.operations.survey.result.operation_id="wrong",
+  (s:any)=>s.operations.survey.requested_effect="apply",
+  (s:any)=>s.current_binding={...binding,document_fingerprint:"d".repeat(64)},
+  (s:any)=>s.current_binding={...binding,generation:2},
+  (s:any)=>s.operations.edit={requested_effect:"apply",persistent_effect:"applied",settlement_state:"settled",
+    operation_id:"edit",result:{completed_at:s.operations.survey.opened_at}},
+  (s:any)=>s.operations.edit={requested_effect:"apply",settlement_state:"pending"},
+  (s:any)=>s.input_invalidated_operation_ids=["survey"],
+  (s:any)=>s.unresolved_unknown_operation_ids=["unknown"],
+  (s:any)=>s.terminal=true,
+  (s:any)=>s.execution_control={state:"paused"}
+ ]){
+  const altered=structuredClone(fixture);mutate(altered);
+  assert.throws(()=>analyzePowerInput(args,()=>altered),/current completed/,String(mutate));
+ }
+ const current=read(initial(),"long",[apiA],{output:" ".repeat(4200)+output});
+ const long:any=analyzePowerInput({...args,readOperationId:"long"},()=>current);
+ assert.deepEqual(long.rows,answer.rows);
+ for(const [i,options] of [
+  {output:"raw-private-field"}, {output:" ".repeat(32768)+output},
+  {output:JSON.stringify({...input,schema:"other"})},{output:JSON.stringify({...input,readOperationId:"other"})},
+  {output,trust:"model_report"}, {output,sourceLabel:"another"},
+  {output,mutate:(p:any)=>{const r=JSON.parse(p.evidence.nativeExecutionReceipt);r.transaction.committed=true;
+    p.evidence.nativeExecutionReceipt=JSON.stringify(r);}},
+  {output,mutate:(p:any)=>{const r=JSON.parse(p.evidence.snapshotReceipt);r.Document.SessionId="other";
+    p.evidence.snapshotReceipt=JSON.stringify(r);}}
+ ].entries()){
+  const id="bad-"+i;
+  const state=read(initial(),id,[apiA],options);
+  assert.throws(()=>analyzePowerInput({...args,readOperationId:id},()=>state),
+    (e:any)=>!e.message.includes("raw-private-field"));
+ }
 }));
