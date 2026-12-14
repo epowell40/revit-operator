@@ -98,6 +98,70 @@ namespace RevitBridge.Common.Tests
         }
 
         [Fact]
+        public void ProjectionBudgetIsOptInAndOnlyAppliesToExplicitWorldFacePlacement()
+        {
+            FamilyPlacementContract.CheckProjectionLimit(null, false, false);
+            FamilyPlacementContract.CheckProjectionLimit(0, true, true);
+            Assert.Throws<ArgumentException>(() => FamilyPlacementContract.CheckProjectionLimit(0, false, true));
+            Assert.Throws<ArgumentException>(() => FamilyPlacementContract.CheckProjectionLimit(0, true, false));
+            foreach (double invalid in new[] { -0.01, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+            {
+                Assert.Throws<ArgumentException>(() => FamilyPlacementContract.CheckProjectionLimit(invalid, true, true));
+                Assert.Throws<ArgumentException>(() => FamilyPlacementContract.RequireProjectionWithinLimit(invalid, null));
+            }
+        }
+
+        [Fact]
+        public void SameElevationAndHostAreInsufficientForAStrictProjection()
+        {
+            var origin = new[] { 1d, 2d, 4d };
+            var sideways = FamilyPlacementContract.PointDistance(origin, new[] { 7.25, 2d, 4d });
+            Assert.Equal(6.25, sideways, 8);
+            FamilyPlacementContract.RequireProjectionWithinLimit(sideways, null);
+            Assert.Throws<InvalidOperationException>(() => FamilyPlacementContract.RequireProjectionWithinLimit(sideways, 0.01));
+            FamilyPlacementContract.RequireProjectionWithinLimit(1e-9, 0);
+            FamilyPlacementContract.RequireProjectionWithinLimit(.01, .01);
+            double diagonal = FamilyPlacementContract.PointDistance(origin, new[] { 1.008, 2d, 4.008 });
+            Assert.Throws<InvalidOperationException>(() => FamilyPlacementContract.RequireProjectionWithinLimit(diagonal, .01));
+            Assert.Throws<ArgumentException>(() => FamilyPlacementContract.PointDistance(origin, new[] { 1d, 2d, double.NaN }));
+        }
+
+        [Theory]
+        [InlineData(1, 0, 0, 1)]
+        [InlineData(0, 1, -1, 0)]
+        [InlineData(-1, 0, 0, -1)]
+        [InlineData(0, -1, 1, 0)]
+        [InlineData(.6, .8, -.8, .6)]
+        public void OptionalYUpUsesTheCorrectSignedTangent(double nx, double ny, double tx, double ty)
+        {
+            double[] n = { nx, ny, 0 }, e = { tx, ty, 0 }, up = { 0, 0, 1 };
+            FamilyPlacementContract.CheckFaceRequest("local_y_up", n, true, true, null);
+            Assert.Equal(e, FamilyPlacementContract.UprightReferenceX(n));
+            FamilyPlacementContract.CheckUpright(n, e, up);
+            Assert.Throws<InvalidOperationException>(() => FamilyPlacementContract.CheckUpright(n, up, e));
+            Assert.Throws<InvalidOperationException>(() => FamilyPlacementContract.CheckUpright(n, e, new[] { 0d, 0d, -1d }));
+            Assert.Throws<InvalidOperationException>(() => FamilyPlacementContract.CheckNormal(n, new[] { -nx, -ny, 0d }));
+        }
+
+        [Fact]
+        public void HostedOrientationRejectsAmbiguityButLeavesUnspecifiedFamiliesAlone()
+        {
+            FamilyPlacementContract.CheckFaceRequest(null, null, false, false, 90);
+            const string mode = "local_y_up";
+            double[] up = { 0, 0, 1 };
+            // A normal alone can be checked on a slab. Upright wall alignment cannot.
+            FamilyPlacementContract.CheckFaceRequest(null, up, true, true, 0);
+            Assert.Throws<ArgumentException>(() => FamilyPlacementContract.UprightReferenceX(up));
+            Assert.Throws<ArgumentException>(() => FamilyPlacementContract.CheckFaceRequest("typo", null, true, true, null));
+            Assert.Throws<ArgumentException>(() => FamilyPlacementContract.CheckFaceRequest(mode, null, false, true, null));
+            Assert.Throws<ArgumentException>(() => FamilyPlacementContract.CheckFaceRequest(mode, null, true, false, null));
+            Assert.Throws<ArgumentException>(() => FamilyPlacementContract.CheckFaceRequest(mode, null, true, true, -30));
+            foreach (var invalid in new [] { Array.Empty<double>(), new[] { 1d, 0d }, new double[3], new[] { 0d, 1d, 1d },
+                         new[] { double.NaN, 0d, 0d }, new[] { double.PositiveInfinity, 0d, 0d } })
+                Assert.Throws<ArgumentException>(() => FamilyPlacementContract.CheckFaceRequest(null, invalid, true, true, null));
+        }
+
+        [Fact]
         public void ReflectedSchemaAdvertisesSameModesUnitsAndProvisionalSupportSemantics()
         {
             var fields = new Dictionary<string, object>();
@@ -109,6 +173,14 @@ namespace RevitBridge.Common.Tests
             FamilyPlacementContract.ApplyRequestSchema(schema);
             using var json = JsonDocument.Parse(JsonSerializer.Serialize(schema));
             var props = json.RootElement.GetProperty("properties");
+            var item = props.GetProperty("instances").GetProperty("items").GetProperty("properties");
+            Assert.Equal("local_y_up", item.GetProperty("faceOrientation").GetProperty("oneOf")[1].GetProperty("enum")[0].GetString());
+            var normal = item.GetProperty("expectedFaceNormal").GetProperty("oneOf")[1];
+            Assert.Equal(3, normal.GetProperty("minItems").GetInt32());
+            Assert.Equal(3, normal.GetProperty("maxItems").GetInt32());
+            var budget = props.GetProperty("instances").GetProperty("items").GetProperty("properties").GetProperty("maxHostProjectionFt");
+            Assert.Equal(0, budget.GetProperty("oneOf")[1].GetProperty("minimum").GetInt32());
+            Assert.Contains("absolute_model", budget.GetProperty("description").GetString());
             var mode = props.GetProperty("instances").GetProperty("items").GetProperty("properties").GetProperty("coordinateMode");
             Assert.Equal("absolute_model", mode.GetProperty("oneOf")[1].GetProperty("enum")[0].GetString());
             Assert.Equal("legacy_level_offset", mode.GetProperty("oneOf")[1].GetProperty("enum")[1].GetString());

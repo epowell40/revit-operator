@@ -68,6 +68,9 @@ namespace RevitBridge.Logic.Handlers
             public double y { get; set; }
             public double z { get; set; }
             public string? coordinateMode { get; set; } // legacy_level_offset | absolute_model
+            public string? faceOrientation { get; set; }
+            public double[]? expectedFaceNormal { get; set; }
+            public double? maxHostProjectionFt { get; set; }
             public double? rotationDegrees { get; set; }
             public long? hostElementId { get; set; }
             public long? linkedHostElementId { get; set; }
@@ -86,6 +89,13 @@ namespace RevitBridge.Logic.Handlers
             public double? requestedLocationZ { get; set; }
             public double? absoluteModelCorrectionDistanceFt { get; set; }
             public bool? absoluteModelLocationVerified { get; set; }
+            public double? hostProjectionDistanceFt { get; set; }
+            public double? requestedPointDistanceFt { get; set; }
+            public double[]? faceNormal { get; set; }
+            public double[]? faceUp { get; set; }
+            public bool? faceAxesVerified { get; set; }
+            public bool? faceAxesPostCommitVerified { get; set; }
+            public bool? requestedPointVerified { get; set; }
             public long? worksetId { get; set; }
             public string? worksetName { get; set; }
             public bool? worksetVerified { get; set; }
@@ -148,6 +158,7 @@ namespace RevitBridge.Logic.Handlers
         {
             public Reference Reference { get; set; } = null!;
             public XYZ Point { get; set; } = null!;
+            public XYZ Normal { get; set; } = null!;
             public XYZ Direction { get; set; } = null!;
             public double DistanceFt { get; set; }
         }
@@ -157,7 +168,8 @@ namespace RevitBridge.Logic.Handlers
             public OperatorNativeTransactionReceipt transaction { get; set; } = OperatorNativeTransactionReceipt.NotStarted();
             public string status { get; set; } = "Unknown";
             public int parameterVerificationFailedCount { get; set; }
-            public bool success => PlacementParameterValues.ResultSucceeded(status, failedCount, parameterVerificationFailedCount);
+            public int faceVerificationFailedCount { get; set; }
+            public bool success => faceVerificationFailedCount == 0 && PlacementParameterValues.ResultSucceeded(status, failedCount, parameterVerificationFailedCount);
             public string? familyPlacementType { get; set; }
             public bool requiresExplicitHost { get; set; }
             public bool unhostedWorkPlanePlacementAllowed { get; set; }
@@ -181,6 +193,7 @@ namespace RevitBridge.Logic.Handlers
             var p = JsonSerializer.Deserialize<PlacementRequest>(jsonData) ?? throw new Exception("Invalid request body.");
             var doc = app.ActiveUIDocument.Document;
             var result = new PlacementResult();
+            var faceReadbackTargets = new List<(long id, XYZ normal, InstanceData data, InstanceResult result)>();
             var parameterReadbackTargets = new List<(long id, InstanceResult result, List<RequestedParameterExpectation> expectations)>();
 
             var inventory = new OperatorNativeChangeInventory(doc);
@@ -334,6 +347,13 @@ namespace RevitBridge.Logic.Handlers
 
                             Element? resolvedHost = null;
                             ResolvedHostFace? resolvedFace = null;
+                            bool requireAxes = instData.faceOrientation != null || instData.expectedFaceNormal != null;
+                            FamilyPlacementContract.CheckFaceRequest(instData.faceOrientation, instData.expectedFaceNormal,
+                                instData.hostElementId.HasValue && familyPlacementType == FamilyPlacementType.WorkPlaneBased,
+                                usesAbsoluteModelCoordinates, instData.rotationDegrees);
+                            FamilyPlacementContract.CheckProjectionLimit(instData.maxHostProjectionFt,
+                                instData.hostElementId.HasValue && familyPlacementType == FamilyPlacementType.WorkPlaneBased,
+                                usesAbsoluteModelCoordinates);
                             if (instData.hostElementId.HasValue)
                             {
                                 resolvedHost = doc.GetElement(ToElementId(instData.hostElementId.Value));
@@ -346,7 +366,18 @@ namespace RevitBridge.Logic.Handlers
                                 if (familyPlacementType == FamilyPlacementType.WorkPlaneBased)
                                 {
                                     resolvedFace = ResolveClosestHostFace(resolvedHost, point, instData.linkedHostElementId);
+                                    if (instData.expectedFaceNormal != null)
+                                        FamilyPlacementContract.CheckNormal(VectorComponents(resolvedFace.Normal), instData.expectedFaceNormal);
+                                    if (instData.faceOrientation != null)
+                                    {
+                                        var x = FamilyPlacementContract.UprightReferenceX(VectorComponents(resolvedFace.Normal));
+                                        resolvedFace.Direction = new XYZ(x[0], x[1], x[2]);
+                                    }
                                     idempotencyPoint = resolvedFace.Point;
+                                    instResult.hostProjectionDistanceFt = FamilyPlacementContract.PointDistance(coordinates,
+                                        new[] { idempotencyPoint.X, idempotencyPoint.Y, idempotencyPoint.Z });
+                                    FamilyPlacementContract.RequireProjectionWithinLimit(
+                                        instResult.hostProjectionDistanceFt.Value, instData.maxHostProjectionFt);
                                 }
                             }
 
@@ -373,6 +404,10 @@ namespace RevitBridge.Logic.Handlers
                                         parameterExpectations = ApplyRequestedParameters(doc, existing, instData.parameters, instResult, apply: false);
                                         VerifyRequestedParameters(existing, parameterExpectations, instResult, afterCommit: false);
                                         PopulateNativeReadback(doc, targetView, existing, instResult);
+                                        if (requireAxes)
+                                            VerifyFaceAxes(existing, resolvedFace!.Normal, instData, instResult, committed: false);
+                                        if (resolvedFace != null && usesAbsoluteModelCoordinates)
+                                            CheckRequestedPoint(coordinates, instData.maxHostProjectionFt, instResult);
                                         instResult.hostElementId = instData.hostElementId;
                                         instResult.linkedHostElementId = instData.linkedHostElementId;
                                         instResult.hostVerified = instData.hostElementId.HasValue ? true : (bool?)null;
@@ -387,6 +422,10 @@ namespace RevitBridge.Logic.Handlers
                                             instResult.placementBasis = "existing_instance_readback";
                                         }
                                     }
+                                    if (!match.existingElementId.HasValue && requireAxes)
+                                        throw new Exception("A duplicate in this batch has no independent face orientation readback.");
+                                    if (!match.existingElementId.HasValue && instData.maxHostProjectionFt.HasValue)
+                                        throw new Exception("The projected duplicate has no independent XYZ readback. Reconcile the earlier instance first.");
                                     if (!match.existingElementId.HasValue && instData.parameters?.Count > 0)
                                         throw new Exception("A same-request duplicate cannot establish requested parameter identity; reconcile the duplicate instance.");
                                     instResult.status = "skipped";
@@ -396,6 +435,8 @@ namespace RevitBridge.Logic.Handlers
                                         throw new Exception("Idempotent placement scope did not settle.");
                                     if (!p.dryRun && match.existingElementId.HasValue && parameterExpectations.Count > 0)
                                         parameterReadbackTargets.Add((match.existingElementId.Value, instResult, parameterExpectations));
+                                    if (!p.dryRun && match.existingElementId.HasValue && requireAxes)
+                                        faceReadbackTargets.Add((match.existingElementId.Value, resolvedFace!.Normal, instData, instResult));
                                     result.skippedCount++;
                                     result.results.Add(instResult);
                                     continue;
@@ -538,6 +579,8 @@ namespace RevitBridge.Logic.Handlers
                             doc.Regenerate();
                             VerifyRequestedParameters(fi, parameterExpectations, instResult, afterCommit: false);
                             PopulateNativeReadback(doc, targetView, fi, instResult);
+                            if (requireAxes)
+                                VerifyFaceAxes(fi, resolvedFace!.Normal, instData, instResult, committed: false);
                             if (resolvedFace != null)
                             {
                                 instResult.levelId = HostedPlacementUtil.ReadInstanceLevelId(fi);
@@ -550,6 +593,8 @@ namespace RevitBridge.Logic.Handlers
                             }
                             if (resolvedFace != null)
                             {
+                                if (usesAbsoluteModelCoordinates)
+                                    CheckRequestedPoint(coordinates, instData.maxHostProjectionFt, instResult);
                                 var expectedHostId = generatedSupport == null ? instData.hostElementId!.Value : ElementIdCompat.GetValue(generatedSupport.Id);
                                 if (!MatchesExplicitHost(fi, expectedHostId, instData.linkedHostElementId)
                                     || !instResult.locationX.HasValue || !instResult.locationY.HasValue || !instResult.locationZ.HasValue
@@ -596,6 +641,8 @@ namespace RevitBridge.Logic.Handlers
                                 instResult.elementId = RevitBridge.Common.ElementIdCompat.GetValue(fi.Id);
                                 result.elementIds.Add(RevitBridge.Common.ElementIdCompat.GetValue(fi.Id));
                                 result.placedCount++;
+                                if (requireAxes)
+                                    faceReadbackTargets.Add((ElementIdCompat.GetValue(fi.Id), resolvedFace!.Normal, instData, instResult));
                                 if (parameterExpectations.Count > 0)
                                     parameterReadbackTargets.Add((ElementIdCompat.GetValue(fi.Id), instResult, parameterExpectations));
                                 if (generatedSupport != null)
@@ -656,6 +703,24 @@ namespace RevitBridge.Logic.Handlers
                                 result.status = "PlacedWithErrors";
                             }
                         }
+                        foreach (var target in faceReadbackTargets)
+                        {
+                            try
+                            {
+                                if (!(doc.GetElement(ToElementId(target.id)) is FamilyInstance instance))
+                                    throw new InvalidOperationException("Committed face instance unavailable.");
+                                VerifyFaceAxes(instance, target.normal, target.data, target.result, committed: true);
+                            }
+                            catch (Exception error)
+                            {
+                                target.result.faceAxesVerified = false;
+                                target.result.faceAxesPostCommitVerified = false;
+                                target.result.reason = string.IsNullOrEmpty(target.result.reason)
+                                    ? error.Message : target.result.reason + " | " + error.Message;
+                                result.faceVerificationFailedCount++;
+                                result.status = "PlacedWithErrors";
+                            }
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -707,6 +772,41 @@ namespace RevitBridge.Logic.Handlers
                 throw new Exception("Native support plane is not horizontal at the requested model elevation.");
             support.Name = "Operator provisional support " + ElementIdCompat.GetValue(support.Id);
             return support;
+        }
+
+        private static double[] VectorComponents(XYZ v) => new[] { v.X, v.Y, v.Z };
+
+        // Compare the resolved face with the actual instance frame, including
+        // existing instances found by proximity. A visual symbol is insufficient.
+        private static void VerifyFaceAxes(FamilyInstance instance, XYZ normal, InstanceData data,
+            InstanceResult result, bool committed)
+        {
+            result.faceAxesVerified = false;
+            if (committed) result.faceAxesPostCommitVerified = false;
+            var basis = instance.GetTransform();
+            result.faceNormal = VectorComponents(basis.BasisZ);
+            result.faceUp = VectorComponents(basis.BasisY);
+            FamilyPlacementContract.CheckNormal(result.faceNormal, VectorComponents(normal));
+            if (data.expectedFaceNormal != null)
+                FamilyPlacementContract.CheckNormal(result.faceNormal, data.expectedFaceNormal);
+            if (data.faceOrientation != null)
+                FamilyPlacementContract.CheckUpright(result.faceNormal, VectorComponents(basis.BasisX), result.faceUp);
+            result.faceAxesVerified = true;
+            if (committed) result.faceAxesPostCommitVerified = true;
+        }
+
+        private static void CheckRequestedPoint(double[] requested, double? maximumFt, InstanceResult result)
+        {
+            if (!result.locationX.HasValue || !result.locationY.HasValue || !result.locationZ.HasValue)
+            {
+                if (maximumFt.HasValue)
+                    throw new InvalidOperationException("Cannot verify maxHostProjectionFt without a location point.");
+                return;
+            }
+            var observed = new[] { result.locationX.Value, result.locationY.Value, result.locationZ.Value };
+            result.requestedPointDistanceFt = FamilyPlacementContract.PointDistance(requested, observed);
+            result.requestedPointVerified = AbsolutePlacementCorrection.Matches(requested, observed);
+            FamilyPlacementContract.RequireProjectionWithinLimit(result.requestedPointDistanceFt.Value, maximumFt);
         }
 
         private static void PopulateNativeReadback(
@@ -798,6 +898,7 @@ namespace RevitBridge.Logic.Handlers
                 {
                     Reference = referencePlane.GetReference() ?? throw new Exception("Reference plane has no placement reference."),
                     Point = requestedPoint - planeNormal.Multiply(signedDistance),
+                    Normal = planeNormal,
                     Direction = TangentDirection(planeNormal),
                     DistanceFt = Math.Abs(signedDistance)
                 };
@@ -835,6 +936,7 @@ namespace RevitBridge.Logic.Handlers
             {
                 Reference = placementReference,
                 Point = modelPoint,
+                Normal = normal,
                 Direction = referenceDirection,
                 DistanceFt = selected.distance
             };

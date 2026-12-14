@@ -7,6 +7,9 @@ test("coincident wall points require room-side evidence",()=>{
  assert.equal(roomSide(rooms,p).room,null);
  assert.equal(roomSide(rooms,p,{x:9.94,y:4}).room,"0");
  assert.equal(roomSide(rooms,p,{x:10.07,y:4}).room,"10");
+ assert.equal(roomSide(rooms,p,{x:10.07,y:4},"recessed").room,"0");
+ assert.equal(roomSide(rooms,p,{x:9.94,y:4},"recessed").room,"10");
+ assert.equal(roomSide(rooms,p,{x:11,y:4},"recessed").room,null);
  assert.equal(roomSide(rooms,p,{x:12,y:4}).room,null);
  assert.equal(roomSide(rooms,{x:3,y:4}).room,"0");
  assert.equal(roomSide([...rooms,rooms[1]],p,{x:10.1,y:4}).room,null);
@@ -102,4 +105,48 @@ test("room reconciliation handles competing outlets and preserves service reques
  const a=reconcileOutletRoles([{...p,emergency:false}],[{...p,emergency:true},{...p,kind:"duplex"},{...p,aff:58},{...p,x:5}],1);
  assert.deepEqual(a,{requestByRole:[null],unmatched:[0,1,2,3]});
  assert.throws(()=>reconcileOutletRoles([p],[p],NaN));
+});
+
+test("evidence for workstation service preserves both capacity and mounting intent",()=>{
+ const guidance=generalPowerGuidance("Design receptacles at care team workstations");
+ assert.match(guidance,/three prongs/i);
+ assert.match(guidance,/crossbar/i);
+ assert.match(guidance,/quad below/i);
+ assert.match(guidance,/duplex above/i);
+ assert.match(guidance,/two low/i);
+ assert.match(guidance,/legend/i);
+ assert.doesNotMatch(generalPowerGuidance("Review the workstation furniture"),/crossbar/i);
+});
+
+test("kitchen power retains every positive vendor location without circuit authority",()=>{
+ for(const task of ["Lay out kitchen power","Draft vendor electrical connections for foodservice equipment",
+   "Review the receptacle layout","Design a whole floor power plan","Add workstation outlets"]){
+   const guidance=generalPowerGuidance(task);
+   assert.match(guidance,/vendor/i);
+   assert.match(guidance,/convenience callouts/i);
+   assert.match(guidance,/plug.*receptacle/i);
+   assert.match(guidance,/115.*120/);
+   assert.match(guidance,/never.*circuit.*without authorization/i);
+ }
+ for(const task of ["Review kitchen casework","Count foodservice equipment","Select electrical connections",
+       "Review mechanical equipment schedules","Plan the floor finishes","Place lighting fixtures"]){
+    assert.equal(generalPowerGuidance(task),"");
+ }
+});
+
+test("a density request preserves task priorities and does not invent a spacing minimum",()=>{
+ for(const task of ["Improve power density in the waiting areas","Assess the hospital power plan",
+                    "Design general power for conference rooms","Add convenience outlets"]){
+  const g=generalPowerGuidance(task);
+  assert.match(g,/after the explicit duties/i);
+  assert.match(g,/independent peers/);
+  assert.match(g,/meeting room and floor/i);
+  assert.match(g,/full sliding assemblies/);
+  assert.match(g,/maxHostProjectionFt/);
+  for(const term of [/short partitions/,/expectedFaceNormal/,/local_y_up/,/height tags/,/quantity callouts/,/fraction of reachable/])assert.match(g,term);
+  assert.match(g,/all three requested/);
+  assert.match(g,/stop after one verified reconciliation/i);
+  assert.doesNotMatch(g,/every (?:six|6) feet/i);
+ }
+ assert.equal(generalPowerGuidance("Improve room density statistics"),"");
 });

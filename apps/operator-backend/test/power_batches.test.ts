@@ -32,6 +32,13 @@ test('local power registration binds exact request, drawing, owner and pinned by
  const call=(extra:object={})=>resolvePowerBatch('revit_call_tool',{method:'POST',path:'/revit/place-families',
    body:{power_plan:entry.key,batch:2,dryRun:true,...extra}},lookup).body as any;
  assert.equal(call().instances[0].z,4.5);
+ assert.equal(call().instances[0].maxHostProjectionFt,.01);
+ assert.equal(call({dryRun:false}).instances[0].maxHostProjectionFt,.01);
+ assert.throws(()=>call({maxHostProjectionFt:100}),/power_plan_request_invalid/);
+ assert.equal("expectedFaceNormal" in call().instances[0],false);
+ assert.equal("faceOrientation" in call().instances[0],false);
+ assert.throws(()=>call({faceOrientation:'local_y_up'}),/power_plan_request_invalid/);
+ assert.throws(()=>call({expectedFaceNormal:[0,1,0]}),/power_plan_request_invalid/);
  assert.equal(call().dryRun,true);assert.equal(call({dryRun:false}).dryRun,false);
  assert.deepEqual(call().idempotency,{enabled:true,toleranceFt:0.01});
  for(const invalid of [{batch:0},{batch:3},{batch:1.5},{instances:[]},{dryRun:'false'},{power_plan:hash('wrong')}]){
@@ -41,6 +48,24 @@ test('local power registration binds exact request, drawing, owner and pinned by
  const plain={body:{dryRun:false}};
  assert.equal(resolvePowerBatch('revit_call_tool',plain,()=>{throw Error()}),plain);
  writeFileSync(file,raw+' ');assert.equal(lookup(),undefined);
+ const registered=JSON.parse(raw);
+ const pin=()=>{
+   const bytes=JSON.stringify(registered);
+   writeFileSync(file,bytes);env.OPERATOR_POWER_STUDY_SHA256=hash(bytes);
+   return lookup();
+ };
+ registered.faceOrientation='local_y_up';
+ registered.batches[1][0].normal=[.6,-.8];
+ const upright=pin();assert.ok(upright);
+ assert.throws(()=>call(),/power_plan_request_invalid/);
+ const instance=call({power_plan:upright.key}).instances[0];
+ assert.deepEqual(instance.expectedFaceNormal,[.6,-.8,0]);
+ assert.equal(instance.faceOrientation,'local_y_up');
+ for(const bad of [[0,0],[1,1],[1,0,0],"W"]){
+   registered.batches[1][0].normal=bad;assert.equal(pin(),undefined);
+ }
+ registered.batches[1][0].normal=[1,0];
+ registered.faceOrientation='guess';assert.equal(pin(),undefined);
  const bad=raw.replace('"wall":44','"wall":44,"parameters":{}');
  writeFileSync(file,bad);env.OPERATOR_POWER_STUDY_SHA256=hash(bad);assert.equal(lookup(),undefined);
 });
