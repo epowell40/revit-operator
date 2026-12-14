@@ -6,6 +6,7 @@ import {gzipSync} from "node:zlib";
 import {readRegisteredAttachmentSource} from "./registered_attachment_source.js";
 import {getWorkspaceRoot} from "../workspace.js";
 import {headwallElevation} from "../equipment/headwall_elevation.js";
+import {heightBrackets} from "../equipment/height_bracket.js";
 import {readLocalWorkspaceFile} from "./inline_images.js";
 import {loadPdfJsForNode,buildPdfJsDocumentOptions} from "../pdf/pdfjs_node.js";
 import {inspectDraftingVectorSource,pageDraftingVectorSource,selectDraftingVectorSource,type SourceOmission,type PaperRegion} from "../pdf/drafting_vector_source.js";
@@ -68,8 +69,10 @@ export async function readRegisteredVectorAttachment(sessionId:string,value:unkn
   nativePlanPath:nativeArtifact.relative_path,nativePlanFileSha256:nativeArtifact.sha256,nativePlanSha256:nativePlan.nativePlanSha256},nativePlan):null;
  if(cad&&Number(offset)>cad.cad.layerStyles.length)throw Error('Layer-style cursor exceeds the complete source style inventory.');
  const contours=plan.paths.flatMap(p=>p.contours),commands=contours.flatMap(c=>c.commands);
- const elevation=section==="summary"&&a.vector_omissions===undefined?headwallElevation(plan):undefined;
- const result={...(elevation?{headwall_elevation:elevation}:{}),mode:"vector",source:plan.sourceLabel,attachment_id:a.attachment_id,source_path:source.relativePath,sha256:source.sha256,page:plan.page,declared_pdf_page_label:declaredLabel,
+ const inspectPrint=section==="summary"&&a.vector_omissions===undefined;
+ const elevation=inspectPrint?headwallElevation(plan):undefined;
+ const brackets=inspectPrint?heightBrackets(plan):undefined;
+ const result={...(elevation?{headwall_elevation:elevation}:{}),...(brackets?{height_brackets:brackets}:{}),mode:"vector",source:plan.sourceLabel,attachment_id:a.attachment_id,source_path:source.relativePath,sha256:source.sha256,page:plan.page,declared_pdf_page_label:declaredLabel,
   native_sheet_identity_established:false,coordinate_space:plan.coordinateSpace,page_width_points:width,page_height_points:height,region:plan.region,normalized_region:region,
   plan_sha256:plan.planSha256,plan_artifact:artifact,counts:{path_groups:plan.paths.length,contours:contours.length,contours_intersecting_region:contours.filter(c=>c.intersectsRegion).length,crossing_contours:contours.filter(c=>c.crossesRegion).length,line_commands:commands.filter(c=>c.kind==="line"||c.kind==="close").length,cubic_commands:commands.filter(c=>c.kind==="cubic_bezier").length,text_records:plan.text.length,clips:plan.clips.length},
   conversion_requirements:selection?.conversionRequirements??plan.conversionRequirements,unsupported_count:plan.unsupported.length,unsupported_selected_count:plan.unsupported.filter(u=>u.intersectsRegion).length,
