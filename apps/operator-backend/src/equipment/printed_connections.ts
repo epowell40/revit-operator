@@ -9,6 +9,70 @@ const type = /^(?:(?:electric(?:al)?|power) )?(?:conn|connection) type$/;
 const height = /^(?:rough in|ri|r i) (?:ht|height)(?: aff)?$/;
 const label = (s: Span) => normalize(s[0]);
 
+// A second layout uses an item key beside a quantity and centers all
+// electrical values under their headings. Keep the protection column and
+// the actual connection separate, even when both say "receptacle".
+function quantified(spans: Span[], page: number) {
+  const anchors = spans.filter(s => /^(?:qty|quantity)$/.test(label(s)));
+  if (anchors.length > 16) return;
+  const zones = [];
+  for (const q of anchors) {
+    const right = spans.filter(s => Math.abs(s[2] - q[2]) <= 1 && s[1] > q[1]).sort((a, b) => a[1] - b[1]);
+    if (right.length < 5 || !/^(?:equipment name|description)$/.test(label(right[0])) || !volts.test(label(right[1]))) continue;
+    const last = right.findIndex(s => /^(?:remarks?|notes?)$/.test(label(s)));
+    const c = right.findIndex(s => type.test(label(s)));
+    const h = right.findIndex(s => height.test(label(s)));
+    if (c < 2 || h <= c || last !== h + 1 || last > 16) continue;
+    const cols = right.slice(1, last);
+    const pitch = Math.min(...cols.slice(1).map((s, i) => mid(s) - mid(cols[i])));
+    if (pitch < 10 || pitch > 240) continue;
+    const ids = spans.filter(s => mid(s) < mid(q) && mid(s) > mid(q) - 2 * pitch &&
+      Math.abs(s[2] - q[2]) <= 0.29 * pitch && (id.test(label(s)) || /^eq (?:no|id)$/.test(label(s))));
+    if (ids.length === 1) zones.push({ q, tag: ids[0], pitch, cols, conn: right[c], ht: right[h], end: right[last] });
+  }
+  if (zones.length !== 1) return;
+  const { q, tag, pitch, cols, conn, ht, end } = zones[0];
+  const xLimit = mid(end) + (mid(end) - mid(ht));
+  const lines = new Map<number, Span[]>();
+  for (const s of spans) {
+    if (s[2] <= Math.max(q[2], tag[2]) + 1 || s[1] < mid(tag) - 0.55 * pitch || s[1] >= xLimit) continue;
+    if (!lines.has(s[2])) lines.set(s[2], []);
+    lines.get(s[2])!.push(s);
+  }
+  const result = [];
+  let baseline = q[2];
+  for (const [y, line] of [...lines].sort(([a], [b]) => a - b)) {
+    if (y - baseline > pitch) break;
+    const row = line.sort((a, b) => a[1] - b[1]);
+    if (result.length && Math.abs(mid(row[0]) - mid(tag)) < 0.2 * pitch && /^notes?:$/i.test(row[0][0])) break;
+    // A detached, tiny numeric revision delta is not a continuation.
+    if (row.length === 1 && /^\d$/.test(row[0][0]) && row[0][3] < pitch * 0.12 && mid(row[0]) > mid(q) + pitch) continue;
+    if (row.length < 5 || row.length > cols.length + 4 || y - baseline < 4) return;
+    baseline = y;
+    const [key, amount, desc, ...rest] = row;
+    if (Math.abs(mid(key) - mid(tag)) > pitch * 0.18 || !/^[A-Z0-9_.-]{1,20}$/i.test(key[0]) ||
+        Math.abs(mid(amount) - mid(q)) > pitch * 0.18 || !/^[1-9]\d{0,4}$/.test(amount[0]) ||
+        desc[1] <= amount[1] + amount[3] || desc[1] + desc[3] > mid(cols[0]) - 0.3 * pitch) return;
+    const cells = new Map<Span, Span>();
+    for (const s of rest) {
+      const col = s[1] > mid(ht) + 0.54 * pitch ? end : cols.find(x => Math.abs(mid(x) - mid(s)) <= pitch * 0.18);
+      if (!col || cells.has(col) || s[1] + s[3] > xLimit) return;
+      cells.set(col, s);
+    }
+    const value = (h: Span) => cells.get(h)?.[0];
+    if (!/^(?:\d{1,4}(?:\s*\/\s*\d{1,4})?\s*V?|[-–—]+)$/i.test(value(cols[0]) ?? "") || !value(conn)) return;
+    const source = (p: Span) => "p" + page + " [" + p[1] + "," + p[2] + "]";
+    const fields: Field[] = Array.from(cells, ([k, s]) => ({
+      origin: "schedule", source: source(s), value: s[0], name: k === conn ? "Electric connection type" : k[0],
+    }));
+    result.push({ tag: key[0], quantity: Number(amount[0]), source: source(key), description: desc[0],
+      voltage: value(cols[0]), connection: value(conn), height: value(ht), remarks: value(end),
+      powerConnection: powerConnection(fields), fields });
+    if (result.length > 1500) return;
+  }
+  return result.length > 1 ? result : undefined;
+}
+
 // A conservative subset: single-line equipment rows below a unique,
 // ordered electrical header. Preserve split column headings and subitem
 // letters. Never forward-fill, flatten adjacent tables, or infer a value
@@ -22,6 +86,7 @@ export function printedConnections(spans: Span[], page: number) {
     const following = spans.filter(s => Math.abs(s[2] - a[2]) <= 1 && s[1] > a[1]).sort((p, q) => p[1] - q[1]);
     return following.length >= 4 && /^(?:equipment )?description$/.test(label(following[0])) && volts.test(label(following[1]));
   });
+  if (!starts.length) return quantified(spans, page);
   if (starts.length !== 1) return;
   const tag = starts[0], y = tag[2];
   const headers = spans.filter(s => Math.abs(s[2] - y) <= 1 && s[1] > tag[1]).sort((a, b) => a[1] - b[1]);

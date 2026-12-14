@@ -130,6 +130,10 @@ test("guard mixed utility rows, ambiguous routing, competing heights and unquali
   assert.equal(powerConnection([f("Conn Type", "DIRECT"), f("Cold Water", "X")]), undefined);
   assert.equal(powerConnection([f("Conn Type", "DIRECT"), f("Cold Water", "X"), f("Volts", "240")]), undefined);
   assert.equal(powerConnection([f("FL Amps", "20 A"), f("Rated Volts", "115V")]), undefined);
+  for (const value of ["NEMA 5-20R", "L6-20R", "NEMA 14-30R"])
+    assert.equal(powerConnection([f("Power Connection", value)])?.route, "outlet");
+  for (const value of ["NEMA L15-20", "L6-20P", "NEMA 5-20R or 6-20R"])
+    assert.equal(powerConnection([f("Power Connection", value)])?.route, "review");
   for (const value of ["Not fed through item #B", "If serviced via item #P", "Serviced thru items #3-9",
     "Powered thru item #9 or #10", "No outlet", "Hardwired only", "Supplied via panel"])
     assert.equal(powerConnection([p, f("Notes", value)])?.route, "review", value);

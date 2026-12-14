@@ -79,8 +79,10 @@ export function powerConnection(fields: Field[]): PowerConnection | undefined {
       if (!t || /^(?:n a|na|tbd|unknown)$/.test(t)) continue;
       if (generic.test(name) && !service) for (const row of rated) evidence.add(row.f);
       evidence.add(f);
-      routes.add(tentative.test(f.value) ? "review" : /^(?:recept|receptacle|outlet|plug|cord (?:and )?plug|plug in)$/.test(t) ? "outlet" :
-        /^(?:direct|hard ?wired?|direct (?:connection|wired?))$/.test(t) ? "direct" : "review");
+      const explicit = /^(?:NEMA\s*)?L?\d{1,2}[-‐‑–]\d{1,3}R$/i.test(f.value.trim());
+      const outlet = /^(?:recept|receptacle|outlet|plug|cord (?:and )?plug|plug in)$/.test(t);
+      const direct = /^(?:direct|hard ?wired?|direct (?:connection|wired?))$/.test(t);
+      routes.add(tentative.test(f.value) ? "review" : explicit || outlet ? "outlet" : direct ? "direct" : "review");
     } else if (roughIn.test(name) && (!mixed || /^(?:electric|electrical|elec|power) /.test(name))) {
       const height = inches(f.value);
       if (height !== undefined) { heights.add(height); evidence.add(f); }

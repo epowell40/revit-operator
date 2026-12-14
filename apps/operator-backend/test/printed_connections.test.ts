@@ -41,3 +41,25 @@ test("decline ambiguous layouts instead of joining rows across an unanchored lin
   assert.equal(connectionPreview([...sheet(), ...sheet()], 1), undefined);
   assert.equal(connectionPreview([], 0), undefined);
 });
+
+test("count centered equipment rows once and keep GFI notes separate from NEMA and height", () => {
+  const data: Span[] = [
+    ["Owner", 10, 16, 30], ["EQ. NO.", 10, 24, 30], ["QTY", 66, 20, 18], ["Equipment Name", 119, 20, 93],
+    ["V", 267, 20, 6], ["Phase", 303, 20, 34], ["Conn. Type", 351, 20, 58], ["GFI Req.", 432, 20, 36],
+    ["R.I. height", 485, 20, 50], ["Notes", 630, 20, 40],
+    ["6A", 20, 40, 10], ["3", 72, 40, 6], ["Cooler", 120, 40, 40], ["120", 261, 40, 18],
+    ["1", 317, 40, 6], ["NEMA 5-20R", 352, 40, 56], ["Receptacle", 424, 40, 52], ["50 in", 502, 40, 16],
+    ["6B", 20, 60, 10], ["1", 72, 60, 6], ["Heater", 120, 60, 39], ["208", 261, 60, 18],
+    ["1", 317, 60, 6], ["DIRECT", 360, 60, 40], ["Breaker", 425, 60, 50], ["-", 507, 60, 6],
+    ["Notes:", 10, 83, 30]
+  ];
+  const rows = printedConnections(data, 1)!;
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(r => r.connection), ["NEMA 5-20R", "DIRECT"]);
+  assert.deepEqual(rows.map(r => r.powerConnection?.route), ["outlet", "direct"]);
+  assert.equal(rows[0].powerConnection?.roughInInches, 50);
+  assert.equal(rows[1].powerConnection?.roughInInches, undefined);
+  assert.match(connectionPreview(data, 1)!.text, /outlet 1, direct 1/);
+  assert.equal(connectionPreview([...data, ["DIRECT", 360, 40, 40]], 1), undefined);
+  assert.equal(connectionPreview([...data, ["DO NOT CONNECT", 566, 54, 81]], 1), undefined);
+});
