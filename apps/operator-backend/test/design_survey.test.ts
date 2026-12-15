@@ -21,6 +21,8 @@ const section={...base,step:"section",element_ids:[7,8],origin_ft:[-1.2,6,12],in
 
 const mount={...section,step:"mount_face",width_in:4.5,height_in:5,clear_below_in:[46,2,3]};
 
+const explore={...section,step:"mount_options",width_in:4,height_in:4.5,reach_in:12};
+
 test("a current executor exposes room measurements on design requests only",()=>{
   for(const request of ["Design nurse call.","Lay out data outlets.","Propose thermal zones."]) {
     assert.ok(desktopNativeModelTools([tool,executor],request).some(t=>t.name==="native__"+tool.name),request);
@@ -35,7 +37,7 @@ test("bounded design survey compiles to ordinary read requests with no user sour
   const advertised=ajv.compile(tool.inputSchema);
   for (const target_revit_year of ["2023","2024","2025","2026","2027"])
     for (const shape of [{step:"sources"},base,survey,{...survey,focus:"call"},{...survey,element_ids:[18]},
-      {...survey,focus:"data"},openings,{...base,step:"openings",room_ids:[111],element_ids:[7],inward:[1,0]},zone,{...zone,series:33,page:2,pages:2},section,mount,{...mount,clear_below_in:undefined}]) {
+      {...survey,focus:"data"},openings,{...base,step:"openings",room_ids:[111],element_ids:[7],inward:[1,0]},zone,{...zone,series:33,page:2,pages:2},section,mount,explore,{...mount,clear_below_in:undefined}]) {
       const args={...shape,target_revit_year};
       assert.ok(advertised(args),JSON.stringify(advertised.errors));
       const read=expandDesignSurvey(args);
@@ -58,6 +60,12 @@ test("bounded design survey compiles to ordinary read requests with no user sour
   const patch=expandDesignSurvey(mount).source;
   for(const term of ["GetInstanceGeometry","Triangulate","mesh.get_Triangle","Drop=46d","PathWidth=2d","PathDepth=3d","candidates","surfaceIn","belowHits","hold"])
     assert.ok(patch.includes(term));
+  const search=expandDesignSurvey(explore).source;
+  for (const term of ["OptionsAtHeight","CrossSection","PolygonArea","supports=names.Count","if(owners[i]<supports)",
+    "Mark(v[0],v[1],v[2])","Unobstructed","W=4d","Reach=12d","H=4.5d","nearbyFaces","mount_face"])
+    assert.ok(search.includes(term),term);
+  assert.ok(!patch.includes("OptionsAtHeight")&&!search.includes("depths.Max()"));
+  assert.ok(!search.includes("static readonly"));
   const sec=expandDesignSurvey(section).source;
   for (const term of ["GetInstanceGeometry","Triangulate","map.OfPoint","vertices","geometryGaps","CrossProduct"])
     assert.ok(sec.includes(term),term);
@@ -72,6 +80,10 @@ test("reject scope and geometry substitutions before native admission",()=>{
     {...zone,floor_number:undefined},{...zone,series:1,page:2},{...zone,series:1,pages:2,page:3},
     {...openings,anchor_id:7},{...openings,anchor_id:undefined},{...openings,anchor_id:undefined,inward:[0,0]},
     {...openings,room_ids:[2,5]},{...openings,element_ids:[7,9]},{...openings,inward:[1,0]},
+    {...explore,reach_in:18.1},{...explore,reach_in:.1},{...explore,reach_in:undefined},
+    {...explore,width_in:24.01},{...explore,height_in:48.01},{...explore,width_in:undefined},
+    {...explore,clear_below_in:[1,1,1]},{...explore,inward:[1,1]},{...explore,offset:0},
+    {...explore,element_ids:[7,7]},{...explore,element_ids:[]},{...explore,element_ids:undefined},
     {...mount,reach_in:25},{...mount,offset:0},{...mount,height_in:undefined},{...mount,width_in:49},
     {...mount,clear_below_in:[1,1]},{...mount,inward:[1,1]},{...mount,clear_below_in:[12,2,NaN]},
     {...mount,clear_below_in:[0,1,2]},{...section,clear_below_in:[6,6,6]},

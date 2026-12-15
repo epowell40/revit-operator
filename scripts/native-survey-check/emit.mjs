@@ -25,6 +25,8 @@ for (const target_revit_year of years) {
     check(strip?"plate-strip":"plate",expandDesignSurvey,{step:"mount_face",...room,element_ids:[712,713],
       origin_ft:[0.025,-2,3.5],inward:[0.6,0.8],width_in:4.5,height_in:4,
       ...(strip?{clear_below_in:[35,2,4]}:{})});
+  check("mount-options",expandDesignSurvey,{step:"mount_options",...room,element_ids:[712,713],
+    origin_ft:[.025,-2,3.5],inward:[.6,.8],width_in:4,height_in:4.5,reach_in:12});
   check("openings",expandDesignSurvey,{ step:"openings", ...room, element_ids:[712], room_ids:[23], anchor_id:19 });
   check("openings-vector",expandDesignSurvey,{ step:"openings", ...room, element_ids:[733], room_ids:[23], inward:[0.8,-0.6] });
   check("zones",expandDesignSurvey,{ step:"zone_rooms", ...room, room_ids:[18,23],

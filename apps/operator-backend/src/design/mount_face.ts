@@ -1,10 +1,12 @@
 import type { DesignSurveyQuery } from "./survey.js";
+import { nearbyCapture, nearbySearch, nearbyReply } from "./mount_options.js";
 
 // The probe is deliberately local. A finish layer can be much closer to the
 // user than either the room boundary or a generic assembly's insertion plane.
 // Use the same measured surfaces for coverage and interference so a rail,
 // folding seat or curtain cannot be filtered out just by its family name.
 export function mountFaceBody(q:DesignSurveyQuery) {
+  const search=q.step==="mount_options";
   const [x,y,z]=q.origin_ft!;
   const [nx,ny]=q.inward!;
   const [drop,width,depth]=q.clear_below_in??[0,0,0];
@@ -50,7 +52,7 @@ export function mountFaceBody(q:DesignSurveyQuery) {
   }
   static void AddTriangle(double[] a,double[] b,double[] c,int body,
       List<double[][]> nearby,List<int> owners,Dictionary<int,int> masks){
-    double lo=Math.Min(a[2],Math.Min(b[2],c[2])),hi=Math.Max(a[2],Math.Max(b[2],c[2]));
+${search?nearbyCapture:String.raw`    double lo=Math.Min(a[2],Math.Min(b[2],c[2])),hi=Math.Max(a[2],Math.Max(b[2],c[2]));
     if(hi< -Reach-.01 || lo>Reach+Math.Max(Reach,PathDepth))return;
     double half=Math.Max(W,PathWidth)/2;
     if(Math.Min(a[0],Math.Min(b[0],c[0]))>half||Math.Max(a[0],Math.Max(b[0],c[0]))< -half||
@@ -61,7 +63,7 @@ export function mountFaceBody(q:DesignSurveyQuery) {
     int hits=Mark(a,b,c);
     if(hits==0)return;
     int bin=(int)Math.Round((lo+hi)*50),prior=0;
-    masks.TryGetValue(bin,out prior);masks[bin]=prior|hits;
+    masks.TryGetValue(bin,out prior);masks[bin]=prior|hits;`}
   }
   static void TestBodies(GeometryElement g,Transform map,XYZ origin,XYZ along,XYZ normal,long id,int depth,
       List<double[][]> nearby,List<int> owners,List<string> names,List<int> complete,List<double> depths,int[] counts){
@@ -124,7 +126,7 @@ export function mountFaceBody(q:DesignSurveyQuery) {
       "{\"id\":"+Q(names[kv.Key])+",\"relativeZIn\":["+N(kv.Value[0])+","+N(kv.Value[1])+
       "],\"projectionIn\":["+N(kv.Value[2])+","+N(kv.Value[3])+"]}"))+"}";
   }
-  public static string Execute(Document doc){
+${search?nearbySearch:""}  public static string Execute(Document doc){
     Transform map;
     var d=Resolve(doc,out map);
     if(d==null)return "Unavailable direct link.";
@@ -138,7 +140,7 @@ export function mountFaceBody(q:DesignSurveyQuery) {
     if(above< -1||above>32)return "Center outside the expected level band. Check host XYZ.";
     var nearby=new List<double[][]>();var owners=new List<int>();
     var names=new List<string>();var complete=new List<int>();var depths=new List<double>();
-    int[] counts={0,0};
+    int[] counts={0,0};${search?"int supports=0;":""}
     using(var opt=new Options()){
       foreach(long key in new long[]{${q.element_ids!.map(k=>k+"L").join(",")}}){
         var e=d.GetElement(Id(key));
@@ -148,13 +150,14 @@ export function mountFaceBody(q:DesignSurveyQuery) {
         if(g==null)return "Visible geometry unavailable: "+key;
         int before=names.Count;
         TestBodies(g,map,origin,along,normal,key,0,nearby,owners,names,complete,depths,counts);
-        if(before==names.Count)return "No mesh or solid geometry: "+key;
+        if(before==names.Count)return "No mesh or solid geometry: "+key;${search?"\n        if(before==0)supports=names.Count;":""}
       }
       string context="{\"source\":"+Source+",\"level\":"+LevelKey+",\"phase\":"+PhaseKey+",\"originFt\":"+Pt(origin)+
         ",\"inward\":"+XY(normal)+",\"relativeToLevelIn\":"+N(above*12)+",\"plateIn\":["+N(W)+","+N(H)+"],\"reachIn\":"+N(Reach)+
         ",\"belowIn\":["+N(Drop)+","+N(PathWidth)+","+N(PathDepth)+"],\"detail\":"+Q(opt.DetailLevel.ToString())+
         ",\"geometryGaps\":"+counts[0]+",\"bodies\":"+names.Count+",\"triangles\":"+counts[1]+
-        ",\"candidates\":"+depths.Count+",\"scope\":\"25 plane samples per body. Signed offset in inches toward room. Only selected visible surfaces. Check finish identity, holes, other services, backing, motion and reach separately.\"";
+${search?String.raw`        ",\"scope\":\"Area and sample check per body. Signed offset is positive toward room. Confirm all relevant geometry was selected.\"";
+${nearbyReply}`:String.raw`        ",\"candidates\":"+depths.Count+",\"scope\":\"25 plane samples per body. Signed offset in inches toward room. Only selected visible surfaces. Check finish identity, holes, other services, backing, motion and reach separately.\"";
       if(counts[0]>0||depths.Count==0)return context+",\"status\":\"hold\",\"reason\":"+
         Q(counts[0]>0?"Incomplete geometry.":"No common plane under the plate.")+"}";
       var first=depths.Max();
@@ -173,7 +176,7 @@ export function mountFaceBody(q:DesignSurveyQuery) {
         ",\"surfaceIn\":"+N(first)+",\"signedPrecisionIn\":0.01,\"coincident\":"+competing+
         ",\"candidateFt\":"+Pt(candidate)+",\"plateHits\":"+Hits(face,names)+
         ",\"belowHits\":"+(dropChecked?Hits(path,names):"null")+
-        ",\"action\":\"Check the frontmost plane against the intended wall. Sampled positions are not permission to move. The first 0.015 in beyond the plane is a numerical margin. Verify actual device geometry and any cord path in section.\"}");
+        ",\"action\":\"Check the frontmost plane against the intended wall. Sampled positions are not permission to move. The first 0.015 in beyond the plane is a numerical margin. Verify actual device geometry and any cord path in section.\"}");`}
     }
   }
 }`;
