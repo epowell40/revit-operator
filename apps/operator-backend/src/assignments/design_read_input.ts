@@ -94,6 +94,14 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   const {method, readOperationId, readOperationIds}=args;
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
+  if(method==="call_aperture" && Object.hasOwn(args,"hardware")){
+    if(!validId(readOperationId)||Object.hasOwn(args,"readOperationIds")||!record(args.hardware)||
+       Object.keys(args).length!==3||Object.hasOwn(args.hardware,"survey"))throw Error(missing);
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    const survey=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
+    return boundedStudy({...analyzeDesignStudy({method,items:[{...args.hardware,survey}]}),readOperationId});
+  }
   if(method==="data_catalog" && Object.hasOwn(args,"schedule")){
     const many=Object.hasOwn(args,"readOperationIds");
     if(Object.hasOwn(args,"readOperationId")===many || Object.keys(args).length!==(paging?4:3) ||

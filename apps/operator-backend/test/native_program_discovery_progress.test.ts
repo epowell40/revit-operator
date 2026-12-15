@@ -395,6 +395,23 @@ test("a retained enclosing shell follows the room packets on the same revision o
   assert.throws(()=>analyzeDesignInput({method,readOperationId:"shell"},()=>second()));
 }));
 
+test("aperture input preserves current native cuts when adding proposed hardware",()=>workspace(()=>{
+  const survey={source:1,room:2,element:3,solids:1,smallLoops:0,geometryGaps:0,columns:"from front",limits:"bounds",
+    floorOriginFt:[0,0,10],right:[0,1],inward:[1,0],planes:[{depthIn:0,cuts:[[12,24,3,4,1,[0,1,12],true]]}]};
+  const valid=read(initial(),"face",[apiA],{output:JSON.stringify(survey)});
+  const hardware={plane:0,evidence:"detail and family",coverIn:[4,5],edgeIn:0,gapIn:0,probes:[]};
+  const args={method:"call_aperture",hardware,readOperationId:"face"};
+  const solved:any=analyzeDesignInput(args,()=>valid);
+  assert.equal(solved.rows[0].element,3);
+  assert.equal(solved.rows[0].throughChecked,false);
+  for(const patch of [{readOperationIds:["face"]},{items:[{}]},{readOperationId:"bad"},{resultOffset:0},
+    {hardware:{...hardware,survey}},{hardware:{...hardware,free:true}},{method:"zone_layout"}])
+    assert.throws(()=>analyzeDesignInput({...args,...patch},()=>valid));
+  const stale=structuredClone(valid);
+  stale.input_invalidated_operation_ids=["face"];
+  assert.throws(()=>analyzeDesignInput(args,()=>stale));
+}));
+
 test("only a current room-side control read can supply placement evidence",()=>workspace(()=>{
   const packet={schema:"operator.control-survey.v1",source:0,level:8,phase:7,floorFt:4,heightFt:4,
     rooms:[{number:"Q",room:{id:"0:123",name:"Exam",loops:[[0,0,10,0,10,10,0,10]]}}],

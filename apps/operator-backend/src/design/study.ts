@@ -22,6 +22,7 @@ export const DESIGN_STUDY_TOOL = {
       method: {type:"string", enum:Object.keys(methods)},
       items: {type:"array", minItems:1, maxItems, items:{type:"object", maxProperties:maxFields}},
       shared: {type:"object", maxProperties:maxFields},
+      hardware: {type:"object", maxProperties:7, description:"call_aperture with a current openings readOperationId. Supply all item fields except survey. Get the item schema with method only."},
       schedule: {type:"object",additionalProperties:false,required:["scope","revision","rows"],
         description:"data_catalog with room_context reads only. Provide scope, revision and the complete set of applicable schedule rows per the data_catalog item schema.",
         properties:{scope:{type:"string"},revision:{type:"string"},rows:{type:"array",maxItems:512,items:{type:"object"}}}},
@@ -88,12 +89,12 @@ function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>u
 }
 
 const bound = {
-  call_fit:bindStudy(call.call_fit), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
+  call_fit:bindStudy(call.call_fit), call_aperture:bindStudy(call.call_aperture), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
   call_pull:bindStudy(call.call_pull), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
   data_catalog:bindStudy(data.data_catalog), data_station:bindStudy(data.data_station), data_inventory:bindStudy(data.data_inventory), data_transfer:bindStudy(data.data_transfer),
   data_rough_in:bindStudy(data.data_rough_in), data_reconcile:bindStudy(data.data_reconcile),
   zone_trace:bindStudy(zones.zone_trace), zone_layout:bindStudy(zones.zone_layout), zone_sensor:bindStudy(zones.zone_sensor),
-  zone_landing:bindStudy(zones.zone_landing), zone_split:bindStudy(zones.zone_split), zone_tags:bindStudy(zones.zone_tags)
+  zone_landing:bindStudy(zones.zone_landing), zone_workpoint:bindStudy(zones.zone_workpoint), zone_split:bindStudy(zones.zone_split), zone_tags:bindStudy(zones.zone_tags)
 } satisfies Record<Method,unknown>;
 
 /** Calculations on supplied data only. No client, Revit handles or arbitrary file paths. */
@@ -110,6 +111,8 @@ export function analyzeDesignStudy(input:unknown) {
       retainedSurvey:"For a linked facade use zone_rooms followed by zone_envelope in one series. For a subset repeat the same room_ids on zone_envelope. For floors over 32768 characters, pass method with readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_layout',series:'one unique survey ID',page:1,pages:2,shared:{floor,...other common settings},items:[{rooms:[...]}]}. Number pages from 1. Keep the same series, page count and shared settings. Measure each room once. Hold incomplete scopes."
     } : method==="zone_sensor" ? {
       retainedSurvey:"Pass one zone_controls readOperationId for up to four rooms. Returns tentative points or holds, measured internal partitions, entry and heat evidence. Recheck actual movement, heat, height, mounting and access."
+    } : method==="call_aperture" ? {
+      retainedSurvey:"With a current openings readOperationId pass hardware containing the item fields except survey. Test one verified mounting layer and hardware envelope at a time. A survey is geometry only."
     } : method==="data_catalog" ? {
       retainedSurvey:"With a current room_context readOperationId or 2 to 8 readOperationIds from one source, level and phase, add schedule:{scope,revision,rows}. Send the complete matching schedule for each batch. Reuse resultOffset=next. Use items instead to include verified codes or more observations. Deduplicate source IDs across batches."
     } : method==="call_inventory" || method==="data_inventory" ? {

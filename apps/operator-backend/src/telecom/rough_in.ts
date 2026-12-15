@@ -18,7 +18,10 @@ const target = z.strictObject({
   ...dimensions,
   power: id.optional().describe("Key of verified associated power on this face."),
   reachIn: offset.describe("Maximum horizontal shift from target, including existing service."),
-  mode: z.enum(["fixed", "align", "stack"])
+  mode: z.enum(["fixed", "align", "stack", "serve"]),
+  serviceArea: z.strictObject({
+    ref: id, alongIn: z.tuple([position, position]), affIn: z.tuple([position, position])
+  }).optional().describe("Measured usable rectangle in this face frame, e.g. behind a display or within a single desk bay. Bound the whole box. Include blockers as existing obstacles. Required for serve. Explicit target AFF stays mandatory.")
 });
 // Evaluate one common documented route condition at a time. Splitting a
 // long face cannot establish whether multiple boxes may share a pathway.
@@ -54,11 +57,56 @@ function clash(a: Place, b: Place, gap: number) {
     && Math.abs(a.affIn - b.affIn) + eps < (a.heightIn + b.heightIn) / 2 + gap;
 }
 
+// Coordinates read at six decimal feet can differ by 0.000012 in
+// across two exports. Keep that noise separate from physical clearances.
+const sameCenter = (a: number,b: number) => Math.abs(a-b) <= 0.00002;
+
 function alignment(a: Place, power: Box | undefined) {
   if (!power) return "unpaired";
-  if (Math.abs(a.affIn - power.affIn) <= eps) return "same_height";
-  if (Math.abs(a.xIn - power.xIn) <= eps) return "stacked";
+  if (sameCenter(a.affIn, power.affIn)) return "same_height";
+  if (sameCenter(a.xIn, power.xIn)) return "stacked";
   return "offset";
+}
+
+// A usable box and a coordinated pair are separate decisions. The user
+// may nominate a service area without requiring exact pair alignment.
+function inArea(t: Target, p: Place) {
+  const a = t.serviceArea;
+  return !a || (p.xIn-p.widthIn/2>=a.alongIn[0]-eps && p.xIn+p.widthIn/2<=a.alongIn[1]+eps &&
+    p.affIn-p.heightIn/2>=a.affIn[0]-eps && p.affIn+p.heightIn/2<=a.affIn[1]+eps);
+}
+
+// Candidate centers at the preferred point, both clear edges of nearby
+// blockers and the limits of the intersection. Do not infer a cable route.
+function serviceOptions(job: Job, t: Target, power: Box | undefined, blockers: Place[]) {
+  const area=t.serviceArea!;
+  const hx=t.widthIn/2, hy=t.heightIn/2;
+  const lo=Math.max(hx,area.alongIn[0]+hx,t.xIn-t.reachIn);
+  const hi=Math.min(job.lengthIn-hx,area.alongIn[1]-hx,t.xIn+t.reachIn);
+  const bottom=Math.max(job.bottomIn,area.affIn[0])+hy;
+  const top=Math.min(job.topIn,area.affIn[1])-hy;
+  if(hi<lo-eps || top<bottom-eps)return [];
+  const center=(bottom+top)/2;
+  const heights=t.affIn===undefined ? [...new Set([power?.affIn??center,center,bottom,top])] : [t.affIn];
+  const options:Place[]=[];
+  for(const affIn of heights){
+    if(affIn<bottom-eps || affIn>top+eps)continue;
+    const xs=new Set([Math.min(hi, Math.max(lo,t.xIn)),lo,hi]);
+    for(const p of blockers){
+      if(Math.abs(affIn-p.affIn)>=hy+p.heightIn/2+job.gapIn)continue;
+      const dx=hx+p.widthIn/2+job.gapIn;
+      xs.add(p.xIn-dx);xs.add(p.xIn+dx);
+    }
+    for(const xIn of xs)if(xIn>=lo-eps&&xIn<=hi+eps)
+      options.push({xIn,affIn,widthIn:t.widthIn,heightIn:t.heightIn});
+  }
+  // Prefer side by side. A different feasible height is a coordination
+  // item. Preserve the same bounded two-choice search used by align.
+  const targetHeight=power && power.affIn>=bottom && power.affIn<=top ? power.affIn : center;
+  const offset=(p: Place)=>Math.abs(p.affIn-targetHeight);
+  const proximity=(p: Place)=>Math.abs(p.xIn-(power?.xIn??t.xIn));
+  return options.sort((a,b)=>offset(a)-offset(b) || proximity(a)-proximity(b) ||
+    Math.abs(a.xIn-t.xIn)-Math.abs(b.xIn-t.xIn) || a.xIn-b.xIn);
 }
 
 function reviewPathway(job: Job, check: z.infer<typeof pathwayCheck>) {
@@ -89,7 +137,7 @@ function calculate(job: Job) {
   if (job.bottomIn >= job.topIn) throw new Error("The usable support must have positive height.");
   if (existing.some(b => b.kind !== "data" && b.serves)) throw new Error("Only data can satisfy a data endpoint.");
   function fits(t: Target, p: Place) {
-    return p.xIn - p.widthIn / 2 >= -eps && p.xIn + p.widthIn / 2 <= job.lengthIn + eps
+    return inArea(t, p) && p.xIn - p.widthIn / 2 >= -eps && p.xIn + p.widthIn / 2 <= job.lengthIn + eps
       && p.affIn - p.heightIn / 2 >= job.bottomIn - eps && p.affIn + p.heightIn / 2 <= job.topIn + eps
       && Math.abs(p.xIn - t.xIn) <= t.reachIn + eps;
   }
@@ -110,6 +158,7 @@ function calculate(job: Job) {
     endpoint: string; duty: Target["duty"]; action: "reuse" | "propose" | "hold";
     reason?: string; existing?: string; power?: string; xIn?: number; affIn?: number;
     alignment?: ReturnType<typeof alignment>;
+    serviceArea?: string;
   };
   const rows = new Map<string, Row>();
   const linked = (t: Target) => t.power ? boxes.get(t.power) : undefined;
@@ -119,7 +168,8 @@ function calculate(job: Job) {
   function assign(t: Target, p: Place, reuse?: string) {
     rows.set(t.endpoint, {
       endpoint: t.endpoint, duty: t.duty, action: reuse ? "reuse" : "propose",
-      xIn: p.xIn, affIn: p.affIn, existing: reuse, power: t.power, alignment: alignment(p, linked(t))
+      xIn: p.xIn, affIn: p.affIn, existing: reuse, power: t.power, alignment: alignment(p, linked(t)),
+      ...(t.serviceArea ? { serviceArea: t.serviceArea.ref } : {})
     });
   }
 
@@ -131,7 +181,15 @@ function calculate(job: Job) {
     if (!job.verified) { hold(t, "Serving side or support unverified."); continue; }
     const power = linked(t);
     if (t.power && power?.kind !== "power") { hold(t, "Missing same-face power evidence."); continue; }
-    const locations = options(t, power);
+    const a = t.serviceArea;
+    if (a && (a.affIn[1] <= a.affIn[0] || a.alongIn[1] <= a.alongIn[0]))
+      throw Error("Check the extents of the service area.");
+    if (t.mode === "serve" && !a) {
+      hold(t, "Measure the service area before using a flexible location."); continue;
+    }
+    const locations = t.mode === "serve"
+      ? serviceOptions(job, t, power, [...existing, ...fixed.map(f => f.p)])
+      : options(t, power);
     if (!locations.length) { hold(t, "Check height, allowed arrangement and power association."); continue; }
     const supplied = existing.filter(b => b.serves === t.endpoint);
     if (supplied.length > 1) { hold(t, "Resolve duplicate existing service."); continue; }
@@ -141,7 +199,7 @@ function calculate(job: Job) {
         hold(t, "Existing box is smaller than the requested envelope. Check type, capacity and depth.");
         continue;
       }
-      const compatible = t.mode === "fixed" ? Math.abs(t.xIn - reuse.xIn) <= eps
+      const compatible = t.mode === "serve" ? true : t.mode === "fixed" ? Math.abs(t.xIn - reuse.xIn) <= eps
         : t.mode === "align" ? alignment(reuse, power) === "same_height" : alignment(reuse, power) === "stacked";
       if (!compatible || (t.affIn !== undefined && Math.abs(reuse.affIn - t.affIn) > eps)
         || !fits(t, reuse) || existing.some(b => b !== reuse && clash(reuse, b, gapIn))) {
@@ -149,25 +207,27 @@ function calculate(job: Job) {
       } else assign(t, reuse, reuse.key);
       continue;
     }
-    const nearby = existing.some(b => b.kind === "data" && !b.serves && locations.some(p =>
-      Math.hypot(p.xIn - b.xIn, p.affIn - b.affIn) <= job.checkExistingIn + eps));
+    const nearby = existing.some(b => b.kind === "data" && !b.serves &&
+      (a && inArea(t, b) || locations.some(p => Math.hypot(p.xIn - b.xIn, p.affIn - b.affIn) <= job.checkExistingIn + eps)));
     if (nearby) { hold(t, "Confirm who the nearby data box serves."); continue; }
     const choices = locations.filter(p => fits(t, p) && !existing.some(b => clash(p, b, gapIn))
       && !fixed.some(f => f.t !== t && clash(p, f.p, gapIn)));
     if (!choices.length) { hold(t, "No clear position in the allowed arrangement and reach."); continue; }
     if (t.mode === "fixed") assign(t, choices[0]);
-    else flexible.push({ t, choices });
+    else flexible.push({ t, choices: choices.slice(0, 2) });
   }
 
   // Bounded to eight targets and at most two proposed alternatives each. First
-  // maximize requested services, then provisional services, then proximity.
+  // maximize requested services, then provisional services. Respect the
+  // preference order within each service area before other proximity ties.
   flexible.sort((a, b) => a.t.endpoint < b.t.endpoint ? -1 : 1);
   const chosen = new Map<Target, Place>();
-  let best = new Map<Target, Place>(), score = -1, shift = Infinity;
-  function search(i: number, value: number, distance: number) {
+  let best = new Map<Target, Place>(), score = -1, rank = Infinity, shift = Infinity;
+  function search(i: number, value: number, distance: number, alternate: number) {
     if (i === flexible.length) {
-      if (value > score || (value === score && distance < shift)) {
+      if (value > score || (value === score && (alternate < rank || alternate === rank && distance < shift))) {
         best = new Map(chosen);
+        rank = alternate;
         score = value;
         shift = distance;
       }
@@ -177,12 +237,13 @@ function calculate(job: Job) {
     for (const p of choices) {
       if ([...chosen.values()].some(q => clash(p, q, gapIn))) continue;
       chosen.set(t, p);
-      search(i + 1, value + (t.duty === "requested" ? targets.length + 1 : 1), distance + Math.abs(t.xIn - p.xIn));
+      search(i + 1, value + (t.duty === "requested" ? targets.length + 1 : 1), distance + Math.abs(t.xIn - p.xIn),
+        alternate + (t.mode === "serve" && p !== choices[0] ? 1 : 0));
       chosen.delete(t);
     }
-    search(i + 1, value, distance);
+    search(i + 1, value, distance, alternate);
   }
-  search(0, 0, 0);
+  search(0, 0, 0, 0);
   for (const { t } of flexible) {
     const p = best.get(t);
     if (p) assign(t, p);
@@ -199,5 +260,5 @@ function calculate(job: Job) {
 export const roughIn = {
   input,
   calculate,
-  note: "Plan one verified serving face at a time. Inches, center points, x from face start and height AFF. Supply measured box/obstacle envelopes, openings and a clear gap. Fixed requires a height. Align uses named power height, stack requires a permitted vertical arrangement. For split batches carry forward blockers and proposed boxes. Use pathwayCheck for common route intent only. A valid box position can still have a route hold. Check depth, installation and the model independently. No cable/port count."
+  note: "Plan one verified serving face at a time. Inches, center points, x from face start and height AFF. Supply measured box/obstacle envelopes, openings and a clear gap. Fixed requires a height. Align uses named power height, stack requires a permitted vertical arrangement. Serve prefers alignment within a verified serviceArea, accepts an assigned usable box at another height unless AFF is specified, and checks a limited set of candidate centers. An offset is a coordination issue. For split batches carry forward blockers and proposed boxes. Use pathwayCheck for common route intent only. A valid box position can still have a route hold. Check depth, installation and the model independently. No cable/port count."
 };

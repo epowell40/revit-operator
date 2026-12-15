@@ -123,6 +123,56 @@ const face = {
 const solve = (edits: object) => studies.data_rough_in.calculate(studies.data_rough_in.input.parse({ ...face, ...edits }));
 const single = (edits: object) => solve(edits).rows[0];
 
+test("serve gives credit for a usable position and reports coordination separately", () => {
+  const area = { ref:"measured display", alongIn:[31,67], affIn:[36,64] };
+  const screen = { ...target, mode:"serve", serviceArea:area };
+  const tv = (settings:object={},patch:object={}) => single({ targets:[{ ...screen,...patch }],...settings });
+  const served = { ...power, key:"d", kind:"data", xIn:40, affIn:54, serves:"work" };
+  const existing = [power,served];
+  assert.equal(tv().xIn,44);
+  assert.equal(tv().alignment,"same_height");
+  const good=tv({existing});
+  for (const [shift, expected] of [[0.000012,"same_height"],[0.1,"offset"]] as const) {
+    const aligned=tv({existing:[power,{...served,affIn:power.affIn+shift}]});
+    assert.equal(aligned.action,"reuse");
+    assert.equal(aligned.alignment,expected);
+  }
+  assert.equal(good.action,"reuse");
+  assert.equal(good.serviceArea,area.ref);
+  assert.equal(good.alignment,"offset");
+  assert.equal(tv({existing},{mode:"align"}).action,"hold");
+  assert.equal(tv({existing},{affIn:48}).action,"hold");
+  assert.equal(tv({existing:[power,{...served,serves:undefined}],checkExistingIn:0}).action,"hold");
+  assert.equal(tv({existing:[power,{...served,affIn:63}]}).action,"hold");
+  assert.equal(tv({existing:[power,{...served,xIn:33}]}).action,"hold"); // outside reach
+  assert.equal(tv({verified:false}).action,"hold");
+  assert.equal(tv({},{serviceArea:undefined}).action,"hold");
+  assert.throws(()=>tv({},{serviceArea:{...area,alongIn:[60,45]}}),/extents/);
+  const low={...power,affIn:18};
+  const above=tv({existing:[low]});
+  assert.equal(above.action,"propose");
+  assert.ok(above.affIn!>=38 && above.affIn!<=62);
+  assert.notEqual(above.alignment,"same_height");
+  assert.equal(tv({existing:[low]},{mode:"align"}).action,"hold");
+  assert.equal(tv({existing:[low]},{affIn:18}).action,"hold");
+  assert.equal(tv({existing:[]},{power:undefined,affIn:60}).affIn,60);
+  assert.equal(tv({existing:[]},{power:undefined,affIn:60,mode:"fixed",xIn:31}).action,"hold");
+  assert.equal(tv({existing:[],topIn:36.9},{power:undefined}).action,"hold");
+});
+
+test("a verified window can use an adjacent clear interval, never an opening or another work bay", () => {
+  const shutter={...power,key:"glass",kind:"obstacle",xIn:38, widthIn:18,heightIn:60};
+  const panel={...power,key:"panel",kind:"obstacle",xIn:56, widthIn:4,heightIn:60};
+  const x={ ...target, reachIn:18, mode:"serve", serviceArea:{ref:"bay",alongIn:[30,74],affIn:[43,63]} };
+  const clear = single({targets:[x],existing:[power,shutter,panel]});
+  assert.equal(clear.action,"propose");
+  assert.equal(clear.xIn,62);
+  assert.equal(clear.affIn,power.affIn);
+  const smaller={...x,serviceArea:{...x.serviceArea,alongIn:[30,63]}};
+  assert.equal(single({targets:[smaller],existing:[power,shutter,panel]}).action,"hold");
+  assert.equal(single({targets:[smaller],existing:[power,shutter]}).xIn,56);
+});
+
 test("choose a clear power-aligned plate, with actual edge gap and deliberate stacking only", () => {
   assert.deepEqual(single({}), { endpoint: "work", duty: "likely", action: "propose", xIn: 44, affIn: 48,
     existing: undefined, power: "p", alignment: "same_height" });
