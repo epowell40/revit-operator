@@ -116,11 +116,11 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
     if(!raw)throw Error(missing);
     return boundedStudy({...routeFromReads(raw.map(parseRead),args.shared),...(readOperationIds?{readOperationIds}:{readOperationId})});
   }
-  if(method==="call_entry"||method==="zone_suite"){
+  if(method==="call_entry"||method==="zone_suite"||method==="data_display"){
     const many=Object.hasOwn(args,"readOperationIds");
-    const overhead=Object.hasOwn(args,"shared");
-    if(method==="zone_suite"&&overhead)throw Error(missing);
-    if(overhead&&(!many||!record(args.shared))||Object.keys(args).length!==(overhead?3:2)||
+    const shared=Object.hasOwn(args,"shared");
+    if(method==="zone_suite"&&shared||method==="data_display"&&!shared)throw Error(missing);
+    if(shared&&(!many&&method==="call_entry"||!record(args.shared))||Object.keys(args).length!==(shared?3:2)||
       Object.hasOwn(args,"readOperationId")===many)throw Error(missing);
     const snapshot=active();
     if(!snapshot)throw Error(missing);
@@ -128,11 +128,11 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
       readOperationIds.every(validId) ? retainedNativeReadBatchV2(snapshot,readOperationIds) : null
       : validId(readOperationId) ? [retainedNativeReadTextV2(snapshot,readOperationId)] : null;
     if(!raw)throw Error(missing);
-    if(method==="zone_suite"){
-      const result=analyzeDesignStudy({method,items:[{surveys:raw.map(parseRead)}]});
+    if(method==="zone_suite"||method==="data_display"){
+      const result=analyzeDesignStudy({method,...(shared?{shared:args.shared}:{}),items:[{surveys:raw.map(parseRead)}]});
       return boundedStudy({...result,...(many?{readOperationIds}:{readOperationId})});
     }
-    const {input,context}=callEntryFromRooms(raw.map(parseRead),overhead?args.shared:undefined);
+    const {input,context}=callEntryFromRooms(raw.map(parseRead),shared?args.shared:undefined);
     return boundedStudy({...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})});
   }
   if(method==="call_plan" && Object.hasOwn(args,"shared")){

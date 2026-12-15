@@ -725,3 +725,28 @@ test("zone_suite shows only same-revision door associations for selected patient
   stale.input_invalidated_operation_ids=["dry"];
   assert.throws(()=>run(stale));
 }));
+
+test("data_display batches use current model surveys and project-specific display profiles",()=>workspace(()=>{
+  const settings={source:7,plateIn:[4,5],reachIn:12,
+    profiles:[{type:3,basis:"TV plan and type dimensions",widthIn:45,heightIn:24,bottomFromInsertionIn:0,
+      height:"center",offsetIn:0}]};
+  const part=(id:number,x:number)=>({schema:"operator.space-survey.v1",source:7,phase:2,level:6,floorFt:100,
+    focus:"data",excluded:0,screened:12,outside:9,restricted:false,adjacent:[],
+    rooms:[{id,number:"LR"+id,department:"",name:"Lounge",areaSqFt:50,
+      ringsFt:[[[x,0],[x+10,0],[x+10,5],[x,5]]],edgeOwners:[[61,62,63,64]]}],
+    instances:[{id:id+20,type:3,category:"Equipment",label:"TV",description:"",parent:-1,joins:null,
+      position:[x+4,0,104],center:[x+4,.25,105],facing:[0,-1]}]});
+  const first=read(initial(),"a",[apiA],{output:JSON.stringify(part(1,0))});
+  const both=read(first,"b",[apiB],{output:JSON.stringify(part(2,12))});
+  const query={method:"data_display",shared:settings,readOperationIds:["a","b"]};
+  const run=(s=both,q:any=query):any=>analyzeDesignInput(q,()=>s);
+  assert.deepEqual(run().rows[0].rows.map((r:any)=>r.originFt),[[4,0,105],[16,0,105]]);
+  assert.equal(run(first,{method:query.method,shared:settings,readOperationId:"a"}).rows[0].candidates,1);
+  const stale=structuredClone(both);
+  stale.input_invalidated_operation_ids=["b"];
+  assert.throws(()=>run(stale));
+  for(const patch of [{shared:{...settings,source:77}},{shared:{...settings,surveys:[part(6,13)]}},
+    {shared:{}},{readOperationId:"a"},{readOperationIds:["a","a"]},{resultOffset:0}])
+    assert.throws(()=>run(both,{...query,...patch}));
+  assert.throws(()=>run(both,{method:query.method,readOperationId:"a"}));
+}));

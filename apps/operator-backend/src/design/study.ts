@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { displayStudy } from "./display.js";
 import { suiteStudy } from "./suite.js";
 import { studies as call, guidance as callGuidance } from "../clinical_call/index.js";
 import { studies as data, guidance as dataGuidance } from "../telecom/index.js";
@@ -8,7 +9,7 @@ const maxItems = 64;
 const maxBytes = 256 * 1024;
 const maxReply = 24 * 1024;
 const maxFields = 64;
-const methods = { ...call, ...data, ...zones, zone_suite:suiteStudy };
+const methods = { ...call, ...data, ...zones, data_display:displayStudy, zone_suite:suiteStudy };
 type Method = keyof typeof methods;
 type Row = Record<string, unknown>;
 
@@ -16,7 +17,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -91,6 +92,7 @@ function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>u
 }
 
 const bound = {
+  data_display:bindStudy(displayStudy),
   zone_suite:bindStudy(suiteStudy),
   call_entry:bindStudy(call.call_entry), call_fit:bindStudy(call.call_fit), call_aperture:bindStudy(call.call_aperture), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
   call_pull:bindStudy(call.call_pull), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
@@ -124,6 +126,8 @@ export function analyzeDesignStudy(input:unknown) {
       retainedSurvey:"Use readOperationId for one complete room_context or readOperationIds for 2 to 8 matching room_context surveys. Include the patient and any connecting vestibules with focus call. To add a corridor outline alone, pass room_context with its room_ids and element_ids of the previously measured connecting doors, no focus. Reuse one corridor outline across batches with a matching door in each. Extra doors to rooms outside this batch are ignored. To screen a dome footprint include one ceiling_context covering the same corridor room IDs in readOperationIds and shared:{radiusIn} for at least half the device diagonal plus edge allowance. Tests up to 12 inches along the same axis. Check soffits, mixed sources and other devices. Recheck alternative paths and scope."
     } : method==="call_aperture" ? {
       retainedSurvey:"With a current openings readOperationId pass hardware containing the item fields except survey. Test one verified mounting layer and hardware envelope at a time. A survey is geometry only."
+    } : method==="data_display" ? {
+      retainedSurvey:"With readOperationId or 2 to 8 readOperationIds for disjoint room_context surveys (data or all), include shared:{source,profiles,plateIn,reachIn}. Confirm service and screen dimensions by actual type before grouping. Use originFt and inward to inspect actual support. Null edgeOwner needs another host search. Review exclusions, duplicates across batches and changes to preferred AFF."
     } : method==="data_catalog" ? {
       retainedSurvey:"With a current room_context readOperationId or 2 to 8 readOperationIds from one source, level and phase, add schedule:{scope,revision,rows}. Send the complete matching schedule for each batch. Reuse resultOffset=next. Use items instead to include verified codes or more observations. Deduplicate source IDs across batches."
     } : method==="call_inventory" || method==="data_inventory" ? {
