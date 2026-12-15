@@ -112,10 +112,10 @@ const bound = {
   zone_suite:bindStudy(suiteStudy),
   call_side:bindStudy(call.call_side), call_functions:bindStudy(call.call_functions),
   call_entry:bindStudy(call.call_entry), call_fit:bindStudy(call.call_fit), call_aperture:bindStudy(call.call_aperture), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
-  call_pull:bindStudy(call.call_pull), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
+  call_pull:bindStudy(call.call_pull), call_wet_axes:bindStudy(call.call_wet_axes), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
   data_catalog:bindStudy(data.data_catalog), data_station:bindStudy(data.data_station), data_inventory:bindStudy(data.data_inventory), data_transfer:bindStudy(data.data_transfer),
   data_rough_in:bindStudy(data.data_rough_in), data_reconcile:bindStudy(data.data_reconcile),
-  zone_trace:bindStudy(zones.zone_trace), zone_layout:bindStudy(zones.zone_layout), zone_review:bindStudy(zones.zone_review), zone_sensor:bindStudy(zones.zone_sensor),
+  zone_trace:bindStudy(zones.zone_trace), zone_layout:bindStudy(zones.zone_layout), zone_review:bindStudy(zones.zone_review), zone_economy:bindStudy(zones.zone_economy), zone_sensor:bindStudy(zones.zone_sensor),
   zone_landing:bindStudy(zones.zone_landing), zone_workpoint:bindStudy(zones.zone_workpoint), zone_split:bindStudy(zones.zone_split), zone_tags:bindStudy(zones.zone_tags)
 } satisfies Record<Method,unknown>;
 

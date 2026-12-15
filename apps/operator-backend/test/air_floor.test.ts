@@ -97,3 +97,23 @@ test("an unresolved integral adjustment holds a bare proposal but never earns ba
   for(const remark of ["Fire damper","Integral adapter","Adjustable pattern diffuser","Fire rated terminal"])
     assert.deepEqual(run(example(remark)).missingIds,[13]);
 });
+
+test("a floor review identifies local overlap and prioritizes decisions that branch detail can change",()=>{
+  const r=run(example("Volume adjustable combination fire damper"));
+  assert.deepEqual(r.upstream,{alreadyLocal:1,held:1,repeatedBoundaries:0,mostFrequent:[]});
+  assert.equal(r.summary.incompleteRoutes,r.upstream.alreadyLocal+r.upstream.held);
+  assert.deepEqual(r.otherHolds,[13]);
+  assert.deepEqual(r.heldIds,[13,14]);
+  assert.deepEqual(r.cases.map((q:any)=>q.terminal),[13,14]);
+  assert.deepEqual(r.missingIds,[]);
+  const normal=run();
+  assert.deepEqual(normal.otherHolds,[]);
+  assert.equal(normal.upstream.held,1);
+  assert.equal(normal.cases.find((q:any)=>q.terminal===14).nextCheck,"upstream");
+  assert.equal(normal.next,null);
+  assert.equal(normal.nextOffset,15);
+  const guidance=designStudyGuidance("Check all diffusers for balancing",true);
+  assert.match(guidance,/nextOffset/);
+  assert.match(guidance,/missingIds/);
+  assert.match(guidance,/truncated trace/);
+});

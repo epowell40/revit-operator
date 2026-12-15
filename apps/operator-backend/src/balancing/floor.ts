@@ -131,7 +131,18 @@ function calculate(cfg:Floor){
     for(const x of rows){const k=key(x);out.set(k,(out.get(k)??0)+1);}
     return Object.fromEntries(out);
   };
-  const priority=[...groups.propose,...groups.hold];
+  // The local decision and continuity are independent. Make the overlap and
+  // the next useful checks visible without a second survey of the same graph.
+  const incomplete=results.filter(t=>!t.routeComplete);
+  const evidenceHolds=groups.hold.filter(t=>t.routeComplete);
+  const upstreamHolds=groups.hold.filter(t=>!t.routeComplete);
+  const sameBoundary=new Map<number,number>();
+  for(const t of incomplete){
+    const key=t.boundary.cutId??t.boundary.id;
+    sameBoundary.set(key,(sameBoundary.get(key)??0)+1);
+  }
+  const recurring=[...sameBoundary].filter(([,n])=>n>1).sort(([a,x],[b,y])=>y-x||a-b);
+  const priority=[...groups.propose,...evidenceHolds,...upstreamHolds];
   const detail=cfg.report==="all"?results:priority;
   const start=cfg.start??0;
   if(start>detail.length)throw Error("Resume at the returned next start for the same report.");
@@ -147,13 +158,17 @@ function calculate(cfg:Floor){
     nextOffset:next<base.total?next:null,unlocatedInSource:base.unlocated,cut:base.cut,components:base.count,
     summary:{selected:results.length,local:groups.local.length,oneDevice:groups.single.length,
       proposed:groups.propose.length,unresolved:groups.hold.length,localBasis:counts(groups.local,q=>q.provision),
-      incompleteRoutes:results.filter(t=>!t.routeComplete).length,
+      incompleteRoutes:incomplete.length,
       manualIds:new Set(manuals).size,repeatedManualIds:new Set(manuals).size!==manuals.length,
       uncertainReason:counts(groups.hold,t=>t.reason),boundary:counts(results,q=>q.boundary.kind)},
-    missingIds:ids(groups.propose),heldIds:ids(groups.hold),
+    upstream:{
+      alreadyLocal:groups.local.filter(t=>!t.routeComplete).length,held:upstreamHolds.length,
+      repeatedBoundaries:recurring.length,mostFrequent:recurring.slice(0,6).map(([id,devices])=>({id,devices}))
+    },
+    missingIds:ids(groups.propose),heldIds:ids(groups.hold),otherHolds:ids(evidenceHolds),
     unusedTypes:[...catalog.keys()].filter(k=>!seen.has(k)),
     report:cfg.report??"priority",start,next:start+cases.length<detail.length?start+cases.length:null,cases,
-    scope:"One local decision per selected terminal. OBD and manual overlap counts once. Incomplete upstream paths can coexist with a local provision. Check unlocated and unresolved devices. Recheck individual proposals with air_branch, applicable conditions, measured length, fitting and access before editing."
+    scope:"Summary covers this entire selection. next pages detail only. nextOffset continues inventory. Count OBD plus manual once. Upstream counts overlap the local and held groups. Check unlocated devices. Check missingIds with air_branch, and otherHolds (a subset of heldIds with complete routes) against project evidence. Group open paths and conflicts by cause. Verify fit and access before editing."
   };
 }
 

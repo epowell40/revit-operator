@@ -114,3 +114,24 @@ test("only pertinent assignments get design guidance and direct desktop exposure
     assert.equal(direct(q),false,q);
   }
 });
+
+test("preliminary service schedules and optional zoning comparisons reach the engineering workflow",()=>{
+  for(const request of ["Prepare a preliminary wet-room nurse call schedule for six rooms.",
+    "Develop room-by-room patient call provisions using these details."])
+    assert.match(designStudyGuidance(request,true),/call_pull/);
+  for(const request of ["Export the existing nurse call schedule","Format a column in the nurse call schedule",
+    "Create a duplicate nurse call schedule with different columns","Count nurse call stations"])
+    assert.doesNotMatch(designStudyGuidance(request,true),/call_pull/);
+  assert.match(designStudyGuidance("Can we reduce the thermostat count for this thermal zoning proposal?",true),/zone_economy/);
+  assert.match(JSON.stringify(analyzeDesignStudy({method:"zone_economy"})),/study.basis/);
+});
+
+test("nurse-call layout can project measured wet-room accessories through the registered dispatcher",()=>{
+  assert.match(designStudyGuidance("Prepare a preliminary wet-room nurse call schedule",true),/call_wet_axes/);
+  assert.match(JSON.stringify(analyzeDesignStudy({method:"call_wet_axes"})),/faceFt/);
+  const q={id:"wall",source:"Survey",evidence:"measured",faceFt:[[0,0],[4,0]],floorFt:10,inward:[0,1],
+    boxes:[{id:"seat",kind:"seat",source:"Schedule",evidence:"estimated",boundsFt:[[0,0,11],[1,2,12]]}]};
+  const result=analyzeDesignStudy({method:"call_wet_axes",items:[q]}) as any;
+  assert.equal(result.rows[0].result,"projection_only");
+  assert.match(JSON.stringify(result.rows[0]),/estimated/);
+});
