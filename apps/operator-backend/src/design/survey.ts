@@ -6,15 +6,19 @@ const id=z.int().min(1).max(Number.MAX_SAFE_INTEGER);
 const index=z.int().min(0).max(2_000_000);
 const axis=z.number().min(-1e7).max(1e7);
 
+const port=z.int().min(0).max(2147483647);
+const poses=z.array(z.tuple([z.number().min(.01).max(2400),z.union([z.literal(-90),z.literal(0),z.literal(90),z.literal(180)])])).min(1).max(8);
 const spec=z.strictObject({
   target_revit_year:z.enum(["2023","2024","2025","2026","2027"]),
-  step:z.enum(["sources","rooms","room_context","air_devices","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options"]),
+  step:z.enum(["sources","rooms","room_context","air_devices","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options"]),
   source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   level:id.optional(),phase:id.optional(),
   floor_ft:axis.optional(),
   depth_in:z.number().min(1).max(120).optional(),
   web_field:z.enum(["cache","project"]).optional(),
-  port_id:z.int().min(0).max(2147483647).optional(),
+  port_id:port.optional(),
+  example_port_id:port.optional(),poses:poses.optional(),
+  mate:z.strictObject({host:id,example:id,port_id:port,example_port_id:port,poses}).optional(),
   service:z.enum(["cold","hot","recirc","heating_supply","heating_return"]).optional(),
   kind:z.enum(["fitting","equipment","fixture","accessory","pipe"]).optional(),
   band_ft:z.tuple([axis,axis]).optional(),
@@ -44,6 +48,7 @@ export const DESIGN_SURVEY_TOOL={
   type:"function",name:"operator_survey_design",deferLoading:true,
   description:[
     "Read-only native Revit survey. Use step sources for link instances, levels and phase IDs. Check nesting and repeated placements. Host=0. For other steps specify source, level and phase from that document. IDs are integers, never sequence guesses.",
+    "inline_examples takes element_ids=[straight round pipe or duct ID, verified valve or damper type ID], source=0. It finds two-port examples of the same size and classification across levels. Check actual service and role. Different system type means shape comparison only. For inline_fit use [host ID, example INSTANCE ID], starting port_id and example_port_id, poses=[[center inches from start, roll degrees relative to installed example about the run]] up to eight rows with roll -90, 0, 90 or 180. Optional mate={host,example,port_id,example_port_id,poses} adds a second parallel run with corresponding trials. band_ft optional for the hosts. Compare transformed solids in the active model, original runs, body-to-body contact and projected tag heads. Inspect footprint or curveStart tags first. Check loss method and flow direction. Verify cuts, insulation, connections, dimensions, tags, project details, service side, links and access separately. No clearance guarantee or write.",
     "access_path checks one vertical service prism from floor_ft up to origin_ft (measured underside point in host feet), width_in and depth_in along host X and Y default 24. Repeat per relevant source and phase including host. Exclude only the exact serviced device with element_ids=[id] in its own source. Use service_access for interpretation. Main model, individual active direct links and physical geometry only. Verify options, unloaded and nested links, actual service side, obstructions, grid and floor.",
     "pipe_fixtures reads a full band_ft of domestic water fixtures and competing open ports. Use all pages after cold or hot pipe_branch reads for pipe_endpoints. Verify cold-only fixtures separately. A missing physical owner is unknown.",
     "pipe_drops adds measured rigid ends, system types and short physical traces for a heating coil plan. Read a complete band_ft from page 1 and send all pages to operator_design_study pipe_drops. This cannot establish physical continuity.",
@@ -77,6 +82,8 @@ export function expandDesignSurvey(args:unknown) {
   const base=["target_revit_year","step","source","level","phase"];
   const options={
     sources:["offset","limit"],air_devices:["offset","limit","band_ft"],air_branch:["element_ids","page","band_ft"],
+    inline_examples:["element_ids","band_ft"],
+    inline_fit:["element_ids","port_id","example_port_id","band_ft","poses","mate"],
     access_path:["origin_ft","floor_ft","width_in","depth_in","element_ids"],
     pipe_devices:["kind","offset","limit","band_ft"],pipe_branch:["port_id","anchor_id","page","band_ft","service"],pipe_coils:["page","band_ft"],pipe_fixtures:["page","band_ft"],pipe_drops:["page","band_ft"],
     light_web:["element_ids","web_field","page","band_ft"],
@@ -111,6 +118,17 @@ export function expandDesignSurvey(args:unknown) {
   }
   if(q.step==="access_path"&&(!q.origin_ft||q.floor_ft===undefined||q.origin_ft[2]-q.floor_ft<.1||
       q.origin_ft[2]-q.floor_ft>120||(q.width_in??24)<1||(q.width_in??24)>120||(q.element_ids?.length??0)>1))throw invalid();
+  if(q.step==="inline_examples"||q.step==="inline_fit"){
+    if(q.source!==0||q.element_ids?.length!==2)throw invalid();
+    if(q.step==="inline_fit"){
+      const mate=q.mate;
+      if(!q.poses||q.port_id===undefined||q.example_port_id===undefined||
+          mate&&(mate.poses.length!==q.poses.length||q.element_ids.includes(mate.host)||
+            mate.host===mate.example||mate.example===q.element_ids[0]||
+            q.target_revit_year==="2023"&&Math.max(mate.host,mate.example)>2147483647)||
+          new Set(q.poses.map((p,i)=>p.join()+"/"+(mate?.poses[i].join()??""))).size!==q.poses.length)throw invalid();
+    }
+  }
   if(q.step==="pipe_devices"){
     if(q.limit&&q.limit>12)throw invalid();
     q.limit??=8;
