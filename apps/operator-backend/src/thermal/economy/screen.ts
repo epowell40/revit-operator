@@ -1,12 +1,11 @@
 import { at, contains, commonWall, dist, distanceTo, similarExposure, type Shape } from "../geometry.js";
 import { compare } from "../output.js";
-import { purpose, special, words } from "../use.js";
+import { purpose, special, supervisor, words } from "../use.js";
 import { normalize, observed, pair, type Contact, type Evidence, type Group, type Room } from "./basis.js";
+export { supervisor } from "../use.js";
 
 const criteria=["ahu","smoke","department","pressure","hours","flow","loadClass"] as const;
 const same=(a?:string,b?:string)=>normalize(a)===normalize(b);
-const supervised=/\b(CEO|COO|CFO|EXECUTIVE|PRESIDENT|DIRECTOR|CHIEF|LEADER|SUPERVISOR|MANAGER|MGR)\b/;
-export const supervisor=(name:string)=>supervised.test(words(name));
 const exceptional=/\b(AII|AIIR|ISOLATION|ISO|SLEEPING|COMPOUNDING|CLEAN|SOILED|DECON|STERILE|PROCEDURES?|OPERATING|RECOVERY|INFUSION|ICU|PICU|NICU|CHEMO|PHARMACY|MEDICATIONS?|LOCKERS?|SHOWER|TOILETS?|HAZARDOUS|CHARGING|EQUIP(?:MENT)?|KITCHEN|COOKING|REPROCESSING)\b/;
 const round=(v:number)=>Math.round(v*100)/100;
 const shortSide=({bounds:[x,y,X,Y]}:Shape)=>Math.min(X-x,Y-y);

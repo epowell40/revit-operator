@@ -1,3 +1,4 @@
+import { airBatch,airLayoutStudy,airLayoutGuidance } from "../air_layout/index.js";
 import { airFloorStudy } from "../balancing/floor.js";
 import { dropStudy } from "../isolation/drops.js";
 import { accessStudy, guidance as accessGuidance } from "../access/index.js";
@@ -16,7 +17,7 @@ const maxItems = 64;
 const maxBytes = 256 * 1024;
 const maxReply = 24 * 1024;
 const maxFields = 64;
-const methods = { ...call, ...data, ...zones, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
+const methods = { ...call, ...data, ...zones, air_layout:airLayoutStudy, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
 type Method = keyof typeof methods;
 type Row = Record<string, unknown>;
 
@@ -24,7 +25,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), air-device layout (air_layout), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. For air_layout send one air_context, optional matching ceiling_context, then optional complete host air_catalog pages in readOperationIds. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -45,7 +46,7 @@ export const DESIGN_STUDY_TOOL = {
 } as const;
 
 export function designScope(request:string) {
-  return [callGuidance(request), dataGuidance(request), zoneGuidance(request), balancingGuidance(request), lightGuidance(request), isolationGuidance(request), endpointGuidance(request), accessGuidance(request)].filter(Boolean).join(" ");
+  return [callGuidance(request), dataGuidance(request), zoneGuidance(request), airLayoutGuidance(request), balancingGuidance(request), lightGuidance(request), isolationGuidance(request), endpointGuidance(request), accessGuidance(request)].filter(Boolean).join(" ");
 }
 
 export function designStudyGuidance(request:string, desktop:boolean) {
@@ -85,12 +86,12 @@ export function boundedStudy<T>(result:T) {
 }
 
 // Bind each function to its own parser at the point where the registry is built.
-function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>unknown; single?:boolean}) {
+function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>unknown; single?:boolean; maxBatch?:number}) {
   return {
-    max:study.single ? 1 : maxItems,
+    max:study.single ? 1 : study.maxBatch??maxItems,
     describe:()=>({
       note:study.note, itemSchema:z.toJSONSchema(study.input, { io:"input", target:"draft-7" }),
-      limits:{ maxItems:study.single ? 1 : maxItems, expandedBytes:maxBytes, replyBytes:maxReply }
+      limits:{ maxItems:study.single ? 1 : study.maxBatch??maxItems, expandedBytes:maxBytes, replyBytes:maxReply }
     }),
     run:(item:Row)=>{
       const q=study.input.safeParse(item);
@@ -107,6 +108,7 @@ const bound = {
   service_access:bindStudy(accessStudy),
   pipe_isolation:bindStudy(isolationStudy), pipe_endpoints:bindStudy(pipeEndpointsStudy), pipe_drops:bindStudy(dropStudy),
   lighting_grid:bindStudy(lightingStudy),
+  air_layout:bindStudy(airLayoutStudy),
   air_balance:bindStudy(balancingStudy),
   air_floor:bindStudy(airFloorStudy),
   data_display:bindStudy(displayStudy),
@@ -128,7 +130,9 @@ export function analyzeDesignStudy(input:unknown) {
   const method=input.method as Method;
   const study=bound[method];
   if (!Object.hasOwn(input,"items") && !Object.hasOwn(input,"shared"))
-    return {method,...study.describe(), ...(method==="lighting_grid" ? {
+    return {method,...study.describe(), ...(method==="air_layout" ? {
+      retainedSurvey:"First air_context for 1–4 rooms and selected overlays, optional matching ceiling_context, optional air_catalog from offset zero through next=null. Use readOperationId for one, readOperationIds for 2–8. Optional shared:{host:{level,phase},catalog,policy,roomSettings:[{id,loads?,service?,policy?,openRef?,supports?}],finishes:[{id,kind,ref,grid?}]}. Use numeric source room or ceiling IDs here. For a linked room and catalog, supply verified host IDs. If giving an explicit catalog it replaces all automatic choices. Use null typeId without measured type evidence. Get actual duties by service with a source. Supply zeros only when explicit. Confirm an open ceiling by openRef. Check existing terminals and earlier placements before designing anew."
+    } : method==="lighting_grid" ? {
       retainedSurvey:"Pass all current light_web pages in order with shared fixtures and pointsFt only. For each fixture use the exact source key source/typeId/field such as 0/123/cache. Treat both cache and project data as unverified until a separate optical review. Run scenes independently."
     } : method==="service_access" ? {
       retainedSurvey:"Pass current access_path operations in scope.sources order, repeating for each option. Include host 0 and all relevant sources. Supply shared device, scope and optionally minimumIn and options. For each option in shared.options supply only sideRef, branchRef, ceiling, ceilingRef or hatch as applicable. Use verified floor and underside service points. Clearance does not follow from a ceiling name alone."
@@ -175,6 +179,13 @@ export function analyzeDesignStudy(input:unknown) {
   // A worktop can serve several seats. Reusing a seat or an endpoint in
   // two positions of one room would double-count service in a batch.
   const assigned=new Set<string>();
+  if(method==="air_layout"){
+    const rows=airBatch(items.map((item,i)=>{
+      if(!record(item)||Object.keys(item).some(k=>Object.hasOwn(shared,k)))throw Error("Use separate item and shared fields at index "+i);
+      return {...shared,...item};
+    }));
+    return boundedStudy({method,rows,scope:"Preliminary distribution. Verify balancing, ventilation, throw, sound, support and placement separately."});
+  }
   const rows=items.map((item,i)=>{
     if (!record(item) || Object.keys(item).some(k=>Object.hasOwn(shared,k)))
       throw Error("Supply separate item and shared fields at index "+i);

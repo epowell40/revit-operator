@@ -10,7 +10,7 @@ const port=z.int().min(0).max(2147483647);
 const poses=z.array(z.tuple([z.number().min(.01).max(2400),z.union([z.literal(-90),z.literal(0),z.literal(90),z.literal(180)])])).min(1).max(8);
 const spec=z.strictObject({
   target_revit_year:z.enum(["2023","2024","2025","2026","2027"]),
-  step:z.enum(["sources","rooms","room_context","air_floor","air_devices","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","round_profile","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options","panel_faces"]),
+  step:z.enum(["sources","rooms","room_context","air_context","air_catalog","air_floor","air_devices","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","round_profile","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options","panel_faces"]),
   source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   level:id.optional(),phase:id.optional(),
   floor_ft:axis.optional(),
@@ -22,6 +22,7 @@ const spec=z.strictObject({
   service:z.enum(["cold","hot","recirc","heating_supply","heating_return"]).optional(),
   kind:z.enum(["fitting","equipment","fixture","accessory","pipe"]).optional(),
   band_ft:z.tuple([axis,axis]).optional(),
+  overlays:z.array(z.tuple([z.int().nonnegative().max(Number.MAX_SAFE_INTEGER),id])).min(1).max(5).optional(),
   focus:z.enum(["call","data","all"]).optional(),
   room_numbers:z.array(z.string().trim().min(1).max(32).regex(/^[a-zA-Z0-9 ._\/-]+$/)).min(1).max(24).optional(),
   room_ids:z.array(id).min(1).max(48).optional(),
@@ -57,6 +58,8 @@ export const DESIGN_SURVEY_TOOL={
     "pipe_devices lists physical ports of one kind (fitting default, pipe, equipment, fixture or accessory), optional band_ft or level, offset and limit up to 12. Rows [id,kind,typeId,family,type,mark,description,partType,lengthFt,incomplete,ports,level,system]. Port [id,[[peer,port],...],pointFt,direction,system,incomplete]. For pipe runs a band selects midpoints. pipe_branch requires a confirmed service and a feed anchor_id plus port_id toward loads, opposite flow on returns. Check system identity separately. Send complete ordered pages to operator_design_study pipe_isolation. Always inspect water type and endpoints before assuming isolation.",
     "light_web retrieves only a normalized numeric TILT=NONE table on one live lighting instance via element_ids=[id]. web_field cache (default) uses the built-in parameter. project checks a unique Photometric File Data type parameter. Compare fixture identity, optics and scene. Pass complete pages to lighting_grid as readOperationId or readOperationIds. No external files.",
     "light_types returns a sample per lighting type with assigned web name, model and intensity basis (limit 1–12). light_instances lists fixture insertion transforms (limit 1–48). Use offset, level or verified band_ft [low,high) as for air_devices. Named webs, cached flags and insertion points cannot establish correct optics or photometric centers.",
+    "air_context takes 1–4 room_ids. Reads boundaries and separator owners, door widths, workstations, existing terminals and likely overhead obstructions. Optionally add overlays as [source,phase] pairs for the host and direct links with the relevant MEP. Omit the original source from overlays. Use matching ceiling_context and height_in for underside geometry. Family screen only, inspect other trades.",
+    "air_catalog reads loaded air terminal types including unused ones in host 0. Level and phase verify context only. Page all project types by next offset, limit 1–12. Check SERVICE, designation, module, neck, flow, noise and duplicate remarks against schedules before air_layout.",
     "air_floor reads physical HVAC topology for an entire selected level or verified band_ft. Use page 1 then each remaining page with identical scope. For large floors select successive ranges by offset and limit, up to 320 devices. Send one complete ordered series to operator_design_study air_floor. unlocated counts active devices anywhere in this source without usable level or position for this filter. Reconcile with the plan. Use smaller air_branch for placement geometry only where needed.",
     "air_devices lists active air terminals on that level with type remarks, offset and limit up to 48. For unreliable levels use a verified host insertion band_ft [low,high) instead of level filtering on both air steps, and check unresolved positions. air_branch takes element_ids of 1 to 6 of those devices. Repeat the identical query with page=2 through pages for multi-part graphs. Pass the ordered operations to operator_design_study air_balance. Do not infer absence at cuts.",
     "rooms lists room IDs, names and areas (optional offset, limit, exact room_numbers for a short list including suffixes). room_context takes 1–12 room_ids. It returns room outlines, edge owners and nearby model instances including doors, equipment and accessories in host feet. Use focus call or data to screen likely families (up to 64). Check omissions with focus all (default) on a smaller scope, or element_ids to isolate measured items. A closed_shell outline uses the base face when finish segments are incomplete. Owner -1 is unknown. Verify host, exposure and service separately. Use the returned operation_id with operator_design_study readOperationId for call_inventory or data_inventory.",
@@ -84,7 +87,7 @@ export function expandDesignSurvey(args:unknown) {
   const q=v.data;
   const base=["target_revit_year","step","source","level","phase"];
   const options={
-    air_floor:["offset","limit","page","band_ft"],
+    air_context:["room_ids","height_in","overlays"],air_catalog:["offset","limit"],air_floor:["offset","limit","page","band_ft"],
     sources:["offset","limit"],air_devices:["offset","limit","band_ft"],air_branch:["element_ids","page","band_ft"],
     round_profile:["element_ids","band_ft","offset","limit"],
     inline_examples:["element_ids","band_ft"],
@@ -121,6 +124,16 @@ export function expandDesignSurvey(args:unknown) {
     throw invalid();
   if(q.room_numbers&&new Set(q.room_numbers.map(s=>s.toUpperCase())).size!==q.room_numbers.length)throw invalid();
   if(q.band_ft&&(q.band_ft[1]<=q.band_ft[0]||q.band_ft[1]-q.band_ft[0]>100))throw invalid();
+  if(q.step==="air_context"){
+    const extra=q.overlays??[];
+    if(!q.room_ids||q.room_ids.length>4||(q.height_in??144)<72||
+        new Set([q.source,...extra.map(a=>a[0])]).size!==extra.length+1||
+        q.target_revit_year==="2023"&&extra.flat().some(x=>x>2147483647))throw invalid();
+  }
+  if(q.step==="air_catalog"){
+    if(q.source!==0||(q.limit??8)>12)throw invalid();
+    q.limit??=8;
+  }
   if(q.step==="light_web"&&(q.element_ids?.length!==1||(q.page??1)>6))throw invalid();
   if(q.step==="light_types"||q.step==="light_instances"){
     const cap=q.step==="light_types"?12:48;

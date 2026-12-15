@@ -8,7 +8,7 @@ export const segment = z.tuple([number, number, number, number]);
 export const loops = z.array(z.array(number).min(6).max(2048)).min(1).max(32)
   .describe("Host XY ft. Each ring is flat [x0,y0,x1,y1,...]. Outer first, then holes. Open or closed.");
 export const use = z.enum([
-  "sleep", "isolation", "surgery", "procedure", "ante", "compound", "sterile", "decon",
+  "sleep", "sleep_unspecified", "nursery", "isolation", "surgery", "procedure", "ante", "compound", "sterile", "decon",
   "exam", "office", "infusion", "recovery", "conference", "waiting", "nursing", "staff", "storage", "clean",
   "soiled", "medication", "circulation", "alcove", "toilet", "service", "void", "other"
 ]);

@@ -66,7 +66,7 @@ export function reviewLayout(input:LayoutInput,q:Request,rooms:Room[],plans:Prop
     zones:groups.map((g,i)=>({id:"control-"+(i+1),rooms:g.rooms,ttRoom:g.ttRoom,terminals:g.units.length})),
     separate:input.separate,targetSqFt:input.targetSqFt
   }));
-  const details=new Map(result.details.map(d=>[d.id,d]));
+  const details=new Map(result.details.filter(d=>!d.reservation).map(d=>[d.id,d]));
   for(const [i,g] of groups.entries()){
     const d=details.get("control-"+(i+1));
     const notes:string[]=[];
@@ -86,5 +86,5 @@ export function reviewLayout(input:LayoutInput,q:Request,rooms:Room[],plans:Prop
   return {groups,review:{scope:q.scope,basis,fingerprint,decision,stats:result.stats,
     inactiveSqFt:{held:Math.round(areas.hold),excluded:Math.round(areas.exclude),preserved:Math.round(areas.preserve)},
     overlappingRooms:overlaps,preservedRooms:omissions.filter(t=>t.status==="preserve").length,
-    limits:"Whole roster. Preserved rooms count as excluded. Terminals are unsized placeholders. Sensing rooms do not establish physical devices. Check overlaps, missing criteria and unplaced units."}};
+    limits:"Priority and corner denominators include held reservations. Preserved rooms count as excluded. Terminals are unsized placeholders. Sensing rooms do not establish physical devices. Check overlaps, missing criteria and unplaced units."}};
 }

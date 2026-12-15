@@ -1,3 +1,4 @@
+import { layoutFromReads } from "../air_layout/reads.js";
 import { floorFromReads } from "../balancing/floor.js";
 import { dropsFromReads } from "../design/drop_input.js";
 import { endpointsFromReads } from "../design/coil_input.js";
@@ -120,7 +121,7 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   if(control&&(!controlId||method!=="zone_layout"||!Object.hasOwn(args,"readOperationIds")))throw Error(incomplete);
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
-  if(method==="air_floor"||method==="air_balance"||method==="pipe_isolation"||method==="pipe_endpoints"||method==="pipe_drops"||method==="service_access"||method==="lighting_grid"){
+  if(method==="air_layout"||method==="air_floor"||method==="air_balance"||method==="pipe_isolation"||method==="pipe_endpoints"||method==="pipe_drops"||method==="service_access"||method==="lighting_grid"){
     const many=Object.hasOwn(args,"readOperationIds");
     const shared=Object.hasOwn(args,"shared")?args.shared:{};
     if(many===Object.hasOwn(args,"readOperationId")||!record(shared)||
@@ -131,7 +132,12 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
       retainedNativeReadBatchV2(snapshot,readOperationIds):null:
       validId(readOperationId)?[retainedNativeReadTextV2(snapshot,readOperationId)]:null;
     if(!raw)throw Error(missing);
-    const read={air_floor:floorFromReads,air_balance:airFromReads,pipe_isolation:pipeFromReads,pipe_endpoints:endpointsFromReads,pipe_drops:dropsFromReads,service_access:accessFromReads,lighting_grid:webFromReads}[method];
+    if(method==="air_layout"&&!many&&!Object.hasOwn(args,"shared")){
+      const measured=parseRead(raw[0]);
+      if(record(measured)&&measured.schema==="operator.design-input.v1")
+        return boundedStudy({...analyzeDesignStudy(packet(method,measured)),readOperationId});
+    }
+    const read={air_layout:layoutFromReads,air_floor:floorFromReads,air_balance:airFromReads,pipe_isolation:pipeFromReads,pipe_endpoints:endpointsFromReads,pipe_drops:dropsFromReads,service_access:accessFromReads,lighting_grid:webFromReads}[method];
     const {input,context}=read(raw.map(parseRead),shared);
     return boundedStudy({...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})});
   }

@@ -412,6 +412,8 @@
     "desktop_prompt_cache_transport.test.ts",
     "access_survey.test.ts",
     "air_floor.test.ts",
+    "air_layout.test.ts",
+    "air_layout_reads.test.ts",
     "air_survey.test.ts",
     "balancing.test.ts",
     "call_checked_center.test.ts",
@@ -442,6 +444,7 @@
     "thermal_economy.test.ts",
     "thermal_layout_review.test.ts",
     "thermal_review.test.ts",
+    "thermal_roles.test.ts",
     "thermal_sensor_margin.test.ts",
     "thermal_workpoint.test.ts",
     "sqlite_store.test.ts",
@@ -6052,6 +6055,22 @@
       ]
     },
     {
+      "id": "air_layout_balance_priority_single_service_and_room_coverage",
+      "coverage": [
+        "backend:air_layout.test.ts",
+        "backend:air_layout_reads.test.ts",
+        "backend:design_study.test.ts"
+      ]
+    },
+    {
+      "id": "air_layout_ceiling_identity_host_catalog_and_measured_obstructions",
+      "coverage": [
+        "backend:air_layout_reads.test.ts",
+        "backend:native_program_discovery_progress.test.ts",
+        "backend:design_survey.test.ts"
+      ]
+    },
+    {
       "id": "single_terminal_balancing_exception_and_local_adjustment_evidence",
       "coverage": [
         "backend:balancing.test.ts",
@@ -6075,6 +6094,7 @@
       "coverage": [
         "backend:thermal_layout_review.test.ts",
         "backend:thermal_review.test.ts",
+        "backend:thermal_roles.test.ts",
         "backend:thermal_workpoint.test.ts",
         "backend:thermal_sensor_margin.test.ts",
         "backend:thermal_economy.test.ts"

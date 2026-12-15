@@ -5,6 +5,8 @@ import { profileBody } from "./round_profile.js";
 import { pipeBody } from "./pipe_survey.js";
 import { deviceScope } from "./device_scope.js";
 import { lightBody } from "./light_survey.js";
+import { airContextBody } from "../air_layout/context_survey.js";
+import { airCatalogBody } from "../air_layout/survey.js";
 import { airBody } from "./air_survey.js";
 import { sightBody } from "./sight_survey.js";
 import { ceilingBody } from "./ceiling_survey.js";
@@ -180,6 +182,8 @@ export function roomProgram(q:DesignSurveyQuery){
   if(q.step==="inline_examples"||q.step==="inline_fit")return preamble(q)+deviceScope(q)+inlineBody(q);
   if(q.step==="access_path")return preamble(q)+accessBody(q);
   if(q.step==="pipe_devices"||q.step==="pipe_branch"||q.step==="pipe_coils"||q.step==="pipe_fixtures"||q.step==="pipe_drops")return preamble(q)+deviceScope(q)+pipeBody(q);
+  if(q.step==="air_context")return roomGeometry(q)+airContextBody(q);
+  if(q.step==="air_catalog")return preamble(q)+airCatalogBody();
   if(q.step==="air_floor"||q.step==="air_devices"||q.step==="air_branch")return preamble(q)+deviceScope(q)+airBody(q);
   if(q.step==="light_web")return preamble(q)+deviceScope(q)+webBody(q);
   if(q.step==="light_instances"||q.step==="light_types")return preamble(q)+deviceScope(q)+lightBody(q);

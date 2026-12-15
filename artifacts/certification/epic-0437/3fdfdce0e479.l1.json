@@ -875,6 +875,50 @@
       "sha256": "sha256:c91fe9817017b7809d7b034616e54cbdd1edabc8286c620c15405301db58667e"
     },
     {
+      "path": "apps/operator-backend/src/air_layout/catalog.ts",
+      "sha256": "sha256:b0a0c2c38e4ca5f281dbeeefee0924457ba47ddfb64a5bfe7013fc42c6ed0751"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/context_survey.ts",
+      "sha256": "sha256:00ed34c98e46547f39554b5850b826f288ad0a3c75fac59089c8ace1549736e2"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/geometry.ts",
+      "sha256": "sha256:3c569adc12dc87ab98f5696e2335ba12a96d9ceb53fa781feae5dc87d2c6c960"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/group.ts",
+      "sha256": "sha256:83caa57aadaccd74bc9ad492cdf46eceb35e709e7733d46e10f9b0a19f7385dd"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/index.ts",
+      "sha256": "sha256:8291684a838067978e3c9ea08b9f0a595938b9b9f7a74c22e6470fa704a5fb7a"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/measure.ts",
+      "sha256": "sha256:d0cde0f25ab8dd2d75d79ce1034c30c6582deb58375dd64931fb7c2d0ef41f78"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/place.ts",
+      "sha256": "sha256:77b5dc5c2ac73127bbb2ab67442b5d40bf94fc4be0eeb37e8e6e2805489e99a7"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/program.ts",
+      "sha256": "sha256:f7ca4dcf79d5591e1b33d4df21584550d3296c117df6fb4bfa6bef0e5f0fdef4"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/reads.ts",
+      "sha256": "sha256:42d279faa797a9058dbf8e3e76948fd207a6c83248a4f8e06884e50ec293c6aa"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/schema.ts",
+      "sha256": "sha256:9f723c64b8c929c54a9a3a0d4465654254b11b5720ca7011e5da7107c93b9bd6"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/survey.ts",
+      "sha256": "sha256:914b3ed12645d669a0c7160e263e9eaca96318b567a1b6b6b23473a307f09050"
+    },
+    {
       "path": "apps/operator-backend/src/allowlist.ts",
       "sha256": "sha256:1ff791589ce9109e641b8768b2f52f4b5103377fdeab33e15831557030caaa4d"
     },
@@ -1012,7 +1056,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/design_read_input.ts",
-      "sha256": "sha256:91e3e1c8e9c04a3c21baa7c27f96641c0215cfbc6563ff7a113b1d57b2a66afe"
+      "sha256": "sha256:214b542f4b9cf49125a1e1557dcc335d7b2b376faefa51098648f609b3be4dc7"
     },
     {
       "path": "apps/operator-backend/src/assignments/desktop_conversation.ts",
@@ -3217,7 +3261,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/ceiling_input.ts",
-      "sha256": "sha256:70e6bc6479f85ed7189789a43a2aac74a4f5ab90cbb64458e443256ca9e1658b"
+      "sha256": "sha256:c63628794a0efc58303af0dacb6931ebf16eed251e7c5e409475b18e002f6afb"
     },
     {
       "path": "apps/operator-backend/src/design/ceiling_survey.ts",
@@ -3289,7 +3333,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/measurements.ts",
-      "sha256": "sha256:79ccc02a734c7880d0573196c38f1b260ca066a8dbdf46d9c54ee1436b1e0be7"
+      "sha256": "sha256:c8a7f1ffcab58087c53d3540255e84a96c21ce78a75f95ab8c36dcc9e95b7e12"
     },
     {
       "path": "apps/operator-backend/src/design/mount_face.ts",
@@ -3329,11 +3373,11 @@
     },
     {
       "path": "apps/operator-backend/src/design/space_input.ts",
-      "sha256": "sha256:9c7b35530448e6474599683d9591e3c21c1478f31be8051420fef82f7f33e444"
+      "sha256": "sha256:8e2701188cd79420a0ac847c8f264bfd6956b728629a07b018f617c696b21cfd"
     },
     {
       "path": "apps/operator-backend/src/design/study.ts",
-      "sha256": "sha256:fef7e0d817990f55218cad9044f0eac3ef5ff8f8c6c9f020b39e87941478406c"
+      "sha256": "sha256:7d852ce4b4b2d9b3d63b60ee58e9d40199bd880b6847a972f86ec7c7fa8e39c5"
     },
     {
       "path": "apps/operator-backend/src/design/suite.ts",
@@ -3341,7 +3385,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/survey.ts",
-      "sha256": "sha256:2e7f66983b04249102ac2438bcd764128622b58fe4198604210d795bcf520c18"
+      "sha256": "sha256:00737f55e170df5b9be972606808e2dfdcc78045e0cef1310a80cfed9fbd50ee"
     },
     {
       "path": "apps/operator-backend/src/desktop_assignment_feedback.ts",
@@ -4853,7 +4897,7 @@
     },
     {
       "path": "apps/operator-backend/src/thermal/economy/screen.ts",
-      "sha256": "sha256:b552fdeca6165feee9cec5e3170621dcbf0ed9ebd697b91aaada0ee221a70a65"
+      "sha256": "sha256:8d58ac43568bbe0ac15e8309b43dfbf26cc543d600bd430eca65d6e0488f4ccf"
     },
     {
       "path": "apps/operator-backend/src/thermal/edge.ts",
@@ -4865,7 +4909,7 @@
     },
     {
       "path": "apps/operator-backend/src/thermal/index.ts",
-      "sha256": "sha256:a29568088de83ee842a847d4d7243cfbc76ca7f431d4497fb4b578fb070dc327"
+      "sha256": "sha256:1b4f91037201948fbb88681c8d9af668aad943e81a242a6c0629b3db86b7c59e"
     },
     {
       "path": "apps/operator-backend/src/thermal/landing.ts",
@@ -4877,7 +4921,7 @@
     },
     {
       "path": "apps/operator-backend/src/thermal/layout.ts",
-      "sha256": "sha256:851944a803dea6f82876332f810286812ea2840129c04d82529556f1edd5e1a9"
+      "sha256": "sha256:4507cd80ee28d873a823f77ab6f663f06e41eefb12902f27618d1b89e50d7bac"
     },
     {
       "path": "apps/operator-backend/src/thermal/measured.ts",
@@ -4893,15 +4937,15 @@
     },
     {
       "path": "apps/operator-backend/src/thermal/review.ts",
-      "sha256": "sha256:d8fdd231a06f490bb2c979fb5709919ee30a5a6fe899b7c52586d4a833f9978c"
+      "sha256": "sha256:22b8df2d378dc7b866cf5d573decac58ead3b70e6d39c52e5130fdeb386bc451"
     },
     {
       "path": "apps/operator-backend/src/thermal/review_join.ts",
-      "sha256": "sha256:f3c7b0582d1c30904cb7dc9ce06bd34ff5073825c3b042ac4289f302f2f7f462"
+      "sha256": "sha256:c3f310fe4295f290799a6afbf20cf0c6ec8d60acbc51994571b19d640aabcbaf"
     },
     {
       "path": "apps/operator-backend/src/thermal/schema.ts",
-      "sha256": "sha256:5fc613fd5e6dd39b94036f504c99761cdb2c000961746e442d37abed63e22030"
+      "sha256": "sha256:cefee92efb226c45fbbb3682a1f89e51d39c64fc6fb73f609c4a240a80a5bd78"
     },
     {
       "path": "apps/operator-backend/src/thermal/trace.ts",
@@ -4909,7 +4953,7 @@
     },
     {
       "path": "apps/operator-backend/src/thermal/use.ts",
-      "sha256": "sha256:ba6ada64193d5a273407c9bcc05e815e2abca4f771577f37b6dfefaf2721cecc"
+      "sha256": "sha256:61663fd1dc8b85922e55baa868c5544a4c8712f8ca6ef24ecc3348c46023b41a"
     },
     {
       "path": "apps/operator-backend/src/thermal/workpoint.ts",
@@ -5658,6 +5702,14 @@
     {
       "path": "apps/operator-backend/test/air_floor.test.ts",
       "sha256": "sha256:920563f42c45a16f6e2371eeff524b8c5ca85eb82fb122b7a41405a0ec2425ea"
+    },
+    {
+      "path": "apps/operator-backend/test/air_layout.test.ts",
+      "sha256": "sha256:68100d73a88158fb7f860e70efb412f8e2f726312f38786094cd2db305456b31"
+    },
+    {
+      "path": "apps/operator-backend/test/air_layout_reads.test.ts",
+      "sha256": "sha256:7d9b0df7174f0ef4c6ea3a08ed30575a8574b43e26a6d109364d99664e9ff8f0"
     },
     {
       "path": "apps/operator-backend/test/air_survey.test.ts",
@@ -8317,7 +8369,7 @@
     },
     {
       "path": "apps/operator-backend/test/native_program_discovery_progress.test.ts",
-      "sha256": "sha256:1927bcd5267354883dd600baa25b98b3b05285c192d90c6b63a3efe1e868a668"
+      "sha256": "sha256:0e3f95dec2924b373d92f14e6eaaddcd7e5c25720772e5f0f5106de4a4dda12a"
     },
     {
       "path": "apps/operator-backend/test/native_program_effect_postcondition_v2.test.ts",
@@ -9282,6 +9334,10 @@
     {
       "path": "apps/operator-backend/test/thermal_review.test.ts",
       "sha256": "sha256:77223e279c146c2627db88491778f9e519cdd16dd455cfe43388ceaad200567b"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_roles.test.ts",
+      "sha256": "sha256:e8cbdf9930ccdef87423e9e1253b4b7d938cfd1eb5026ade1cf832bfaaf094eb"
     },
     {
       "path": "apps/operator-backend/test/thermal_sensor_margin.test.ts",
@@ -13813,7 +13869,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:958cdb4e4dbae2215354a5175bdf63760612ac5bef1a0d0d1a8ce1f36eb5d299",
+  "inputs_hash": "sha256:d1924c6ea2323eff287f96615f8467de6105e3bce1cd2c2951cd6d7c28e2d5fc",
   "result": {
     "passed": true,
     "checks": [

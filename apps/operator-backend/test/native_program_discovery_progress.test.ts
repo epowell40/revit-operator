@@ -161,6 +161,36 @@ test('power study reuses only the named same-task read and never exposes source 
  }
 }));
 
+test("registered air layout consumes the retained room and ceiling at the same revision",()=>workspace(()=>{
+ const scope={source:14,level:21,phase:9,floorFt:0,maxHeightFt:12};
+ const ring=[[0,0],[10,0],[10,8],[0,8]];
+ const room={id:42,number:"office",name:"Office",areaSqFt:80,department:"Admin",
+   ringsFt:[ring],edgeOwners:[[10,20,30,40]]};
+ const plan={...scope,schema:"operator.air-context.v1",rooms:[room],separators:[],bodies:[],
+    layers:[{source:14,phase:9,screened:2,excluded:1,unbounded:0}]};
+ const top={...scope,schema:"operator.ceiling-survey.v1",roomIds:[42],excluded:0,
+   ceilings:[{id:70,level:21,partial:false,boundsFt:[0,0,10,8],faces:[{zFt:9,ringsFt:[ring]}]}]};
+ const method="air_layout";
+ const a=read(initial(),"use",[apiA],{output:JSON.stringify(plan)});
+ const b=read(a,"above",[apiB],{output:JSON.stringify(top)});
+ const args={method,readOperationIds:["use","above"],shared:{roomSettings:[
+   {id:42,loads:{basis:"room takeoff",supplyCfm:130,returnCfm:70,exhaustCfm:0}}]}};
+ const result:any=analyzeDesignInput(args,()=>b);
+ assert.deepEqual(result.readOperationIds,args.readOperationIds);
+ assert.equal(result.rows[0].devices[0].cfm,130);
+ assert.equal(result.rows[0].devices[0].positionFt[2],9);
+ const old:any=analyzeDesignInput({method,readOperationId:"use"},()=>a);
+ assert.equal(old.rows[0].devices[0].positionFt[2],null);
+ for(const patch of [{readOperationIds:["above","use"]},{readOperationIds:["absent","above"]},
+   {readOperationIds:["use","use"]},{shared:{rooms:[room]}},{extra:true},{readOperationId:"above"}])
+   assert.throws(()=>analyzeDesignInput({...args,...patch},()=>b));
+ assert.throws(()=>analyzeDesignInput(args,()=>a));
+ const custom=read(initial(),"approved",[apiA],{output:JSON.stringify({schema:"operator.design-input.v1",method,
+    items:[{id:"room",frame:"registered",name:"Staff office",floorFt:0,ringsFt:[ring],ceilingStatus:"unknown"}]})});
+ const x:any=analyzeDesignInput({method,readOperationId:"approved"},()=>custom);
+ assert.equal(x.rows[0].devices[0].cfm,80);
+}));
+
 test("measured backing consumes one current room survey without retyping or overriding the placement frame",()=>workspace(()=>{
  const method="call_backing",args={method,readOperationId:"panel"};
  const packet={schema:"operator.design-input.v1",method,items:[{frame:"host first floor",roomId:"room",id:"unit",

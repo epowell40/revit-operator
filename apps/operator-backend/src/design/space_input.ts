@@ -11,7 +11,7 @@ const text=(n:number)=>z.string().trim().max(n);
 const xyz=z.number().min(-1e7).max(1e7);
 const xy=z.tuple([xyz,xyz]);
 const tuple=z.tuple([xyz,xyz,xyz]);
-const room=z.strictObject({
+export const measuredRoom=z.strictObject({
   id:key, number:text(80), name:text(80).min(1), department:text(80), areaSqFt:z.number().positive(),
   footprintSource:z.literal("closed_shell").optional(),
   ringsFt:z.array(z.array(xy).min(3).max(384)).min(1).max(12),
@@ -29,7 +29,7 @@ export const roomSurvey=z.strictObject({
   source:count, level:key, phase:key, floorFt:xyz,
   focus:z.enum(["call","data","all"]), screened:count, outside:count,
   adjacent:z.array(z.strictObject({id:key,name:text(80).min(1)})).max(128),
-  rooms:z.array(room).min(1).max(12), instances:z.array(instance).max(64),
+  rooms:z.array(measuredRoom).min(1).max(12), instances:z.array(instance).max(64),
   excluded:count, restricted:z.boolean()
 }).refine(v=>{
   const roomIds=new Set([...v.rooms, ...v.adjacent].map(r=>r.id));

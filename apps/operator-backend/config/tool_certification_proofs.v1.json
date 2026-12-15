@@ -19,19 +19,19 @@
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L0",
           "path": "artifacts/certification/epic-0437/5d7a88495a5d.l0.json",
-          "sha256": "sha256:5120c570eebc2b0092dddb0a3f3f82c19694f47f93ed0a27ea397c418cf1799e"
+          "sha256": "sha256:04b095bce4773f56d0f4d85179842480178615d1baa7edf07d5bbcdb60a13052"
         },
         {
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L1",
           "path": "artifacts/certification/epic-0437/5d7a88495a5d.l1.json",
-          "sha256": "sha256:6996b85f25928bc31d96eea5dc4286c2f0f9dd27c9504e531d200bcaae13efae"
+          "sha256": "sha256:a3bf742273c0e4b754a56cb18e648849922f121830a6825bd50e1e1ff44723cc"
         },
         {
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L2",
           "path": "artifacts/certification/epic-0437/5d7a88495a5d.l2.json",
-          "sha256": "sha256:04112051b4beb199302bf5b5bad8d4a18b033466ed2d2562316fd6b374266cc5"
+          "sha256": "sha256:68a9af1ad27dc7c4ae7a5d5dfbdff53aa206622a8193657bd0a71e16bf8ec62e"
         }
       ]
     },
@@ -52,19 +52,19 @@
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L0",
           "path": "artifacts/certification/epic-0437/c2dbe12c7df5.l0.json",
-          "sha256": "sha256:55251bed647d54776ff0776cfbebdb833b0dd14bf83524229ec7df61d11c5c7b"
+          "sha256": "sha256:33248bc344c21c5b50799dafc7ff6c34ad3640a79ebef7a55a61282aecd5f94f"
         },
         {
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L1",
           "path": "artifacts/certification/epic-0437/c2dbe12c7df5.l1.json",
-          "sha256": "sha256:2aa20580581a36fa80694fc0d2695f2c52cf77ee6be11453e090bfb00995e46a"
+          "sha256": "sha256:70913d6ec22baff73325d001d912e222d0951db4046ae5499988403b983e9082"
         },
         {
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L2",
           "path": "artifacts/certification/epic-0437/c2dbe12c7df5.l2.json",
-          "sha256": "sha256:39e7efaedf00bfe29c8232b8b43eb0068ab6da787559714e1dc776ee174da3cf"
+          "sha256": "sha256:efd837b2fcc428c43801b93dec434bf343a512130dc0b372d1658b2a1ab08d11"
         }
       ]
     },
@@ -85,19 +85,19 @@
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L0",
           "path": "artifacts/certification/epic-0437/3fdfdce0e479.l0.json",
-          "sha256": "sha256:8623735cdf61b16caaf8efbceebbc02d064f695ca2b3d0612a80145921cf1f7c"
+          "sha256": "sha256:989989eab2837d939457a86f8dd03283897b1510a376a2a80968f06ec11b2d90"
         },
         {
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L1",
           "path": "artifacts/certification/epic-0437/3fdfdce0e479.l1.json",
-          "sha256": "sha256:e04e8f49875a43d24345c3f5150225c67008dd53e4eac3b47aae6b7109b0b0d4"
+          "sha256": "sha256:d94b53cf70a4c3799c24320ddce999f1a00078b35df005fff4a21bc74d23c0c9"
         },
         {
           "schema": "revit-operator.certification-proof-artifact.v1",
           "level": "L2",
           "path": "artifacts/certification/epic-0437/3fdfdce0e479.l2.json",
-          "sha256": "sha256:334c06dcc60fa519397b242e26cb89ce6dbd822678bd0bda0fd65d8131c57417"
+          "sha256": "sha256:1f1ad1e3428924abd6beaf795fc8a057c7b12460c8a6e1bc7d69bed8ba2e051b"
         }
       ]
     }

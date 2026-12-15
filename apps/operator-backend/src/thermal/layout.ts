@@ -4,7 +4,7 @@ import { compare, page, requireUnique } from "./output.js";
 import { reviewLayout } from "./review_join.js";
 import { measuredSharing } from "./measured.js";
 import type { LayoutInput, RoomInput, Use } from "./schema.js";
-import { compatible, disposition, likeUse, officePattern, patient, purpose, shareLimit, special } from "./use.js";
+import { compatible, disposition, executive, likeUse, officeLead, patient, purpose, shareLimit, shellProgram, special } from "./use.js";
 
 export type Room = {
   input: RoomInput;
@@ -253,9 +253,10 @@ function preferControlRoom(g:Group){
   // Neither a name match nor the location of a nearby desk proves staffing.
   const aisle=g.members.some(r=>r.use==="circulation");
   const staffed=(r:Room)=>Number(aisle&&r.input.use==="nursing"&&r.input.disposition==="serve");
+  const lead=(r:Room)=>Number(!aisle&&r.use==="office"&&officeLead(r.input.name));
   return [...g.members].sort((r,s)=>
     (s.input.priority??0)-(r.input.priority??0) ||
-    staffed(s)-staffed(r) ||
+    staffed(s)-staffed(r) || lead(s)-lead(r) ||
     dist(p,r.shape.center)-dist(p,s.shape.center) || compare(r.id,s.id))[0];
 }
 function rationale(g:Group) {
@@ -263,6 +264,7 @@ function rationale(g:Group) {
   if(g.members.some(m=>m.use!==g.use))return "staff bay open to circulation";
   if(g.members.length>1)return r.faces.length?"adjacent, similar perimeter":"adjacent, similar interior";
   if(r.input.dedicated)return "requested control";
+  if(g.use==="office"&&executive(r.input.name))return "executive office reservation";
   if(special(g.use))return "independent control";
   if(!r.known)return "exposure unresolved";
   if(r.faces.length>1)return "multiple exposures";
@@ -278,6 +280,11 @@ function plan(g:Group,x:LayoutInput,mark:()=>string) {
   const total=flows.reduce<number>((n,v)=>n+(v??0),0);
   const needed=x.terminalLimitCfm && supplied?Math.max(requested,Math.ceil(total/x.terminalLimitCfm)):requested;
   const notes:string[]=[];
+  if(g.use==="sleep_unspecified")notes.push("confirm sleeping use, occupants and hours before assigning service");
+  if(g.use==="nursery")notes.push("confirm nursery program and independent control with clinical team");
+  if(g.use==="office"&&g.members.some(r=>officeLead(r.input.name)))
+    notes.push("confirm office control preference and access with owner");
+  if(g.members.some(r=>shellProgram(r.input)))notes.push("explicit service in shell or future area, confirm phase");
   if(x.contacts&&g.members.length>1&&!tt.input.department)
     notes.push("hold for department confirmation before sharing");
   if(x.contacts&&g.members.length>1&&g.use==="office")
@@ -285,8 +292,8 @@ function plan(g:Group,x:LayoutInput,mark:()=>string) {
   if(g.use==="recovery" && g.members.length>1)notes.push("study only, confirm care phase, separation, hours, pressures and airflows");
   if(g.members.some(m=>m.use!==g.use))notes.push("verify open bay loads, staffed hours, service, access and representative temperature before choosing a sensing wall");
   if(g.use==="office" && g.members.some(r=>[...r.neighbors.keys()].some(q=>
-       q.use==="office"&&officePattern(r.input)!==officePattern(q.input))))
-    notes.push("different or unconfirmed task chair patterns next door, compare usage before sharing");
+       q.use==="office"&&!likeUse(r.use,q.use,r.input,q.input))))
+    notes.push("different office or task chair patterns next door, compare usage before sharing");
   if(tt.sliver)notes.push("review small boundary overlap");
   if(!tt.known)notes.push(tt.disputed?"check both sides of facade":"verify envelope");
   if(supplied && !x.terminalLimitCfm && total>=2200)notes.push("check terminal capacity");
@@ -374,7 +381,7 @@ export function layout(x:LayoutInput) {
   const pocket=new Map<Room,Room>();
   for(const r of rooms){
     const item=r.input;
-    if(conflict.has(r) || item.existing || item.dedicated || item.disposition || item.priority ||
+    if(conflict.has(r) || shellProgram(item) || item.existing || item.dedicated || item.disposition || item.priority ||
        item.terminals || item.preliminaryCfm || item.pressure || item.flow || item.loadClass ||
        r.shape.area>Math.min(150,(x.targetSqFt??500)*.25) ||
        !["nursing","staff","medication","alcove","waiting","storage"].includes(r.use))continue;
@@ -400,6 +407,8 @@ export function layout(x:LayoutInput) {
       omissions.push({id,status:"hold",reason:"overlap, verify phase and placement"});
     }else if(r.action==="exclude"){
       omissions.push({id,status:"exclude",reason:r.use});
+    }else if(shellProgram(r.input)){
+      omissions.push({id,status:"hold",reason:"shell or future use, confirm occupancy and service"});
     }else{
       // An adjacent toilet can share a graphic region with its patient room. A door
       // alone does not establish the air source, pressure relationship or control.

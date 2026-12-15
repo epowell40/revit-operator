@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { key, use } from "./schema.js";
-import { purpose, special } from "./use.js";
+import { executive, purpose, special } from "./use.js";
 import { directions, similarExposure } from "./geometry.js";
 import { page, requireUnique } from "./output.js";
 
@@ -30,7 +30,11 @@ export const reviewInput=z.strictObject({
 });
 type Input=z.output<typeof reviewInput>;
 type Room=Input["rooms"][number];
-const priority=(r:Room)=>r.dedicated===true||special(r.use??purpose(r.name));
+const priority=(r:Room)=>{
+  const named=purpose(r.name),role=r.use??named;
+  return r.dedicated===true||special(named)||special(role)||
+    (role==="office"||named==="office")&&executive(r.name);
+};
 const corner=(r:Room)=>!!r.exposure&&directions(r.exposure).length>1;
 const fields=["smoke","department","ahu","pressure","flow","hours","loadClass"] as const;
 const name=(v:string)=>v.trim().replace(/\s+/g," ").toUpperCase();
@@ -49,7 +53,7 @@ export function inspectZones(q:Input){
     if(!illegal.has(a))illegal.set(a,new Set());
     illegal.get(a)!.add(b);
   }
-  const details:{id:string;rooms:string[];violations:string[];unknown:string[]}[]=[];
+  const details:{id:string;rooms:string[];violations:string[];unknown:string[];reservation?:true}[]=[];
   const counts:Record<string,number>={},pending:Record<string,number>={};
   let terminalCount=0,sensorCount=0,controlArea=0,shared=0,dirty=0,knownUnits=0,knownSensors=0;
   let alone=0,cornerAlone=0,importantAlone=0;
@@ -106,11 +110,18 @@ export function inspectZones(q:Input){
   const required=q.rooms.filter(r=>(r.scope??"control")==="control");
   const missing=required.filter(r=>!assigned.has(r.id));
   for(const r of missing)details.push({id:r.id,rooms:[r.id],violations:["unassigned"],unknown:[]});
+  // Dropping a room for an overlap or a phase check cannot satisfy an
+  // independence test. Keep its provisional duty out of active area and
+  // terminal totals and count it once in the review queue, even at a corner.
+  const held=q.rooms.filter(r=>r.scope==="hold"&&(priority(r)||corner(r)));
+  const heldPriority=held.filter(priority).length,heldCorners=held.filter(corner).length;
+  for(const r of held)details.push({id:r.id,rooms:[r.id],reservation:true,violations:[],
+    unknown:[...(priority(r)?["priority_on_hold"]:[]),...(corner(r)?["corner_on_hold"]:[])]});
   details.sort((a,b)=>b.violations.length-a.violations.length||b.unknown.length-a.unknown.length);
   const count=q.zones.length;
   const knownRange=q.controlRange;
   const target=q.targetSqFt??500;
-  const uncertainCount=missing.length>0||q.rooms.some(r=>assigned.has(r.id)&&r.scope&&r.scope!=="control");
+  const uncertainCount=missing.length>0||held.length>0||q.rooms.some(r=>assigned.has(r.id)&&r.scope&&r.scope!=="control");
   const comparison=!knownRange?"no_project_range":uncertainCount?"scope_incomplete":
     count<knownRange[0]?"below":count>knownRange[1]?"above":"in_range";
   const area=required.reduce((a,r)=>a+r.areaSqFt,0);
@@ -120,8 +131,10 @@ export function inspectZones(q:Input){
     unassigned:missing.length,held:q.rooms.filter(r=>r.scope==="hold").length,
     excluded:q.rooms.filter(r=>r.scope==="excluded").length,
     zones:count,sharedZones:shared,singleRoomControls:alone,
-    priority:{required:required.filter(priority).length,independent:importantAlone},
-    corners:{required:required.filter(corner).length,independent:cornerAlone},
+    priority:{required:required.filter(priority).length+heldPriority,independent:importantAlone},
+    corners:{required:required.filter(corner).length+heldCorners,independent:cornerAlone},
+    ...(held.length?{heldReservations:{rooms:held.length,priority:heldPriority,corners:heldCorners,
+      ids:held.slice(0,8).map(r=>r.id),more:Math.max(0,held.length-8)}}:{}),
     unknownExposure:required.filter(r=>!r.exposure).length,
     violationsByZone:counts,unknownByZone:pending,zonesWithViolations:dirty,
     surveyedControlSqFt:Math.round(area),assignedSqFt:Math.round(controlArea),
@@ -131,7 +144,7 @@ export function inspectZones(q:Input){
       controlRange:knownRange??null,comparison}};
   return {details,stats,decision:dirty||missing.length||comparison==="below"||comparison==="above"?"revise":
       details.length||stats.held||comparison!=="in_range"?"review":"checked_scope",
-    basis:"Counts concern the supplied areas only. A missing boundary field cannot clear a shared zone. Check actual partitions, unassigned rooms and load criteria independently."};
+    basis:"Priority and corner denominators include held reservations. Active area and terminal planning exclude them. A missing boundary field cannot clear a shared zone. Check partitions, service scope and loads."};
 }
 
 export function reviewZones(q:Input){
