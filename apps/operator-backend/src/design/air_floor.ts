@@ -11,7 +11,8 @@ export function floorWalk(q: DesignSurveyQuery){
     var unlocated=all.Count(e=>${q.band_ft?"Origin(e)==null":"OnLevel(e)<=0"});
     var selected=all.Where(e=>Selected(e,map)).OrderBy(e=>Key(e.Id)).ToList();
     var targets=selected.Skip(Offset).Take(Limit).Select(e=>Key(e.Id)).ToList();
-    if(targets.Count==0)return "No selected air devices. Verify source, phase, elevation, enclosed scope and offset.";
+    if(targets.Count==0)return "No selected air devices. Verify source, phase and offset. "+unlocated+
+      "${q.band_ft?' active devices lack positions in this source. Verify the host elevation band.':' active devices lack levels in this source. Check air_devices with a verified host band_ft before reporting absence.'}";
     var queue=new Queue<long>(targets);
     var seen=new HashSet<long>(targets);
     var types=new List<string>();var codes=new List<string>();

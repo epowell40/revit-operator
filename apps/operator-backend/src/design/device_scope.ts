@@ -21,10 +21,13 @@ export function deviceScope(q:DesignSurveyQuery){
     var run=e.Location as LocationCurve;
     return run!=null&&run.Curve!=null&&run.Curve.IsBound?run.Curve.Evaluate(0.5,true):null;
   }
+  // Match the height actually sent by Pt. A round-off error at a level
+  // plane must not put a device in both bands or in the previous story.
+  static double SurveyHeight(XYZ p){return double.Parse(N(p.Z),CultureInfo.InvariantCulture);}
   static bool Selected(Element e,Transform map){
     ${q.band_ft?String.raw`var location=Origin(e);
     if(location==null)return false;
-    double height=map.OfPoint(location).Z;
+    double height=SurveyHeight(map.OfPoint(location));
     return height>=${q.band_ft[0]}d&&height<${q.band_ft[1]}d;`:"return OnLevel(e)==LevelKey;"}
   }
 `;

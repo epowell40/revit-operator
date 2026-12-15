@@ -39,6 +39,18 @@ const contacts=z.strictObject({
     .min(1).max(640).describe("Measured relationships [from,to,kind]. desk is a staffed desk open to an aisle, front designates its primary aisle when there are several. Give the desk first. aisle joins directly continuous circulation pieces. peer is an adjoining like-use room with a checked partition. Include competing openings. Omission does not authorize sharing."),
   studyUnknownDepartment:z.boolean().optional().describe("Explicit comparison only when both departments are unknown. Flag any resulting group for review. Never bridges a known boundary or a one-sided omission.")
 });
+const digest=z.string().regex(/^[0-9a-f]{64}$/);
+export const layoutReviewSchema=z.strictObject({
+  scope:key.describe("Stable document, link, phase, option and revision key shared by this whole roster."),
+  basis:digest.optional().describe("Base layout receipt. Required for sensing-room overrides."),
+  fingerprint:digest.optional().describe("Final review receipt. Required with offset > 0. Repeat unchanged, including any sensing choices."),
+  ttRooms:z.array(z.strictObject({
+    rooms:z.array(key).min(2).max(64).describe("Entire existing group's exact membership, in any order."),
+    ttRoom:key.describe("Representative member room. Preserve explicit owner priorities."),
+    reason:z.string().trim().min(6).max(180).regex(/^[^\u0000-\u001f\u007f]+$/)
+      .describe("Observed use or owner evidence for this proposed change.")
+  })).min(1).max(64).optional()
+});
 export const layoutSchema = z.strictObject({
   floor:key.max(12), rooms:z.array(room).min(1).max(256),
   shareMode:z.enum(["individual","like_use","open_bays","measured"]).optional().describe("Compare independent controls, ordinary adjacent like-use sharing (default), open bays or measured contacts. An open bay needs explicit use nursing, disposition serve and a verified open relation. All options preserve room duties."),
@@ -56,6 +68,7 @@ export const layoutSchema = z.strictObject({
   sliverSqFt:z.number().min(0).max(.25).optional().describe("Optional tolerance for confirmed survey slivers in preliminary zoning only. Default 0.0001 ft². Always capped at 0.2% of the smaller area. Review before tracing fills."),
   doors:z.array(pair).max(640).optional().describe("Direct door relationships from measured paired room IDs for ensuite support."),
   open:z.array(pair).max(640).optional().describe("Measured open connections without a separating wall. Use room separators and wall geometry, never just a door pair."),
+  review:layoutReviewSchema.optional().describe("Run zone_review on all areas and proposals before paging. No retyped areas or assumed physical sensors."),
   reviewSupport:z.boolean().optional().describe("Flag uncertain need for separate controls at interior storage and at circulation open to a verified staffed point. Set use=nursing and disposition=serve only on confirmed staffed points. Keeps all rooms and placeholders."),
   separate:z.array(pair).max(640).optional().describe("Forbidden room pairs including boundaries not available as room parameters."),
   terminalLimitCfm:z.number().positive().max(50000).optional().describe("Supply per terminal for preliminary capacity screening when supplied, never an assigned flow."),

@@ -94,20 +94,27 @@ function readParts(snapshot:AssignmentSnapshotV2, method:"zone_layout"|"zone_tra
   return {input:{method,shared,items:[{[key]:records}]}};
 }
 
-// Only a result cursor may change. Never patch rooms, evidence or settings,
-// and never override an offset already recorded in the read itself.
-function analyzePage(input:Row,offset:unknown){
-  if(offset===undefined)return analyzeDesignStudy(input);
+// Keep the measured roster and settings immutable. Only a result cursor
+// and the opt-in layout review can be supplied after the read. The review
+// schema accepts no area, geometry, owner or physical count overrides.
+function analyzePage(input:Row,offset:unknown,review:unknown){
+  if(offset===undefined&&review===undefined)return analyzeDesignStudy(input);
   const item=Array.isArray(input.items)&&input.items.length===1 ? input.items[0] : undefined;
-  if(!record(item)||Object.hasOwn(item,"offset")||
-     input.shared!==undefined && (!record(input.shared)||Object.hasOwn(input.shared,"offset")))throw Error(missing);
-  return analyzeDesignStudy({...input,items:[{...item,offset}]});
+  if(!record(item)||(input.shared!==undefined&&!record(input.shared)))throw Error(missing);
+  const additions={...(offset!==undefined?{offset}:{}),...(review!==undefined?{review}:{})};
+  for(const key of Object.keys(additions)){
+    if(Object.hasOwn(item,key)||record(input.shared)&&Object.hasOwn(input.shared,key))throw Error(missing);
+  }
+  return analyzeDesignStudy({...input,items:[{...item,...additions}]});
 }
 
 export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2|null) {
   if (!record(args) || !(Object.hasOwn(args,"readOperationId") || Object.hasOwn(args,"readOperationIds")))
     return analyzeDesignStudy(args);
   const {method, readOperationId, readOperationIds}=args;
+  const review=Object.hasOwn(args,"layoutReview");
+  const reviewItem=review?args.layoutReview:undefined;
+  if(review&&(method!=="zone_layout"||!record(reviewItem)))throw Error(missing);
   const control=Object.hasOwn(args,"controlReadOperationId");
   const controlId=validId(args.controlReadOperationId)?args.controlReadOperationId:undefined;
   if(control&&(!controlId||method!=="zone_layout"||!Object.hasOwn(args,"readOperationIds")))throw Error(incomplete);
@@ -194,7 +201,7 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
     const {input,context}=catalogFromRooms(raw.map(parseRead),args.schedule,paging?offset as number:undefined);
     return {...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})};
   }
-  if (Object.keys(args).length!==2+Number(paging)+Number(control) || typeof method!=="string" ||
+  if (Object.keys(args).length!==2+Number(paging)+Number(control)+Number(review) || typeof method!=="string" ||
       paging && ((method!=="zone_layout" && method!=="zone_trace") || typeof offset!=="number" ||
                  !Number.isSafeInteger(offset) || offset<0 || offset>(method==="zone_layout"?255:4095))) throw Error(missing);
   const snapshot=active();
@@ -202,8 +209,9 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   if (Object.hasOwn(args,"readOperationIds")) {
     if (method!=="zone_layout" && method!=="zone_trace") throw Error(incomplete);
     const {input,facade,officeEvidence}=readParts(snapshot,method,readOperationIds,controlId);
-    if(officeEvidence)return boundedStudy({...analyzePage(input,offset),facade,officeEvidence,readOperationIds,controlReadOperationId:controlId});
-    return {...analyzePage(input,offset),...(facade?{facade}:{}),readOperationIds};
+    const result=analyzePage(input,offset,reviewItem);
+    return boundedStudy({...result,...(facade?{facade}:{}),readOperationIds,
+      ...(officeEvidence?{officeEvidence,controlReadOperationId:controlId}:{})});
   }
   if (!validId(readOperationId)) throw Error(missing);
   const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
@@ -212,8 +220,9 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
     return boundedStudy({...analyzeDesignStudy(input),context,readOperationId});
   }
   if (record(data) && data.schema==="operator.space-survey.v1") {
+    if(review)throw Error(missing);
     const {context,input}=spaceInventory(method,data);
     return {...analyzeDesignStudy(input),context,readOperationId};
   }
-  return {...analyzePage(packet(method,data),offset),readOperationId};
+  return boundedStudy({...analyzePage(packet(method,data),offset,reviewItem),readOperationId});
 }

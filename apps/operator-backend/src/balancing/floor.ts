@@ -160,6 +160,9 @@ function calculate(cfg:Floor){
   return {
     source:base.source,level:base.level,phase:base.phase,bandFt:base.bandFt,total:base.total,offset:base.offset,
     nextOffset:next<base.total?next:null,unlocatedInSource:base.unlocated,cut:base.cut,components:base.count,
+    selectionCheck:base.unlocated ? (base.bandFt ?
+      "Missing locations across the source. Reconcile with the plan before counting the whole floor." :
+      "Missing level assignments across the source. This level filter can omit devices and include other floors. Recheck with a verified host band_ft from sources and compare IDs to the plan. Do not sum both selections.") : undefined,
     summary:{selected:results.length,local:groups.local.length,oneDevice:groups.single.length,
       proposed:groups.propose.length,unresolved:groups.hold.length,localBasis:counts(groups.local,q=>q.provision),
       incompleteRoutes:incomplete.length,

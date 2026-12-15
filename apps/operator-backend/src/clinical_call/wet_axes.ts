@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { coordinate, cross, distance, distinct, dot, id, minus, point, scale, segment, source } from "./common.js";
 import type { Interval, Point } from "./common.js";
-import { callPull } from "./pull.js";
+import { callPull, pendingPullCheck } from "./pull.js";
 
 const quality = z.enum(["measured", "estimated", "unknown"]);
 type Quality = z.infer<typeof quality>;
@@ -81,7 +81,10 @@ function calculate(p: Input) {
     projections,
     limits: "Only clipped spans screen the wall. Depth envelopes cannot prove contact or clearance. Check actual sections, door travel and approach independently.",
   };
-  const hold = (reason: string, ids: string[] = []) => ({ ...scope, result: "hold" as const, reason, ids });
+  const hold = (reason: string, ids: string[] = []) => ({
+    ...scope, result: "hold" as const, reason, ids,
+    ...(p.pull ? { checkReceipt: pendingPullCheck(p.faceFt, p.pull.check) } : {}),
+  });
   const unknown = p.boxes.filter(r => r.evidence === "unknown");
   if (p.evidence === "unknown" || unknown.length) return hold("unknown_envelope_or_frame", unknown.map(r => r.id));
   const otherSide = projections.filter(r => r.clippedIn && r.side === "back");
@@ -128,12 +131,12 @@ function calculate(p: Input) {
   const position = "xyFt" in screen ? [...screen.xyFt, p.floorFt + screen.affIn / 12]
     : inspect ? [...inspect.centerFt, p.floorFt + inspect.centerIn / 12] : undefined;
   return { ...scope, result: screen.result === "hold" ? "hold" as const : "screen_only" as const, screen,
-    ...(position ? { inspectOriginFt: position } : {}),
+    ...(position ? { inspectOriginFt: position, inspectUse: inspect ? "held_section" : "candidate_only" } : {}),
     ...(p.pull.fixture.kind === "shower" && p.pull.fixture.curtainRange ? { suppliedLimits: p.pull.fixture.curtainRange } : {}) };
 }
 
 export const callWetAxes = {
   single: true,
-  note: "Project host XYZ boxes onto one finished face in inches. clippedIn is the finite face span. Depth is an envelope only. A section at the supplied midpoint has face distance zeroAlongIn + sign times section alongIn. Include pull for a provisional call_pull screen. A track box must span the shower opening and can only expand its curtain range. Check seat, door travel, reach and actual fabric separately. Recheck inspectOriginFt and inward with mount_face. Boxes cannot establish solid contact, continuous runs, clearances or permission to place.",
+  note: "Project host XYZ boxes onto one finished face in inches. clippedIn is the finite span. At the supplied midpoint, face distance = zeroAlongIn + sign times section alongIn. Supply pull.check with alongIn, affIn and source to test a specific center. Read screen.checkReceipt or an early hold. inspectUse distinguishes a held section from a candidate. Recheck inspectOriginFt with mount_face. A track box must span the opening and can only expand its range. Check seat, door travel, reach and actual fabric separately. Boxes cannot establish solid contact, clearance or permission to place.",
   input, calculate,
 };

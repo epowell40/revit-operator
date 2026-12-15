@@ -37,7 +37,7 @@ const name=(v:string)=>v.trim().replace(/\s+/g," ").toUpperCase();
 
 // A deliberately independent check of any design, even one that did not
 // originate in the layout solver. Missing assignments cannot raise a grade.
-export function reviewZones(q:Input){
+export function inspectZones(q:Input){
   const roster=new Map(q.rooms.map(r=>[r.id,r]));
   requireUnique(q.rooms.map(r=>r.id),"room");
   requireUnique(q.zones.map(g=>g.id),"control");
@@ -129,10 +129,14 @@ export function reviewZones(q:Input){
     sqFtPerTerminal:terminalCount&&knownUnits===count?Math.round(controlArea/terminalCount):null,
     planningOnly:{targetSqFt:target,areaOnlyUnits:Math.ceil(area/target),minimumDedicatedUnits:dedicatedMin,
       controlRange:knownRange??null,comparison}};
-  return page({stats,decision:dirty||missing.length||comparison==="below"||comparison==="above"?"revise":
+  return {details,stats,decision:dirty||missing.length||comparison==="below"||comparison==="above"?"revise":
       details.length||stats.held||comparison!=="in_range"?"review":"checked_scope",
-    basis:"Counts concern the supplied areas only. A missing boundary field cannot clear a shared zone. Check actual partitions, unassigned rooms and load criteria independently."},
-    details,q.offset,q.limit);
+    basis:"Counts concern the supplied areas only. A missing boundary field cannot clear a shared zone. Check actual partitions, unassigned rooms and load criteria independently."};
+}
+
+export function reviewZones(q:Input){
+  const {details,...header}=inspectZones(q);
+  return page(header,details,q.offset,q.limit);
 }
 
 export const zoneReview={input:reviewInput,calculate:reviewZones,single:true,

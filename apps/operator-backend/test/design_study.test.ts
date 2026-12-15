@@ -135,3 +135,18 @@ test("nurse-call layout can project measured wet-room accessories through the re
   assert.equal(result.rows[0].result,"projection_only");
   assert.match(JSON.stringify(result.rows[0]),/estimated/);
 });
+
+test("an explicit nurse-call design assignment survives secondary reporting and no-edit instructions",()=>{
+  for(const ask of [
+    "Prepare a preliminary nurse-call schedule. List intended duties.",
+    "Develop room-by-room nurse call provisions and list each conflict.",
+    "Prepare a patient call matrix. Describe the next move. Do not move anything.",
+    "Create a nurse-call device list. Show a count for each room."
+  ])assert.match(designStudyGuidance(ask,true),/call_wet_axes/,ask);
+  for(const ask of [
+    "Move this nurse call tag. List the marks in this schedule.",
+    "Export the nurse-call schedule, then prepare a cover page.",
+    "Select an existing nurse call schedule and create a duplicate.",
+    "Prepare a copy of this nurse call schedule and list its columns."
+  ])assert.doesNotMatch(designStudyGuidance(ask,true),/call_wet_axes/,ask);
+});

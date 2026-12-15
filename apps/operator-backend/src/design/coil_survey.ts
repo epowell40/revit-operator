@@ -33,7 +33,8 @@ export function coilInventory(q:DesignSurveyQuery) {
           bool neutral=service=="Fitting"||service=="Global"||service=="UndefinedSystemType"||service=="OtherPipe";
           if((!pair&&!neutral)||(!device&&c.IsConnected))continue;
           var pt=map.OfPoint(c.Origin);
-          if(pt.Z<lo||pt.Z>=hi)continue;
+          double height=SurveyHeight(pt);
+          if(height<lo||height>=hi)continue;
           if(device&&pair){selected=true;continue;}
           if(c.IsConnected)continue;
           rows.Add("[\"end\","+Key(e.Id)+","+c.Id+","+OnLevel(e)+","+Q(service)+","+Pt(pt)+","+Q(kind)+${details?'","+((pair&&kind=="pipe")?Tail(e,c,ports,map,phase,lo,hi):"null")+':""}"]");
@@ -77,7 +78,8 @@ export const dropTail=String.raw`
     int port=-1;
     for(int i=0;i<12;i++){
       var p=map.OfPoint(c.Origin);
-      if(c.PipeSystemType!=tip.PipeSystemType||p.Z<lo||p.Z>=hi){end="boundary";break;}
+      double height=SurveyHeight(p);
+      if(c.PipeSystemType!=tip.PipeSystemType||height<lo||height>=hi){end="boundary";break;}
       var next=Neighbors(c);
       if(!c.IsConnected&&next.Count==0){
         end="open";last=Key(c.Owner.Id);port=c.Id;break;

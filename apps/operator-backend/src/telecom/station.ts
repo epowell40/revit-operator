@@ -22,7 +22,7 @@ const position = z.strictObject({
     .describe("Status from data_reconcile for this computer and desk phone, including adjacent positions."),
   computer: onDesk,
   phone: onDesk,
-  chairs: z.array(point).max(16).describe("All competing task chairs. Use the chair ID as the station key. Plan coordinates in feet.")
+  chairs: z.array(point).max(16).describe("All task chairs competing for either device, each with seatDirection. Use the selected chair ID as the station key. Plan coordinates in feet.")
 });
 const seated = z.strictObject({
   policy: z.enum(["project_example", "owner_allows", "separate", "conflict", "unknown"]),
@@ -44,15 +44,20 @@ function cosine([x, y]: number[], [u, v]: number[]) {
 // checks service duties, the enlarged plan, usable support and seat ownership.
 function commonWorktop(p: z.infer<typeof position>, station: string) {
   const { computer: pc, phone, chairs, pairing } = p;
-  if (pairing !== "candidate" && pairing !== "plan_only") return false;
-  if (pc.surface !== phone.surface || inches(pc, phone) > 36
-      || cosine(pc.seatDirection, phone.seatDirection) < 0.866) return false;
+  if (pairing !== "candidate" && pairing !== "plan_only") return;
+  if (pc.surface !== phone.surface || inches(pc, phone) > 36) return;
   const keys = [pc.key, phone.key, pc.surface, ...chairs.map(c => c.key)];
-  if (new Set(keys).size !== keys.length) return false;
+  if (new Set(keys).size !== keys.length) return;
+  if (cosine(pc.seatDirection, phone.seatDirection) < 0.866) return "orientation";
   const aligned = chairs.filter(c => inches(pc, c) <= 36
     && cosine(pc.seatDirection, [c.x - pc.x, c.y - pc.y]) >= 0.92
     && cosine(pc.seatDirection, c.seatDirection) >= 0.9);
-  return aligned.length === 1 && aligned[0].key === station && inches(phone, aligned[0]) <= 42;
+  if (aligned.length !== 1 || aligned[0].key !== station) return;
+  const reach = inches(phone, aligned[0]);
+  if (reach > 42) return;
+  // A chair outside the computer's reach can still be the handset's closest seat.
+  if (chairs.some(c => c.key !== station && inches(phone, c) <= reach + 1e-6)) return "competing";
+  return "shared";
 }
 
 const input = z.strictObject({
@@ -131,10 +136,12 @@ function calculate({ room, station, kind, verified, evidence, services, seatedRo
   const phones = peers.filter(s => s.role === "phone");
   const p = desk?.position;
   const pc = seats[0], phone = phones[0];
-  const shared = p && seats.length === 1 && phones.length === 1
+  const eligible = p && seats.length === 1 && phones.length === 1
     && desk.phoneMount === "desk" && (desk.policy === "owner_allows" || desk.policy === "project_example")
     && pc.duty === "requested" && phone.duty === "requested" && open.includes(pc) && open.includes(phone)
-    && pc.endpoint === p.computer.key && phone.endpoint === p.phone.key && commonWorktop(p, station);
+    && pc.endpoint === p.computer.key && phone.endpoint === p.phone.key;
+  const pairing = eligible ? commonWorktop(p, station) : undefined;
+  const shared = eligible && pairing === "shared";
   if (shared) {
     boxes.push({
       anchor: pc.endpoint, endpoints: [pc.endpoint, phone.endpoint], duty: "requested", basis: "provisional",
@@ -154,6 +161,10 @@ function calculate({ room, station, kind, verified, evidence, services, seatedRo
         hold(s, "Verify desk mounting and applicable local service evidence.");
       } else if (!p || (p.pairing !== "candidate" && p.pairing !== "plan_only")) {
         hold(s, "Resolve competing positions before proposing a shared rough-in.");
+      } else if (pairing === "competing") {
+        hold(s, "Another task chair is as close or closer to the handset. Verify its work position before sharing.");
+      } else if (pairing === "orientation") {
+        hold(s, "The worktop directions disagree. Keep the computer proposal and confirm the handset bay from a plan or detail.");
       } else {
         hold(s, "Check endpoint assignments, worktop, orientation and the unique seated position.");
       }
@@ -178,5 +189,5 @@ function calculate({ room, station, kind, verified, evidence, services, seatedRo
 export const station = {
   input,
   calculate,
-  note: "Use after data_inventory. Check enlarged plans and elevations. Group one verified work position at a time. Keep each endpoint even when a common box seems plausible. For a desk, a computer or lone phone can anchor a proposal. For seatedRoughIn include local sharing evidence, matching endpoint IDs, a common worktop and all task chairs. Use each seat once. A shared proposal covers rough-in only. Other devices need confirmation before sharing. Displays, monitoring and specialty services remain separate unless assigned explicitly. Hold means unresolved service. A box does not determine any port or cable count."
+  note: "Use after data_inventory. Group one verified work position at a time and keep each endpoint. For seatedRoughIn include local sharing evidence, matching IDs, a common worktop and competing chairs for both devices. Supply seatDirection on each item and chair. Use each seat once. At a corner, verify the handset bay from an enlarged plan or elevation. Retry disputed sharing only with new evidence. Keep the computer proposal while the handset is unresolved. Separate displays, monitoring and specialty equipment unless explicitly assigned. A shared rough-in implies no port or cable count."
 };

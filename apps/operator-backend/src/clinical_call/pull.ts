@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { add, cross, distance, dot, id, minus, point, range, rounded, scale, segment, source, unique } from "./common.js";
+import { add, coordinate, cross, distance, dot, id, minus, point, range, rounded, scale, segment, source, unique } from "./common.js";
 import type { Interval, Point } from "./common.js";
 
 const inches = z.number().min(0).max(600);
@@ -58,12 +58,27 @@ const pullInput = z.strictObject({
   }).refine(o => !o.depthIn || !!o.source, "Identify the source of each depth interval"))
     .max(32).describe("Grab bars, openings, accessories and blocked access, inches along face from first endpoint and above floor. Missing depth remains a full projection."),
   evidence: evidence.describe("Least certain of geometry, obstructions, approach and detail"),
-  check: z.strictObject({ xyFt: point, affIn: inches }).optional().describe("Optional actual center to check before relocating"),
+  check: z.union([
+    z.strictObject({ xyFt: point, affIn: inches, source: source.optional() }),
+    z.strictObject({ alongIn: coordinate, affIn: inches, source }),
+  ]).optional().describe("Center to check at affIn. Give XY in feet or inches from faceFt[0] toward faceFt[1]. Cite the dimension witness and datum or identify an assumed trial. Without check, only a search runs."),
 }).refine(p => p.mountIn[0] >= 0 && p.endRangeIn[0] >= 0, "Use local AFF, nonnegative")
   .refine(p => p.depth || !p.obstacles.some(o => o.depthIn), "Supply a common depth reference and product geometry")
   .refine(p => p.fixture.kind !== "toilet" || Math.hypot(...p.fixture.forward) > 0.001, "Missing forward direction");
 
 type Pull = z.infer<typeof pullInput>;
+
+// Keep the requested point even if another prerequisite prevents screening.
+// Retain full precision and off-face XY so projections cannot hide a bad host.
+export function pendingPullCheck(faceFt: Pull["faceFt"], check: Pull["check"]) {
+  if (!check) return { state: "search_only" as const };
+  const [a, b] = faceFt;
+  const axis = scale(minus(b, a), 1 / distance(a, b));
+  const alongIn = "alongIn" in check ? check.alongIn : dot(minus(check.xyFt, a), axis) * 12;
+  const xyFt = "xyFt" in check ? check.xyFt : add(a, scale(axis, alongIn / 12));
+  return { state: "not_checked" as const, xyFt, alongIn, affIn: check.affIn, source: check.source ?? null };
+}
+
 type Rect = { id: string; x: Interval; y: Interval; part: "plate" | "cord"; effect: "projection" | "envelope" | "approach" };
 type PullEvidence = Pick<Pull, "id" | "source" | "evidence" | "depth"> & {
   checkedSection?: Pick<Rect, "id" | "part" | "effect">[];
@@ -167,7 +182,8 @@ function solve(p: Pull, limits: Interval = [0, 0]) {
   const y: Interval = [Math.max(p.mountIn[0] + margin, p.endIn + height + eps), p.mountIn[1] - margin];
   const depth = p.depth;
   const base: PullEvidence = { id: p.id, source: p.source, evidence: p.evidence, ...(depth ? { depth } : {}) };
-  const stop = (reason: string) => ({ ...base, result: "hold", reason });
+  const requested = pendingPullCheck(p.faceFt, p.check);
+  const stop = (reason: string) => ({ ...base, result: "hold", reason, checkReceipt: requested });
   if (p.evidence === "unknown") return stop("missing_geometry_or_criteria");
   if (depth && depth.cordIn > depth.plateIn) return stop("verify_drop_geometry");
   if (depth && depth.cordIn + eps < p.cordHalfWidthIn + depth.wallClearIn) return stop("cord_wall_clearance");
@@ -205,16 +221,24 @@ function solve(p: Pull, limits: Interval = [0, 0]) {
   let u = forward >= 0 ? x[1] : x[0];
   let v = f.kind === "toilet" ? y[0] : y[1];
   const check: string[] = [];
-  if (p.check) {
-    u = dot(minus(p.check.xyFt, a), axis) * 12;
-    v = p.check.affIn;
-    if (distance(xy(u), p.check.xyFt) * 12 > 0.125) check.push("wrong_face");
+  if (requested.state === "not_checked") {
+    u = requested.alongIn;
+    v = requested.affIn;
+    if (distance(xy(u), requested.xyFt) * 12 > 0.125) check.push("wrong_face");
     if (!inRange(u, x)) check.push("outside_reachable_span");
     if (!inRange(v, y)) check.push("height");
     if (contacts(u, v).length) check.push("obstructed");
   }
   const blockedBy = contacts(u, v);
-  const inspected = depth && p.check ? { checkedSection: detail(u, v) } : {};
+  const approach = f.kind === "toilet" ? f.reach : f.staff;
+  // The nearest section, alternate center or later curtain trial may have
+  // different obstructions. These facts refer only to the submitted center.
+  const checkReceipt = requested.state === "search_only" ? requested : {
+    ...requested, state: check.length ? "rejected" as const : "candidate_only" as const, blockedBy,
+    ...(approach ? { horizontalReachIn: distance(approach.fromFt, requested.xyFt) * 12, maxIn: approach.maxIn } : {}),
+    ...(f.kind === "shower" ? { testedOffsetsIn: limits } : {}),
+  };
+  const inspected = { checkReceipt, ...(depth && p.check ? { checkedSection: detail(u, v) } : {}) };
   function nearest(rects: Rect[]) {
     let best: { u: number; v: number; score: number } | undefined;
     const heights = candidates(y, v, rects.map(r => r.y));
@@ -249,7 +273,6 @@ function solve(p: Pull, limits: Interval = [0, 0]) {
       r.x[0] <= x[1] && r.x[1] >= x[0] && r.y[0] <= y[1] && r.y[1] >= y[0]).map(r => r.id)) };
   }
   const center = xy(best.u);
-  const approach = f.kind === "toilet" ? f.reach : f.staff;
   // Rounding the center to five decimal feet can put a strict wet-side edge
   // back on the curtain. Preserve the calculated point for a range recheck.
   const ranged = f.kind === "shower" && f.curtainRange;
@@ -287,7 +310,7 @@ function calculate(p: Pull) {
 }
 
 export const callPull = {
-  note: "One continuous finished face per item. Use project detail dimensions, not universal defaults. Check either a WC side-wall window or inside-curtain shower approach and avoid faceplate AND hanging-cord conflicts. For an uncertain straight curtain add fixture.curtainRange to screen one location across parallel offsets. Check folds and opening width separately. Reject opening/glazing hosts first. Optional depth screens use occupied intervals from a verified finish. Treat a hidden but free cord as an access review. Estimates stay provisional. Verify reach, access, obstructions, wet rating and actual family geometry independently.",
+  note: "One solid finished face per WC or shower pull. Use project dimensions. Submit check {alongIn,affIn,source} or {xyFt,affIn,source} to test an exact center. Read checkReceipt for that point. A search or inspectSectionAt alone never verifies a chosen center. Check both plate and cord. For an uncertain straight curtain use fixture.curtainRange. testedOffsetsIn records the span actually checked. Resolve folds, openings, actual depth, reach, wet rating and installed hardware separately. Treat a hidden cord as an access review. All candidates are provisional.",
   input: pullInput,
   calculate,
 };

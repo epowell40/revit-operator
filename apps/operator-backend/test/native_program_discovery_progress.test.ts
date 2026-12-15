@@ -524,6 +524,26 @@ test("office control evidence augments only its own live retained room and facad
   assert.equal(proposal.officeEvidence.skipped,1);
   assert.deepEqual(proposal.officeEvidence.rooms.map((r:any)=>r.taskSeats),[["2:20","2:21"],["2:22"]]);
   assert.equal(proposal.controlReadOperationId,"controls");
+  const layoutReview={scope:"Control locations"};
+  const checked=run({...augmented,layoutReview});
+  assert.deepEqual(checked.rows[0].rows,proposal.rows[0].rows);
+  assert.equal(checked.rows[0].review.scope,layoutReview.scope);
+  assert.equal(checked.controlReadOperationId,"controls");
+  assert.deepEqual(checked.readOperationIds,args.readOperationIds);
+  assert.ok(checked.rows[0].review.basis);
+  assert.throws(()=>run({...augmented,layoutReview,resultOffset:1}));
+  const later=run({...augmented,resultOffset:1,layoutReview:{...layoutReview,fingerprint:checked.rows[0].review.fingerprint}});
+  assert.equal(later.rows[0].review.fingerprint,checked.rows[0].review.fingerprint);
+  assert.equal(run({...args,layoutReview}).rows[0].stats.zones,1);
+  for(const invalid of [null,{}, {...layoutReview,rooms}, {...layoutReview,floor:"other"},
+    {...layoutReview,measuredSensors:12},{...layoutReview,ttRooms:[{rooms:["2:8"],ttRoom:"2:9",reason:"switch"}]}])
+    assert.throws(()=>run({...augmented,layoutReview:invalid}));
+  const single=(overrides={})=>read(initial(),"single",[apiA],{output:JSON.stringify({
+    schema:common.schema,method,shared:common.shared,items:[{rooms,...overrides}]})});
+  const one={method,readOperationId:"single",layoutReview};
+  assert.equal(run(one,single()).rows[0].review.scope,layoutReview.scope);
+  assert.throws(()=>run(one,single({review:{scope:"retained"}})));
+  assert.throws(()=>run({...one,method:"zone_trace"},single()));
   assert.equal(run({...augmented,resultOffset:1}).rows[0].rows.length,1);
   for(const changes of [{phase:5},{source:1},{level:9},{floorFt:0},{rooms:[{number:"1",room:{...rooms[0],name:"Office 2"}}]},
     {rooms:[{number:"1",room:{...rooms[0],loops:[[6,6,13,6,13,16,6,16]]}}]}])

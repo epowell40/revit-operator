@@ -1,6 +1,7 @@
 import { at, boxNear, clearance, commonWall, directions, dist, exposure, interiorPoint, line, overlapArea,
   shape, similarExposure, type Edge, type Point, type Shape } from "./geometry.js";
 import { compare, page, requireUnique } from "./output.js";
+import { reviewLayout } from "./review_join.js";
 import { measuredSharing } from "./measured.js";
 import type { LayoutInput, RoomInput, Use } from "./schema.js";
 import { compatible, disposition, likeUse, officePattern, patient, purpose, shareLimit, special } from "./use.js";
@@ -25,7 +26,7 @@ type Group = {
   use:Use;
   color:number;
 };
-type Omission = {
+export type Omission = {
   status:"hold"|"exclude"|"preserve";
   id:string;
   reason:string;
@@ -263,6 +264,7 @@ function rationale(g:Group) {
   return "individual";
 }
 
+export type Proposal = ReturnType<typeof plan>;
 function plan(g:Group,x:LayoutInput,mark:()=>string) {
   const tt=preferControlRoom(g);
   const requested=Math.max(...g.members.map(m=>m.input.terminals??1));
@@ -443,9 +445,10 @@ export function layout(x:LayoutInput) {
     ...(x.reviewSupport?{supportReview}:{}),
     disputedFacades, boundaryChecks, unknownExposure:eligible.filter(r=>!r.known).length, missing
   };
+  const checked=x.review?reviewLayout(x,x.review,rooms,proposals,omissions,conflict.size):undefined;
   return page({
-    stats,
+    stats,...(checked?{review:checked.review}:{}),
     stage:"Review only. XY in host feet. Unsized centers. No flows assigned. No changes made.",
     verify:"Check missing inputs per room, support service and pressure, then zone_sensor at ttRoom. Adjacent is a clue only. Page with identical input and offset=next."
-  },[...proposals,...omissions],x.offset,x.limit);
+  },[...(checked?.groups??proposals),...omissions],x.offset,x.limit);
 }

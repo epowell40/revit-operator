@@ -165,7 +165,9 @@ public static class OperatorPowerSurvey {
     int n=0;
     foreach(Level e in new FilteredElementCollector(d).OfClass(typeof(Level))) {
       n++;
-      if(levels.Count<36)levels.Add(Key(e.Id)+":"+Label(e)+"@"+N(m.OfPoint(new XYZ(0,0,e.ProjectElevation)).Z));
+      // Device and connector surveys report host points in millionths of a foot.
+      if(levels.Count<36)levels.Add(Key(e.Id)+":"+Label(e)+"@"+
+        m.OfPoint(new XYZ(0,0,e.ProjectElevation)).Z.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture));
     }
     foreach(Phase p in d.Phases) if(phases.Count<24)phases.Add(Key(p.Id)+":"+Label(p));
     return key+"|"+label+"|"+Clean(d.Title)+"|"+string.Join(",",levels)+(n>levels.Count?" MORE LEVELS":"")+

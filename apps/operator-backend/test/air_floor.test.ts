@@ -148,3 +148,30 @@ test("the selection checklist keeps priority page order when a later hold has op
   assert.deepEqual(report.cases.map((t:any)=>t.terminal),[...report.missingIds,...report.heldIds]);
   assert.equal(new Set(report.heldIds).size,report.summary.unresolved);
 });
+
+test("level gaps call for a fresh geometric selection and never inflate the floor total",()=>{
+  const incomplete=run();
+  assert.equal(incomplete.total,20);
+  assert.equal(incomplete.unlocatedInSource,2);
+  assert.match(incomplete.selectionCheck,/level assignments.*verified host band_ft.*Do not sum/);
+  const withBand=example().map(p=>({...p,bandFt:[10,24] as any}));
+  assert.match(run(withBand).selectionCheck,/locations across the source/);
+  assert.equal(run(withBand.map(p=>({...p,unlocated:0}))).selectionCheck,undefined);
+  assert.match(expandDesignSurvey(steps).source,/active devices lack levels.*air_devices/);
+  assert.match(designStudyGuidance("Review each air device for manual balancing dampers",true),/verified host band_ft/);
+});
+
+test("level boundaries, transformed origins and water ports use the same host coordinate precision",()=>{
+  const sources=expandDesignSurvey({step:"sources",target_revit_year:"2024"}).source;
+  assert.match(sources,/e\.ProjectElevation\)\)\.Z\.ToString\("0\.######"/);
+  const band={...steps,band_ft:[-5.25,10.75]};
+  for(const step of ["air_floor","air_devices","air_branch","light_instances","pipe_devices","pipe_coils","pipe_fixtures","pipe_drops"]){
+    const query=expandDesignSurvey({...band,step,...(step==="air_branch"?{element_ids:[32]}:{})});
+    assert.match(query.source,/SurveyHeight\(XYZ p\).*Parse\(N\(p\.Z\),CultureInfo.InvariantCulture\)/);
+    assert.match(query.source,/double height=SurveyHeight\(map.OfPoint\(location\)\);/);
+    assert.match(query.source,/height>=-5.25d&&height<10.75d/);
+    if(["pipe_coils","pipe_fixtures","pipe_drops"].includes(step))
+      assert.match(query.source,/SurveyHeight\(pt\);\s*if\(height<lo\|\|height>=hi\)/);
+    if(step==="pipe_drops")assert.match(query.source,/SurveyHeight\(p\);/);
+  }
+});

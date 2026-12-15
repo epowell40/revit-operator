@@ -1,11 +1,11 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import { directions, exposure, line, shape } from "../geometry.js";
 import { layout } from "../layout.js";
 import { compare, requireUnique } from "../output.js";
 import { reviewInput, reviewZones } from "../review.js";
 import { key, layoutSchema, point } from "../schema.js";
-import { purpose, special } from "../use.js";
+import { hash, roomEvidence } from "../review_join.js";
+export { hash, normalize, observed } from "../review_join.js";
 
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
 const fact=z.strictObject({
@@ -32,7 +32,7 @@ const study=z.strictObject({
 });
 export const economyInput=z.strictObject({
   scope:key.describe("Fixed document, link, floor, phase and revision key. Use source-qualified room IDs."),
-  layout:layoutSchema.omit({offset:true,limit:true}).describe("Complete unchanged individual or measured zone_layout input without pagination."),
+  layout:layoutSchema.omit({offset:true,limit:true,review:true}).describe("Complete unchanged individual or measured zone_layout input without pagination."),
   study:study.optional().describe("Omit for baseline. Send with complete unchanged layout for an explicit comparison."),
   offset:z.int().min(0).max(640).optional(),limit:z.int().positive().max(256).optional(),
   fingerprint:digest.optional().describe("Required unchanged when offset is positive.")
@@ -44,15 +44,7 @@ export type Zone=z.output<typeof reviewInput>["zones"][number];
 type Row=ReturnType<typeof layout>["rows"][number];
 export type Group=Extract<Row,{rooms:string[]}>;
 
-// Hash only strictly parsed input and deterministic results. Arrays retain
-// order because it can affect evidence order and plan tie breakers.
-export const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export const pair=(a:string,b:string)=>JSON.stringify(a<b?[a,b]:[b,a]);
-export const normalize=(s?:string)=>s?.trim().replace(/\s+/g," ").toUpperCase()??"";
-const unknown=/^(?:UNKNOWN|NOT KNOWN|TBD|TBC|N\/?A|NONE SPECIFIED|UNCONFIRMED|UNVERIFIED|UNASSIGNED|PENDING|[-?]+)$/;
-export const observed=(s?:string)=>unknown.test(normalize(s))?undefined:s;
-
-const system=(s?:string)=>normalize(s)==="NONE"?undefined:observed(s);
 
 // Keep the original layout solver authoritative for capacity, service holds,
 // disputed facades, ownership and grouping. Read past the first output page.
@@ -77,18 +69,12 @@ export function baseline(input:Request) {
     const out=omittedById.get(r.id);
     if(out?.reason==="check geometry")throw Error("Resolve malformed room geometry before comparing groups.");
     const geometry=shape(r.loops);
-    const use=r.use??purpose(r.name);
     // A group reports its representative room's bearings. Retain each
     // member's actual facade, including variants near the angle tolerance.
     const faces=r.exposure?directions(r.exposure):
       g?.faces&&shell.length&&(r.checkedEnvelope??x.completeEnvelope)?exposure(geometry,shell,x.shellGapFt??1.75):undefined;
     const scope=out?(out.status==="hold"?"hold":"excluded"):"control";
-    const evidence={
-      id:r.id,name:r.name,use,areaSqFt:geometry.area,exposure:faces,
-      smoke:system(r.smoke??x.smoke),ahu:system(r.ahu??x.ahu),department:system(r.department),
-      hours:observed(r.hours),pressure:observed(r.pressure),flow:r.flow,loadClass:observed(r.loadClass),
-      dedicated:r.dedicated||special(purpose(r.name)),minimumUnits:r.terminals,scope
-    } as const;
+    const evidence=roomEvidence({...r,ahu:r.ahu??x.ahu,smoke:r.smoke??x.smoke},geometry.area,faces,scope);
     return {id:r.id,r,geometry,evidence,owner:i};
   });
   const roster=rooms.map(a=>a.evidence);
