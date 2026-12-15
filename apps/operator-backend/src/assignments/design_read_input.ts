@@ -1,3 +1,6 @@
+import { accessFromReads } from "../design/access_input.js";
+import { pipeFromReads } from "../design/pipe_input.js";
+import { airFromReads } from "../design/air_input.js";
 import {routeFromReads} from "../design/sight_input.js";
 import { isDeepStrictEqual } from "node:util";
 import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
@@ -106,6 +109,21 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   if(control&&(!controlId||method!=="zone_layout"||!Object.hasOwn(args,"readOperationIds")))throw Error(incomplete);
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
+  if(method==="air_balance"||method==="pipe_isolation"||method==="service_access"){
+    const many=Object.hasOwn(args,"readOperationIds");
+    const shared=Object.hasOwn(args,"shared")?args.shared:{};
+    if(many===Object.hasOwn(args,"readOperationId")||!record(shared)||
+      Object.keys(args).some(k=>!["method","readOperationId","readOperationIds","shared"].includes(k)))throw Error(missing);
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    const raw=many?Array.isArray(readOperationIds)&&readOperationIds.every(validId)?
+      retainedNativeReadBatchV2(snapshot,readOperationIds):null:
+      validId(readOperationId)?[retainedNativeReadTextV2(snapshot,readOperationId)]:null;
+    if(!raw)throw Error(missing);
+    const read={air_balance:airFromReads,pipe_isolation:pipeFromReads,service_access:accessFromReads}[method];
+    const {input,context}=read(raw.map(parseRead),shared);
+    return boundedStudy({...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})});
+  }
   if(method==="call_route"&&Object.hasOwn(args,"shared")){
     if(!record(args.shared)||Object.keys(args).length!==3||
       Object.hasOwn(args,"readOperationId")===Object.hasOwn(args,"readOperationIds"))throw Error(missing);

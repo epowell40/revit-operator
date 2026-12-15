@@ -1,0 +1,166 @@
+import { integralHint, notesFor, observe, type Observation } from "./evidence.js";
+import { balancingInput, type BalancingInput, type BalancingEvidence, type BalancingPort } from "./schema.js";
+import { Network, type Trace } from "./trace.js";
+
+export { balancingInput } from "./schema.js";
+export type { BalancingInput, BalancingNode, BalancingPort, BalancingCriteria, BalancingEvidence } from "./schema.js";
+
+type Status = "manual" | "obd" | "exception" | "missing" | "uncertain";
+type Suggestion = {
+  segmentId: number;
+  upstreamPort: number;
+  downstreamPort: number;
+  reason: string;
+  pointFt?: number[];
+  offsetFromUpstreamIn?: number;
+};
+
+function xyz(p: BalancingPort) {
+  return p.x == null || p.y == null || p.z == null ? undefined : [p.x, p.y, p.z];
+}
+
+function suggest(trace: Trace, input: BalancingInput): Suggestion | undefined {
+  const criteria = input.criteria;
+  for (const s of [...trace.segments].reverse()) {
+    const ids = { segmentId: s.node.id, upstreamPort: s.upstream.id, downstreamPort: s.downstream.id };
+    if (!criteria || input.incomplete) {
+      return { ...ids, reason: input.incomplete ? "Verify full survey before choosing a point" : "Confirm setbacks and body length" };
+    }
+    const length = s.node.lengthFt;
+    if (length == null || length <= 0) return { ...ids, reason: "Measure straight length" };
+    if (12 * length < criteria.upstreamClearanceIn + criteria.downstreamClearanceIn + criteria.damperLengthIn) continue;
+    const a = xyz(s.upstream), b = xyz(s.downstream);
+    if (!a || !b) return { ...ids, reason: "Measure both connector origins" };
+    const chord = Math.hypot(...b.map((v, i) => v - a[i]));
+    if (!chord || Math.abs(chord - length) > 0.0001 || 12 * chord < criteria.upstreamClearanceIn + criteria.downstreamClearanceIn + criteria.damperLengthIn) return { ...ids, reason: "Check curvature or length disagreement" };
+    const offset = criteria.upstreamClearanceIn + criteria.damperLengthIn / 2;
+    const fraction = offset / (12 * chord);
+    return { ...ids, pointFt: a.map((v, i) => v + fraction * (b[i] - v)), offsetFromUpstreamIn: offset,
+      reason: "Preliminary center. Verify support, clearance, access and project detail." };
+  }
+}
+
+function short(s: string | undefined) {
+  return s?.replace(/[\u0000-\u001f]/g, " ").slice(0, 48);
+}
+
+function evaluateTerminal(input: BalancingInput, network: Network, terminalId: number, evidence: Map<number, BalancingEvidence>) {
+  const terminal = network.nodes.get(terminalId);
+  const trace = network.trace(terminalId);
+  const { path, boundary } = trace;
+  const complete = boundary.kind === "equipment" || boundary.kind === "shared";
+  const observations: Observation[] = [];
+  for (const n of trace.dedicated) {
+    const o = observe(n, evidence.get(n.id));
+    if (o) observations.push(o);
+  }
+  const manualIds = observations.filter(o => o.role === "manual").map(o => o.id);
+  const uncertain = observations.some(o => o.role === "unclear");
+  const atSplit = trace.junctions.map(n => observe(n, evidence.get(n.id))).find(q => q && q.role !== "other");
+  const notes = notesFor(input, terminalId);
+  const clauses = new Set(notes.map(n => n.clause));
+  const conflict = clauses.has("review") || clauses.has("face") && clauses.has("required");
+  const face = clauses.has("face");
+  const single = clauses.has("singleUnit");
+  const hinted = terminal && integralHint(terminal);
+  let status: Status, reason: string;
+  let suggestion: Suggestion | undefined;
+  if (terminal?.kind !== "terminal") {
+    status = "uncertain";
+    reason = "Verify selected air device";
+  } else if (manualIds.length && (complete || boundary.kind === "partial")) {
+    status = "manual";
+    reason = manualIds.length > 1 ? "Multiple manual devices on this run. Check for duplication."
+      : face || conflict || uncertain ? "Dedicated manual found. Reconcile other device or note evidence."
+      : "Manual balancing device on the dedicated run";
+  } else if (conflict) {
+    status = "uncertain";
+    reason = "Resolve ambiguous or conflicting note scope";
+  } else if (face && !manualIds.length) {
+    status = "obd";
+    reason = "Scoped face damper provision. Verify actual accessory and access separately.";
+  } else if (!complete) {
+    status = "uncertain";
+    reason = boundary.reason;
+  } else if (single && trace.singleOutlet && !clauses.has("required")) {
+    status = "exception";
+    reason = "Scoped single-device terminal-unit exception with one proven supply outlet";
+  } else if (single && boundary.kind === "equipment" && !trace.singleOutlet && !clauses.has("required")) {
+    status = "uncertain";
+    reason = "Confirm unit type and single supply outlet before applying the exception";
+  } else if (uncertain || hinted || atSplit) {
+    status = "uncertain";
+    reason = hinted ? "Confirm integral face damper by exact schedule or drawing scope"
+      : atSplit ? "Confirm which junction leg the component serves" : "Resolve possible existing balancing device";
+  } else {
+    status = "missing";
+    suggestion = suggest(trace, input);
+    reason = suggestion ? "No dedicated manual found. Check the upstream rigid segment."
+      : "No dedicated manual found. Check an integrated takeoff or revise the run.";
+  }
+  const shown = [...observations].sort((a,b) => Number(a.role === "other") - Number(b.role === "other")).slice(0, 4);
+  const preferred = trace.segments.at(-1);
+  const downstreamOf = status === "manual" && preferred && path.indexOf(preferred.node.id) > path.indexOf(manualIds.at(-1)!);
+  return {
+    terminalId, status, quantity: status === "uncertain" ? null : status === "missing" ? 1 : 0,
+    reason, boundary, routeComplete: complete,
+    path: path.length <= 24 ? path : [...path.slice(0, 12), ...path.slice(-12)],
+    pathOmitted: path.length > 24 ? path.length - 24 : undefined,
+    cappedBranches: trace.capped || undefined,
+    manualIds, manualCount: manualIds.length,
+    observations: shown.length ? shown.map(q => ({...q, ref:short(q.ref)})) : undefined,
+    observationsOmitted: observations.length > shown.length ? observations.length - shown.length : undefined,
+    junctionDevice: atSplit ? { ...atSplit, ref: short(atSplit.ref) } : undefined,
+    notes: notes.length ? notes.slice(0, 3).map(n => ({ ...n, ref: short(n.ref) })) : undefined,
+    notesOmitted: notes.length > 3 ? notes.length - 3 : undefined,
+    checkUpstreamSegmentId: downstreamOf ? preferred.node.id : undefined, suggestion
+  };
+}
+
+export function evaluateBalancing(input: BalancingInput) {
+  const network = new Network(input.nodes);
+  const ids = input.terminalIds ?? input.nodes.filter(n => n.kind === "terminal").map(n => n.id);
+  if (!ids.length || ids.length > 6 || new Set(ids).size !== ids.length) throw new Error("Select one to six distinct air devices.");
+  for (const n of input.notes ?? []) {
+    if (n.terminalIds.some(id => !ids.includes(id)) || new Set(n.terminalIds).size !== n.terminalIds.length) {
+      throw new Error("Scope each verified note to distinct selected air devices only.");
+    }
+  }
+  const evidence = new Map<number, BalancingEvidence>();
+  for (const q of input.evidence ?? []) {
+    const n = network.nodes.get(q.id);
+    if (evidence.has(q.id) || !n || (n.kind !== "fitting" && n.kind !== "accessory")) {
+      throw new Error("Cite one verified function per surveyed accessory or fitting.");
+    }
+    evidence.set(q.id, q);
+  }
+  const terminals = ids.map(id => evaluateTerminal(input, network, id, evidence));
+  const count = (s: Status) => terminals.filter(q => q.status === s).length;
+  const observed = new Set(terminals.filter(t => t.status === "manual").flatMap(t => t.manualIds));
+  return {
+    summary: { requested: ids.length, manual: count("manual"), obd: count("obd"), exception: count("exception"),
+      missing: count("missing"), uncertain: count("uncertain"), proposedQuantity: count("missing"),
+      distinctManual: observed.size, incompleteRoutes: terminals.filter(t => !t.routeComplete).length },
+    terminals: terminals.map(t => ({ ...t, manualIds: t.manualIds.slice(0, 8) })),
+    scope: "One preliminary balancing provision per selected air device. Manual means dedicated model evidence. Notes and exceptions are separate. Verify hidden or integrated dampers, branch details, dimensions, access and actual installation."
+  };
+}
+
+export const balancingStudy = {
+  single: true,
+  note: "Follow physical HVAC connectors from up to six air devices to their first shared run or serving equipment. Separate dedicated manual dampers, scoped face provisions, single-unit exceptions, missing and uncertain. Include all ports and branch witnesses. Optional criteria use inches from both ends to body edges. Points are internal feet.",
+  input: balancingInput,
+  calculate: evaluateBalancing
+};
+
+export function guidance(request: string): string {
+  const s = request.toLowerCase().replace(/[_.\-/]/g, " ").replace(/\s+/g, " ");
+  if (/\b(?:rename|renumber|retag|move|rotate|mirror|delete|remove|hide|unhide|color|paint|export)\b/.test(s)
+    && !/\b(?:missing|check|verify|audit|balancing coverage)\b/.test(s)) return "";
+  const task = /\b(?:add|check|confirm|review|verify|audit|balance|count|each|all|every|find|identify|need|missing|lack|ensure|assess|propose|locate|trace|provide|place|install|lay out|layout|require|where|which|how many|do|does|have|has)\b/.test(s);
+  const specific = /\b(?:(?:balanc(?:e|ing)|manual(?: volume(?: control)?| balancing)?) dampers?|mvd|mbd|obd|face adjustable damper|opposed blade damper|air balancing)\b/.test(s);
+  const outlets = /\b(?:diffusers?|air (?:devices?|terminals?|branches?)|grilles?|registers?|branch (?:ducts?|runs?|take ?offs?)|dedicated (?:runs?|ducts?|branches?)|take ?offs?)\b/.test(s);
+  const unrelated = /\b(?:fire|smoke|back ?draft|motorized|isolation|control|zone|security)\b/.test(s);
+  if (!task || !specific && !(outlets && !unrelated && /\bdampers?\b/.test(s))) return "";
+  return "For air-device balancing, page operator_survey_design air_devices with offset and limit. Select one to six element_ids for air_branch and read every page starting at 1. Send the ordered readOperationId or readOperationIds to operator_design_study air_balance with optional shared notes, evidence and criteria. Trace reciprocal HVAC connector IDs from the selected terminals to equipment or a true shared branch. Read applicable plan leaders, schedule rows and details. Check takeoff-integrated devices and separate fire, smoke, control and backdraft dampers. Scope each face damper note to the exact devices. Never borrow a shared trunk damper. Extend unresolved traces and group missing quantities. Verify rigid length, setbacks, access and the proposed center before any edit.";
+}

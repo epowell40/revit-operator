@@ -46,7 +46,9 @@ function room(input:RoomInput,x:LayoutInput,shell:Edge[]):Room {
   const use=input.use??purpose(input.name);
   const known=input.exposure!==undefined||(input.checkedEnvelope??!!x.completeEnvelope);
   const faces=input.exposure?directions(input.exposure):exposure(s,shell,x.shellGapFt??1.75);
-  const share=known && faces.length<=1 ? shareLimit(input,use) : 1;
+  const groupRecovery=use==="recovery" && input.use===use && input.disposition==="serve" &&
+    input.ahu && input.smoke && !input.dedicated && !input.terminals;
+  const share=known && faces.length<=1 ? (groupRecovery?x.maxRecoveryBays??1:shareLimit(input,use)) : 1;
   return {id:input.id,input,shape:s,use,disputed:false,sliver:false,action:disposition(input,use),known,faces,share,neighbors:new Map()};
 }
 
@@ -107,13 +109,50 @@ function connect(rooms:Room[],gap:number,sliver:number) {
 /** Merge only groups with a real common boundary. A compatible intermediate room
  * cannot bridge an incompatible pair. No merges to force a floor average.
  */
-function cluster(rooms:Room[],forbidden:Map<string,Set<string>>,target:number):Group[] {
+function cluster(rooms:Room[],forbidden:Map<string,Set<string>>,target:number,
+                 x:LayoutInput,open:Map<string,Set<string>>):Group[] {
   const active=new Set<Group>(), owner=new Map<Room,Group>();
   for(const r of rooms){
     const g={id:r.id,members:[r],area:r.shape.area,use:r.use,color:-1};
     active.add(g);owner.set(r,g);
   }
+  if(x.shareMode==="individual")return [...active];
+  // Open work counters are optional candidates for conditioning with ONE
+  // adjoining interior corridor section. Never let a chain of small pockets
+  // join two corridor sections or bypass the room and service constraints.
+  const paired=new Set<Group>();
+  if(x.shareMode==="open_bays"){
+    const pairs=new Map<Room,Room[]>();
+    for(const bay of rooms){
+      if(bay.input.use!=="nursing"||bay.input.disposition!=="serve"||
+        !bay.known||bay.faces.length||bay.share<=1||bay.input.preliminaryCfm||
+        bay.input.pressure||bay.shape.area>target*.35)continue;
+      const options=[...bay.neighbors].filter(([r,length])=>
+        length>=4&&r.use==="circulation"&&r.action==="serve"&&owner.has(r)&&
+        r.known&&r.faces.length===0&&r.share>1&&open.get(bay.id)?.has(r.id)&&
+        !forbidden.get(bay.id)?.has(r.id)&&compatible(r.input,bay.input)&&
+        !!r.input.ahu&&!!r.input.smoke&&!r.input.pressure&&!r.input.preliminaryCfm);
+      if(options.length!==1)continue;
+      const corridor=options[0][0];
+      if(!pairs.has(corridor))pairs.set(corridor,[]);
+      pairs.get(corridor)!.push(bay);
+    }
+    for(const [corridor,bays] of pairs){
+      const main=owner.get(corridor)!;
+      if(bays.length>(x.maxOpenBays??2)||
+        bays.reduce((n,r)=>n+r.shape.area,main.area)>target*1.35||
+        bays.some(r=>bays.some(q=>forbidden.get(r.id)?.has(q.id))))continue;
+      for(const r of bays){
+        active.delete(owner.get(r)!);
+        main.members.push(r);
+        main.area+=r.shape.area;
+        owner.set(r,main);
+      }
+      paired.add(main);
+    }
+  }
   function possible(a:Group,b:Group) {
+    if(paired.has(a)||paired.has(b))return false;
     const count=a.members.length+b.members.length;
     if(a.use!==b.use || a.area+b.area>target*1.35)return false;
     if(a.members.some(r=>r.share<count)||b.members.some(r=>r.share<count))return false;
@@ -203,6 +242,7 @@ function preferControlRoom(g:Group){
 }
 function rationale(g:Group) {
   const r=g.members[0];
+  if(g.members.some(m=>m.use!==g.use))return "staff bay open to circulation";
   if(g.members.length>1)return r.faces.length?"adjacent, similar perimeter":"adjacent, similar interior";
   if(r.input.dedicated)return "requested control";
   if(special(g.use))return "independent control";
@@ -219,6 +259,8 @@ function plan(g:Group,x:LayoutInput,mark:()=>string) {
   const total=flows.reduce<number>((n,v)=>n+(v??0),0);
   const needed=x.terminalLimitCfm && supplied?Math.max(requested,Math.ceil(total/x.terminalLimitCfm)):requested;
   const notes:string[]=[];
+  if(g.use==="recovery" && g.members.length>1)notes.push("study only, confirm care phase, separation, hours, pressures and airflows");
+  if(g.members.some(m=>m.use!==g.use))notes.push("verify open bay loads, service, access and operating criteria");
   if(g.use==="office" && g.members.some(r=>[...r.neighbors.keys()].some(q=>
        q.use==="office"&&officePattern(r.input)!==officePattern(q.input))))
     notes.push("different or unconfirmed task chair patterns next door, compare usage before sharing");
@@ -270,6 +312,7 @@ function supportCheck(g:Group, open:Map<string,Set<string>>,
 }
 
 export function layout(x:LayoutInput) {
+  if(x.maxOpenBays!==undefined&&x.shareMode!=="open_bays")throw Error("Specify maxOpenBays only with open_bays");
   const ids=x.rooms.map(r=>r.id);
   requireUnique(ids,"room ID");
   const idSet=new Set(ids);
@@ -342,7 +385,7 @@ export function layout(x:LayoutInput) {
       omissions.push({id,status:"hold",reason:r.use,...(adjacent?{adjacent}:{})});
     }
   }
-  const groups=cluster(eligible,forbidden,x.targetSqFt??500);
+  const groups=cluster(eligible,forbidden,x.targetSqFt??500,x,open);
   assignTints(groups);
   let serial=x.first??1;
   function mark() {

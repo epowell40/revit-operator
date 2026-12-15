@@ -33,6 +33,7 @@ export function purpose(name:string):Use {
   if(/\b(PROCEDURE|PROCEDURES|ENDOSCOPY|CATH LAB|TRAUMA|BRONCHOSCOPY)\b/.test(s))return "procedure";
   if(/\b(AII|AIIR|ISOLATION|ISO|NEG PRESSURE)\b/.test(s))return "isolation";
   if(/\b(EXAM|EXAMINATION)\b/.test(s))return "exam";
+  if(/\b(PACU|POST ANESTHESIA CARE|PREP (?:AND )?RECOVERY|PRE OP BAY|RECOVERY BAY|PREOPERATIVE BAY)\b/.test(s))return "recovery";
   if(/\b(INFUSION|CHEMO BAY)\b/.test(s))return "infusion";
   if(/\b(PAT(?:IENT)? (?:ROOM|RM|SLEEPING)|SLEEPING ROOM|MED SURG|M S PATIENT)\b/.test(s)
       ||/^(?:ADA |BARIATRIC |POS |IOS )?(?:NICU|PICU|ICU|PCU|CCU)(?: (?:BED|ROOM|RM|FLEX|\d+))*$/.test(s))

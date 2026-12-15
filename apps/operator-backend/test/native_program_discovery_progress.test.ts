@@ -750,3 +750,35 @@ test("data_display batches use current model surveys and project-specific displa
     assert.throws(()=>run(both,{...query,...patch}));
   assert.throws(()=>run(both,{method:query.method,readOperationId:"a"}));
 }));
+
+test("air_balance retains a measured run across pages and refuses substituted branches or settings",()=>workspace(()=>{
+  const port=(id:number,other:number,p:number,dir:string)=>[id,[[other,p]],[id,2,8],dir,"SupplyAir",0];
+  const device=[1,"terminal",7,"Diffuser","Type","","","",null,0,[port(1,2,3,"In")],"OBD"];
+  const damper=[2,"accessory",8,"Manual balancing damper","Round","","","",null,0,[port(3,1,1,"Out"),port(4,3,1,"In")],""];
+  const unit=[3,"equipment",9,"Terminal unit","VAV","","","",null,0,[port(1,2,4,"Out")],""];
+  const base={source:0,phase:5,level:6,bandFt:null,schema:"operator.air-branch.v1",count:3,pages:2,
+    terminalIds:[1],stamp:8,cut:false};
+  const p={...base,page:1,nodes:[device]};
+  const q={...base,page:2,nodes:[damper,unit]};
+  const first=read(initial(),"one",[apiA],{output:JSON.stringify(p)});
+  const both=(row:unknown)=>read(first,"two",[apiB],{output:JSON.stringify(row)});
+  const input={method:"air_balance",readOperationIds:["one","two"]};
+  const run=(s=both(q),query:any=input):any=>analyzeDesignInput(query,()=>s);
+  assert.equal(run().rows[0].summary.manual,1);
+  assert.equal(run().context.inspected,3);
+  const all={...base,pages:1,page:1,nodes:[device,damper,unit]};
+  const single=read(initial(),"one",[apiA],{output:JSON.stringify(all)});
+  assert.equal(run(single,{method:input.method,readOperationId:"one",shared:{}}).rows[0].summary.manual,1);
+  const opted=run(single,{method:input.method,readOperationId:"one",shared:{readFaceRemarks:true}});
+  assert.equal(opted.rows[0].summary.requested,1);
+  assert.equal(opted.context.devices[0].typeRemarks,"OBD");
+  const stale=structuredClone(both(q));
+  stale.input_invalidated_operation_ids=["two"];
+  assert.throws(()=>run(stale));
+  for(const patch of [{source:4},{phase:4},{level:5},{bandFt:[0,12]},{count:2},{stamp:7},{page:1},{cut:true},{nodes:[device,unit]}])
+    assert.throws(()=>run(both({...q,...patch})));
+  for(const patch of [{readOperationId:"one"},{readOperationIds:["two","one"]},{shared:{terminalIds:[1]}},
+    {shared:{nodes:[]}},{items:[]},{resultOffset:0},{shared:{notes:[{terminalIds:[8],ref:"row",text:"OBD"}]}}])
+    assert.throws(()=>run(both(q),{...input,...patch}));
+  assert.throws(()=>run(first,{method:input.method,readOperationId:"one"}));
+}));

@@ -8,9 +8,15 @@ const axis=z.number().min(-1e7).max(1e7);
 
 const spec=z.strictObject({
   target_revit_year:z.enum(["2023","2024","2025","2026","2027"]),
-  step:z.enum(["sources","rooms","room_context","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options"]),
+  step:z.enum(["sources","rooms","room_context","air_devices","air_branch","pipe_devices","pipe_branch","access_path","light_types","light_instances","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options"]),
   source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   level:id.optional(),phase:id.optional(),
+  floor_ft:axis.optional(),
+  depth_in:z.number().min(1).max(120).optional(),
+  port_id:z.int().min(0).max(2147483647).optional(),
+  service:z.enum(["cold","hot","recirc","heating_supply","heating_return"]).optional(),
+  kind:z.enum(["fitting","equipment","fixture","accessory","pipe"]).optional(),
+  band_ft:z.tuple([axis,axis]).optional(),
   focus:z.enum(["call","data","all"]).optional(),
   room_numbers:z.array(z.string().trim().min(1).max(32).regex(/^[a-zA-Z0-9 ._\/-]+$/)).min(1).max(24).optional(),
   room_ids:z.array(id).min(1).max(48).optional(),
@@ -36,7 +42,11 @@ const spec=z.strictObject({
 export const DESIGN_SURVEY_TOOL={
   type:"function",name:"operator_survey_design",deferLoading:true,
   description:[
-    "Read-only native Revit room survey. Use step sources for link instances, levels and phase IDs. Check nesting and repeated placements. Host=0. For other steps specify source, level and phase from that document. IDs are integers, never sequence guesses.",
+    "Read-only native Revit survey. Use step sources for link instances, levels and phase IDs. Check nesting and repeated placements. Host=0. For other steps specify source, level and phase from that document. IDs are integers, never sequence guesses.",
+    "access_path checks one vertical service prism from floor_ft up to origin_ft (measured underside point in host feet), width_in and depth_in along host X and Y default 24. Repeat per relevant source and phase including host. Exclude only the exact serviced device with element_ids=[id] in its own source. Use service_access for interpretation. Main model, individual active direct links and physical geometry only. Verify options, unloaded and nested links, actual service side, obstructions, grid and floor.",
+    "pipe_devices lists physical ports of one kind (fitting default, pipe, equipment, fixture or accessory), optional band_ft or level, offset and limit up to 12. Rows [id,kind,typeId,family,type,mark,description,partType,lengthFt,incomplete,ports,level,system]. Port [id,[[peer,port],...],pointFt,direction,system,incomplete]. For pipe runs a band selects midpoints. pipe_branch requires a confirmed service and a feed anchor_id plus port_id toward loads, opposite flow on returns. Check system identity separately. Send complete ordered pages to operator_design_study pipe_isolation. Always inspect water type and endpoints before assuming isolation.",
+    "light_types returns a sample per lighting type with assigned web name, model and intensity basis (limit 1–12). light_instances lists fixture insertion transforms (limit 1–48). Use offset, level or verified band_ft [low,high) as for air_devices. Named webs, cached flags and insertion points cannot establish correct optics or photometric centers.",
+    "air_devices lists active air terminals on that level with type remarks, offset and limit up to 48. For unreliable levels use a verified host insertion band_ft [low,high) instead of level filtering on both air steps, and check unresolved positions. air_branch takes element_ids of 1 to 6 of those devices. Repeat the identical query with page=2 through pages for multi-part graphs. Pass the ordered operations to operator_design_study air_balance. Do not infer absence at cuts.",
     "rooms lists room IDs, names and areas (optional offset, limit, exact room_numbers for a short list including suffixes). room_context takes 1–12 room_ids. It returns room outlines, edge owners and nearby model instances including doors, equipment and accessories in host feet. Use focus call or data to screen likely families (up to 64). Check omissions with focus all (default) on a smaller scope, or element_ids to isolate measured items. A closed_shell outline uses the base face when finish segments are incomplete. Owner -1 is unknown. Verify host, exposure and service separately. Use the returned operation_id with operator_design_study readOperationId for call_inventory or data_inventory.",
     "ceiling_context measures flat ceiling undersides and cutouts near 1–4 room_ids in the selected source. Set height_in for the search above level (72–240, default 144). Partial, curved or sloping faces do not establish support. Check other links and conflicts.",
     "sightlines samples actual model surfaces from walk_ft (2–16 ordered host XY points) at eye height_in above level to targets_ft (1–4 host XYZ lens positions). Up to 120 feet per walk and 192 samples, spacing_in 3–24 (default 12). Optional element_ids limits the check to those obstacles. Check other links, glazing, materials and openings separately. Complement call_route with these samples.",
@@ -61,7 +71,10 @@ export function expandDesignSurvey(args:unknown) {
   const q=v.data;
   const base=["target_revit_year","step","source","level","phase"];
   const options={
-    sources:["offset","limit"],rooms:["offset","limit","room_numbers"],
+    sources:["offset","limit"],air_devices:["offset","limit","band_ft"],air_branch:["element_ids","page","band_ft"],
+    access_path:["origin_ft","floor_ft","width_in","depth_in","element_ids"],
+    pipe_devices:["kind","offset","limit","band_ft"],pipe_branch:["port_id","anchor_id","page","band_ft","service"],
+    light_types:["offset","limit","band_ft"],light_instances:["offset","limit","band_ft"],rooms:["offset","limit","room_numbers"],
     room_context:["room_ids","element_ids","focus"],
     zone_rooms:["room_ids","floor_number","series","page","pages"],
     sightlines:["walk_ft","targets_ft","spacing_in","height_in","element_ids"],
@@ -83,6 +96,22 @@ export function expandDesignSurvey(args:unknown) {
       q.target_revit_year==="2023"&&[q.source,q.level,q.phase,q.shell_source??0,q.shell_phase??0,q.anchor_id??0,...(q.room_ids??[]),...(q.element_ids??[])].some(x=>x>2147483647))
     throw invalid();
   if(q.room_numbers&&new Set(q.room_numbers.map(s=>s.toUpperCase())).size!==q.room_numbers.length)throw invalid();
+  if(q.band_ft&&(q.band_ft[1]<=q.band_ft[0]||q.band_ft[1]-q.band_ft[0]>100))throw invalid();
+  if(q.step==="light_types"||q.step==="light_instances"){
+    const cap=q.step==="light_types"?12:48;
+    if(q.limit&&q.limit>cap)throw invalid();
+    q.limit??=cap;
+  }
+  if(q.step==="access_path"&&(!q.origin_ft||q.floor_ft===undefined||q.origin_ft[2]-q.floor_ft<.1||
+      q.origin_ft[2]-q.floor_ft>120||(q.width_in??24)<1||(q.width_in??24)>120||(q.element_ids?.length??0)>1))throw invalid();
+  if(q.step==="pipe_devices"){
+    if(q.limit&&q.limit>12)throw invalid();
+    q.limit??=8;
+  }
+  if(q.step==="pipe_branch"&&(!q.anchor_id||q.port_id===undefined||!q.service))throw invalid();
+  if(q.step==="air_branch"&&(!q.element_ids||q.element_ids.length>6)||
+     q.step==="air_devices"&&q.limit!==undefined&&q.limit>48)throw invalid();
+  if(q.step==="air_devices"&&!q.limit)q.limit=32;
   if(q.step==="room_context"&&(!q.room_ids||q.room_ids.length>12||q.element_ids&&q.focus))throw invalid();
   if(q.step==="sightlines"){
     if(!q.walk_ft||!q.targets_ft||!q.height_in||q.height_in<12||q.height_in>120||

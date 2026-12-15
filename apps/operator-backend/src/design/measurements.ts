@@ -1,3 +1,8 @@
+import { accessBody } from "./access_survey.js";
+import { pipeBody } from "./pipe_survey.js";
+import { deviceScope } from "./device_scope.js";
+import { lightBody } from "./light_survey.js";
+import { airBody } from "./air_survey.js";
 import { sightBody } from "./sight_survey.js";
 import { ceilingBody } from "./ceiling_survey.js";
 import { controlBody } from "./control_survey.js";
@@ -166,6 +171,10 @@ function roomGeometry(q:DesignSurveyQuery){
 }
 
 export function roomProgram(q:DesignSurveyQuery){
+  if(q.step==="access_path")return preamble(q)+accessBody(q);
+  if(q.step==="pipe_devices"||q.step==="pipe_branch")return preamble(q)+deviceScope(q)+pipeBody(q);
+  if(q.step==="air_devices"||q.step==="air_branch")return preamble(q)+deviceScope(q)+airBody(q);
+  if(q.step==="light_instances"||q.step==="light_types")return preamble(q)+deviceScope(q)+lightBody(q);
   if(q.step==="sightlines")return preamble(q)+sightBody(q);
   if(q.step==="ceiling_context")return roomGeometry(q)+ceilingBody(q);
   if(q.step==="zone_controls")return roomGeometry({...q,step:"zone_rooms"})+controlBody(q);

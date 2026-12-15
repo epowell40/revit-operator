@@ -1,3 +1,7 @@
+import { accessStudy, guidance as accessGuidance } from "../access/index.js";
+import { isolationStudy, guidance as isolationGuidance } from "../isolation/index.js";
+import { lightingStudy, guidance as lightGuidance } from "../lighting/index.js";
+import { balancingStudy, guidance as balancingGuidance } from "../balancing/index.js";
 import { z } from "zod";
 import { displayStudy } from "./display.js";
 import { suiteStudy } from "./suite.js";
@@ -9,7 +13,7 @@ const maxItems = 64;
 const maxBytes = 256 * 1024;
 const maxReply = 24 * 1024;
 const maxFields = 64;
-const methods = { ...call, ...data, ...zones, data_display:displayStudy, zone_suite:suiteStudy };
+const methods = { ...call, ...data, ...zones, service_access:accessStudy, pipe_isolation:isolationStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, data_display:displayStudy, zone_suite:suiteStudy };
 type Method = keyof typeof methods;
 type Row = Record<string, unknown>;
 
@@ -17,7 +21,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), direct illuminance (lighting_grid) or dedicated manual damper service (air_balance) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -37,7 +41,7 @@ export const DESIGN_STUDY_TOOL = {
 } as const;
 
 export function designScope(request:string) {
-  return [callGuidance(request), dataGuidance(request), zoneGuidance(request)].filter(Boolean).join(" ");
+  return [callGuidance(request), dataGuidance(request), zoneGuidance(request), balancingGuidance(request), lightGuidance(request), isolationGuidance(request), accessGuidance(request)].filter(Boolean).join(" ");
 }
 
 export function designStudyGuidance(request:string, desktop:boolean) {
@@ -47,7 +51,11 @@ export function designStudyGuidance(request:string, desktop:boolean) {
     focus,
     desktop ? "Use native__operator_design_study when available or describe and invoke operator_design_study." :
       "Discover operator_design_study with tool search.",
-    "For model work use operator_survey_design sources, rooms then room_context with the relevant focus, or zone_rooms for zoning. Reuse the full operation_id with operator_design_study readOperationId to avoid copying coordinates. Use section for obstacles and mount_face at the plate center for a local finish check. Verify actual faces in 3D, family offsets can add to insertion height. For custom work get the method schema first and return operator.design-input.v1 from a current C# read.",
+    ...((lightGuidance(request) || isolationGuidance(request) || accessGuidance(request)) && !balancingGuidance(request) && !zoneGuidance(request) && !callGuidance(request) && !dataGuidance(request)?
+      ["Use operator_survey_design sources first to confirm model, phase and plan extent. Use a checked elevation band where levels are unreliable."]:
+      balancingGuidance(request) && !callGuidance(request) && !zoneGuidance(request) && !dataGuidance(request)?
+      ["Check operator_survey_design sources for link, level and phase. Use source 0 in the host. Compare terminal count and unresolved service with the active plan."]:
+      ["For model work use operator_survey_design sources, rooms then room_context with the relevant focus, or zone_rooms for zoning. Reuse the full operation_id with operator_design_study readOperationId to avoid copying coordinates. Use section for obstacles and mount_face at the plate center for a local finish check. Verify actual faces in 3D, family offsets can add to insertion height. For custom work get the method schema first and return operator.design-input.v1 from a current C# read."]),
     "Never infer absence or clearance from a capped query. For custom reads report total hits before Take, then page or narrow to the location in question. Check linked transforms, phase, enclosure, duplicates and service side. If rooms are open, check for an unloaded shell. A closed_shell footprint cannot identify supporting walls. Keep project instructions, observed examples and verified requirements distinct.",
     "Review a rendered sample and exceptions when doing layout. Verify any edits independently. Stop at the requested stage with a concise account of what remains unresolved."
   ].join(" ");
@@ -92,13 +100,17 @@ function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>u
 }
 
 const bound = {
+  service_access:bindStudy(accessStudy),
+  pipe_isolation:bindStudy(isolationStudy),
+  lighting_grid:bindStudy(lightingStudy),
+  air_balance:bindStudy(balancingStudy),
   data_display:bindStudy(displayStudy),
   zone_suite:bindStudy(suiteStudy),
   call_entry:bindStudy(call.call_entry), call_fit:bindStudy(call.call_fit), call_aperture:bindStudy(call.call_aperture), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
   call_pull:bindStudy(call.call_pull), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
   data_catalog:bindStudy(data.data_catalog), data_station:bindStudy(data.data_station), data_inventory:bindStudy(data.data_inventory), data_transfer:bindStudy(data.data_transfer),
   data_rough_in:bindStudy(data.data_rough_in), data_reconcile:bindStudy(data.data_reconcile),
-  zone_trace:bindStudy(zones.zone_trace), zone_layout:bindStudy(zones.zone_layout), zone_sensor:bindStudy(zones.zone_sensor),
+  zone_trace:bindStudy(zones.zone_trace), zone_layout:bindStudy(zones.zone_layout), zone_review:bindStudy(zones.zone_review), zone_sensor:bindStudy(zones.zone_sensor),
   zone_landing:bindStudy(zones.zone_landing), zone_workpoint:bindStudy(zones.zone_workpoint), zone_split:bindStudy(zones.zone_split), zone_tags:bindStudy(zones.zone_tags)
 } satisfies Record<Method,unknown>;
 
@@ -110,7 +122,13 @@ export function analyzeDesignStudy(input:unknown) {
   const method=input.method as Method;
   const study=bound[method];
   if (!Object.hasOwn(input,"items") && !Object.hasOwn(input,"shared"))
-    return {method,...study.describe(), ...(method==="zone_trace" ? {
+    return {method,...study.describe(), ...(method==="service_access" ? {
+      retainedSurvey:"Pass current access_path operations in scope.sources order, repeating for each option. Include host 0 and all relevant sources. Supply shared device, scope and optionally minimumIn and options. For each option in shared.options supply only sideRef, branchRef, ceiling, ceilingRef or hatch as applicable. Use verified floor and underside service points. Clearance does not follow from a ceiling name alone."
+    } : method==="pipe_isolation" ? {
+      retainedSurvey:"Pass one pipe_branch readOperationId or ordered readOperationIds, complete pages for each verified service and feed in one document, phase, level and band. Confirm the water service, demand side and actual nearby endpoints. For returns trace against flow. Use optional shared criteria, evidence, rooms, access, targets, focus or offset. Never assume a partial trace rules out isolation."
+    } : method==="air_balance" ? {
+      retainedSurvey:"Use the current air_branch readOperationId or all pages in ordered readOperationIds. Include scoped notes, evidence and clearances (criteria) in shared. Use shared.readFaceRemarks=true to consider exact terminal type OBD remarks only after checking schedule applicability. Origins are in host feet. Confirm trace ends, applicable unit exceptions, schedule and installation access. Separate observed devices, open traces and proposed changes."
+    } : method==="zone_trace" ? {
       retainedSurvey:"Pass readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_trace',series:'one unique survey ID',page:1,pages:2,shared:{},items:[{nodes:[...]}]}. Keep the same series, page count and shared settings. Measure each node once. Retain all ports across pages."
     } : method==="zone_suite" ? {
       retainedSurvey:"Pass readOperationId or 2 to 8 readOperationIds for disjoint room_context reads with focus call. Include patient room and toilet. A door can inform preliminary graphics only. Keep toilet service unresolved."

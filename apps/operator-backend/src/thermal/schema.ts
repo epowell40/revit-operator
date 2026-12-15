@@ -9,7 +9,7 @@ export const loops = z.array(z.array(number).min(6).max(2048)).min(1).max(32)
   .describe("Host XY ft. Each ring is flat [x0,y0,x1,y1,...]. Outer first, then holes. Open or closed.");
 export const use = z.enum([
   "sleep", "isolation", "surgery", "procedure", "ante", "compound", "sterile", "decon",
-  "exam", "office", "infusion", "conference", "waiting", "nursing", "staff", "storage", "clean",
+  "exam", "office", "infusion", "recovery", "conference", "waiting", "nursing", "staff", "storage", "clean",
   "soiled", "medication", "circulation", "alcove", "toilet", "service", "void", "other"
 ]);
 export type Use = z.output<typeof use>;
@@ -36,6 +36,9 @@ const room = z.strictObject({
 const pair = z.tuple([key,key]);
 export const layoutSchema = z.strictObject({
   floor:key.max(12), rooms:z.array(room).min(1).max(256),
+  shareMode:z.enum(["individual","like_use","open_bays"]).optional().describe("Compare independent controls, ordinary adjacent like-use sharing (default), or study actively staffed open bays with adjoining interior circulation. An open bay needs explicit use nursing, disposition serve and a verified open relation. All options preserve room duties."),
+  maxRecoveryBays:z.int().min(1).max(4).optional().describe("Optional study only. Share up to this many adjacent, explicitly assigned recovery bays of one use on known common AHU and smoke sides. Default one. Check clinical program and airflow requirements first."),
+  maxOpenBays:z.int().min(1).max(4).optional().describe("Open-bays variant only. Maximum explicitly verified staff bays per circulation control, default two."),
   targetSqFt:z.number().min(50).max(10000).optional().describe("Area planning average, default 500 ft² per terminal."),
   first:z.int().min(1).max(99999).optional(), reserved:z.array(key).max(512).optional(),
   ahu:key.optional().describe("Common service assignment when confirmed. Room AHUs take precedence."),
