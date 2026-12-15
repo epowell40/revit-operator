@@ -277,12 +277,14 @@ test("input bounds and method scoping protect incomplete and ambiguous requests"
   assert.equal(balancingInput.safeParse(g.input({terminalIds:[1,2,3,4,5,6,7]})).success,false);
   assert.equal(balancingInput.safeParse(g.input({criteria:{...criteria,damperLengthIn:0}})).success,false);
   for (const text of ["Check balancing dampers","Check every diffuser for a damper","Add dampers to air devices",
-    "Which registers need an OBD?", "Find missing manual volume control dampers", "Check dampers at branch takeoffs"]) {
+    "Review the two groups of air devices for balancing", "Verify that each grille can be individually balanced",
+    "Review balancing provisions at supply diffusers", "Which registers need an OBD?", "Find missing manual volume control dampers", "Check dampers at branch takeoffs"]) {
     assert.match(guidance(text), /air_balance/, text);
   }
   for (const text of ["Route domestic hot water", "Rename this damper", "Check fire smoke dampers",
     "Check fire dampers at diffusers", "Show me the damper schedule", "Rename all manual volume dampers",
-    "Add a supply diffuser", "Check smoke dampers in branched ducts", "Color the air devices"]) {
+    "Check the air devices in the balancing report", "Check diffusers and piping for balancing valves",
+    "Check whether these air terminals have balanced CFM totals", "Add a supply diffuser", "Check smoke dampers in branched ducts", "Color the air devices"]) {
     assert.equal(guidance(text),"",text);
   }
 });

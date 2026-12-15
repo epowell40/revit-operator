@@ -125,8 +125,12 @@ export const inlineGeometry=String.raw`
       tags.Add("["+Key(tag.Id)+","+Key(tag.OwnerViewId)+","+N(projection)+","+(tag.HasLeader?"true":"false")+"]");
     }
     public string Report(){
+      double diameter=DiameterIn(original.parts,sample.a,sample.b);
       return "{\"host\":"+host.Describe()+",\"installed\":"+ExampleRow(sample)+
         ",\"sameSystemType\":"+(Key(host.a.MEPSystem.GetTypeId())==Key(sample.a.MEPSystem.GetTypeId())?"true":"false")+
+        ",\"simpleCylinderIn\":"+(diameter>0?N(diameter):"null")+
+        ",\"profileNote\":"+(diameter>0&&Math.Abs(diameter-host.a.Radius*24)>.01?
+          Q("Body and connector diameters differ. Check the detail and family before acting on any contact."):"null")+
         ",\"fromCurveStart\":"+(AtZero()?"true":"false")+
         ",\"visibleSolids\":"+original.parts.Count+",\"tagCount\":"+tagCount+",\"tagHeads\":"+List(tags)+"}";
     }

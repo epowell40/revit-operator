@@ -819,3 +819,22 @@ test("pipe_drops holds an unverified full-floor inventory and rejects stale read
   readback.input_invalidated_operation_ids=["full"];
   assert.throws(()=>analyzeDesignInput(query,()=>readback));
 }));
+
+test("air_floor binds the complete current series to one survey and never accepts a replacement read or caller-supplied geometry",()=>workspace(()=>{
+  const records=[["terminal",11,"Air terminal","Small","","","OBD"],["In","SupplyAir",0],[1,0,"",0,[[0,0]]]];
+  let stamp=1;
+  for(const row of records)for(const c of JSON.stringify(row))stamp=(stamp*131+c.charCodeAt(0))%2147483647;
+  const base={source:0,phase:2,level:5,bandFt:null,schema:"operator.air-floor.v1",count:1,
+    types:1,codes:1,pages:2,selected:1,total:1,unlocated:0,offset:0,stamp,cut:false};
+  const first=read(initial(),"floor1",[apiA],{output:JSON.stringify({...base,page:1,records:records.slice(0,2)})});
+  const both=read(first,"floor2",[apiB],{output:JSON.stringify({...base,page:2,records:records.slice(2)})});
+  const request={method:"air_floor",readOperationIds:["floor1","floor2"]};
+  const run=(s=both,patch:object={}):any=>analyzeDesignInput({...request,...patch},()=>s);
+  assert.equal(run().rows[0].summary.unresolved,1);
+  assert.equal(run(both,{shared:{readFaceRemarks:true}}).rows[0].summary.local,1);
+  for(const patch of [{method:"air_balance"},{readOperationIds:["floor2","floor1"]},{items:[{}]},
+      {readOperationId:"floor1"},{shared:{packets:[{}]}},{shared:{terminalIds:[4]}}])assert.throws(()=>run(both,patch));
+  const stale=structuredClone(both);
+  stale.input_invalidated_operation_ids=["floor2"];
+  assert.throws(()=>run(stale));
+}));

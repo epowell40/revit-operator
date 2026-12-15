@@ -170,3 +170,18 @@ test("an ordinary annotation on a plan does not request a station function revie
     "Select the patient call symbol in this plan"])assert.equal(callFunctionsGuidance(action),"");
   assert.match(callFunctionsGuidance("List the required nurse call station functions"),/call_functions/);
 });
+
+test("printed numerical footnotes preserve reference identity and still reject duplicates",()=>{
+  const c=call();
+  const rows=[{...c.rows[0],notes:[2]}];
+  const note={id:"2",ref:"criteria",review:["verify receiver"]};
+  const numeric={...c,rows,notes:[{...note,id:2}]};
+  assert.deepEqual(run(numeric),run({...c,rows:[{...c.rows[0],notes:["2"]}],notes:[note]}));
+  assert.equal(run(numeric).state,"hold");
+  assert.equal(run(numeric).locations[0].state,"compared");
+  assert.equal(run(numeric).shared[0].review,"verify receiver");
+  assert.throws(()=>run({...numeric,notes:[note,...numeric.notes]}));
+  for(const notes of [[2,"2"],[0],[1.5],[null],[true],[-1]])
+    assert.throws(()=>run({...numeric,rows:[{...c.rows[0],notes}]}));
+  assert.ok(z.toJSONSchema(study.input,{io:"input",target:"draft-7"}));
+});

@@ -47,3 +47,25 @@ test("opaque inputs, remote hosts, repeats and mismatched paired trials are reje
     assert.throws(()=>expandDesignSurvey({...trial,...patch}));
   assert.doesNotThrow(()=>expandDesignSurvey({...trial,poses:[[6,0],[6,0],[6,0]],mate}));
 });
+
+test("compare an actual coaxial cylinder to the ports, with explicit holds for nonstandard solids",()=>{
+  const p={...ask,step:"round_profile",element_ids:[44],band_ft:[5,30],offset:80,limit:160};
+  for(const target_revit_year of ["2023","2024"]){
+    const q=expandDesignSurvey({...p,target_revit_year});
+    assert.equal(q.mode,"read");
+    assert.match(q.source,/CylindricalFace/);
+    assert.match(q.source,/side.get_Radius\(0\)/);
+    assert.match(q.source,/Math.Abs\(single.Volume\)/);
+    assert.match(q.source,/low!=1\|\|high!=1/);
+    assert.match(q.source,/FamilyInstanceFilter/);
+    assert.match(q.source,/Offset=80, Limit=160/);
+    assert.match(q.source,/height>=5d/);
+    assert.match(q.source,/RBS_DUCT_FITTING_LOSS_METHOD_SERVER_PARAM/);
+    assert.doesNotMatch(q.source,/Transaction|NewFamilyInstance|\.Set\(/);
+  }
+  assert.match(expandDesignSurvey(trial).source,/simpleCylinderIn/);
+  assert.match(expandDesignSurvey(trial).source,/Body and connector diameters differ/);
+  assert.match(designStudyGuidance("Review the air devices for balancing",true),/round_profile/);
+  for(const patch of [{limit:161},{port_id:0},{element_ids:[1,2]},{element_ids:[]},{source:1}])
+    assert.throws(()=>expandDesignSurvey({...p,...patch}));
+});

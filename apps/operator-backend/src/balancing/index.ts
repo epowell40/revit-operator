@@ -44,7 +44,7 @@ function short(s: string | undefined) {
   return s?.replace(/[\u0000-\u001f]/g, " ").slice(0, 48);
 }
 
-function evaluateTerminal(input: BalancingInput, network: Network, terminalId: number, evidence: Map<number, BalancingEvidence>) {
+export function evaluateTerminal(input: BalancingInput, network: Network, terminalId: number, evidence: Map<number, BalancingEvidence>) {
   const terminal = network.nodes.get(terminalId);
   const trace = network.trace(terminalId);
   const { path, boundary } = trace;
@@ -98,7 +98,7 @@ function evaluateTerminal(input: BalancingInput, network: Network, terminalId: n
     reason = "Confirm the terminal unit serves just one air device. Check flow and every unit port.";
   } else if (uncertain || hinted || atSplit) {
     status = "uncertain";
-    reason = hinted ? "Confirm integral face damper by exact schedule or drawing scope"
+    reason = hinted ? "Verify the indicated adjustment or face option against the exact type and schedule. A safety function alone cannot establish balancing."
       : atSplit ? "Confirm which junction leg the component serves" : "Resolve possible existing balancing device";
   } else {
     status = "missing";
@@ -190,6 +190,10 @@ export function guidance(request: string): string {
   const specific = /\b(?:(?:balanc(?:e|ing)|manual(?: volume(?: control)?| balancing)?) dampers?|mvd|mbd|obd|face adjustable damper|opposed blade damper|air balancing)\b/.test(s);
   const outlets = /\b(?:diffusers?|air (?:devices?|terminals?|branches?)|grilles?|registers?|branch (?:ducts?|runs?|take ?offs?)|dedicated (?:runs?|ducts?|branches?)|take ?offs?)\b/.test(s);
   const unrelated = /\b(?:fire|smoke|back ?draft|motorized|isolation|control|zone|security)\b/.test(s);
-  if (!task || !specific && !(outlets && !unrelated && /\bdampers?\b/.test(s))) return "";
-  return "For air-device balancing, page operator_survey_design air_devices with offset and limit. Select one to six element_ids for air_branch and read every page starting at 1. Send the ordered readOperationId or readOperationIds to operator_design_study air_balance with optional shared notes, evidence and criteria. Trace reciprocal HVAC connector IDs from the selected terminals to equipment or a true shared branch. Read applicable plan leaders, schedule rows and details. Check takeoff-integrated devices and separate fire, smoke, control and backdraft dampers. Scope each face damper note to the exact devices. Reuse a verified type only via shared.confirmedTypes with source, typeId, role and ref. Count local provision once even with an additional face note. The terminal unit balances a single proven air device by default. Verify unit ports and project overrides. Use shared.singleUnitPolicy note_only or require_damper if applicable. Never borrow a shared trunk damper. Extend unresolved traces and group missing quantities. For round rigid candidates, use inline_examples with a verified manual type, then inline_fit to compare offsets and roll relative to a specific installation. Check flow, loss method and nearby tags. Verify rigid length, setbacks, access_path and the proposed center before any edit.";
+  // "Review the diffusers for balancing" does not prescribe a particular
+  // device. Keep flow totals, hydronic balancing and other systems separate.
+  const provision = /\b(?:for (?:manual |individual )?balancing|balancing (?:provisions?|coverage|means|device[s]?|check[s]?)|(?:be|are|is) (?:individually |manually )?balanced)\b/.test(s)
+    && !/\b(?:hydronic|water|valves?|piping|plumbing|reports?|cfm totals?)\b/.test(s);
+  if (!task || !specific && !(outlets && !unrelated && (provision || /\bdampers?\b/.test(s)))) return "";
+  return "For floor-wide balancing, start with operator_survey_design air_floor. Reuse all ordered reads in operator_design_study air_floor. Check the total and unlocated devices. Group recurring holds. Use the priority IDs to inspect unresolved cases. For selected air devices, page air_devices with offset and limit. Select one to six element_ids for air_branch and read every page starting at 1. Send the ordered readOperationId or readOperationIds to operator_design_study air_balance with optional shared notes, evidence and criteria. Trace reciprocal HVAC connector IDs from the selected terminals to equipment or a true shared branch. Read applicable plan leaders, schedule rows and details. Check takeoff-integrated devices and separate fire, smoke, control and backdraft dampers. Scope each face damper note to the exact devices. Reuse a verified type only via shared.confirmedTypes with source, typeId, role and ref. Count local provision once even with an additional face note. The terminal unit balances a single proven air device by default. Verify unit ports and project overrides. Use shared.singleUnitPolicy note_only or require_damper if applicable. Never borrow a shared trunk damper. Extend unresolved traces and group missing quantities. For a round family check round_profile across nominal sizes. Group repeated model geometry or loss-method concerns by type. Before interpreting collisions, confirm an overlarge cylinder is intentional. For round rigid candidates, use inline_examples with a verified manual type, then inline_fit to compare offsets and roll relative to a specific installation. Check flow, loss method and nearby tags. Verify rigid length, setbacks, access_path and the proposed center before any edit.";
 }

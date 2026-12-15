@@ -1,3 +1,4 @@
+import { airFloorStudy } from "../balancing/floor.js";
 import { dropStudy } from "../isolation/drops.js";
 import { accessStudy, guidance as accessGuidance } from "../access/index.js";
 import { pipeEndpointsStudy, endpointGuidance } from "../isolation/endpoints.js";
@@ -15,7 +16,7 @@ const maxItems = 64;
 const maxBytes = 256 * 1024;
 const maxReply = 24 * 1024;
 const maxFields = 64;
-const methods = { ...call, ...data, ...zones, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, data_display:displayStudy, zone_suite:suiteStudy };
+const methods = { ...call, ...data, ...zones, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
 type Method = keyof typeof methods;
 type Row = Record<string, unknown>;
 
@@ -23,7 +24,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), direct illuminance (lighting_grid) or dedicated manual damper service (air_balance) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -106,6 +107,7 @@ const bound = {
   pipe_isolation:bindStudy(isolationStudy), pipe_endpoints:bindStudy(pipeEndpointsStudy), pipe_drops:bindStudy(dropStudy),
   lighting_grid:bindStudy(lightingStudy),
   air_balance:bindStudy(balancingStudy),
+  air_floor:bindStudy(airFloorStudy),
   data_display:bindStudy(displayStudy),
   zone_suite:bindStudy(suiteStudy),
   call_side:bindStudy(call.call_side), call_functions:bindStudy(call.call_functions),
@@ -135,6 +137,8 @@ export function analyzeDesignStudy(input:unknown) {
       retainedSurvey:"Use readOperationIds for one complete pipe_branch series per service then all pipe_coils (both heating walks) or pipe_fixtures (domestic cold or hot or both) pages. Supply shared:{inventoryVerified,ref,tolerance:{planFt,verticalFt,ref},pairedDrops?:{ref,maxSeparationFt,breakWithinIn},rooms?,criteria?,breakWithinIn?,offset?}. Use breakWithinIn separately only without pairedDrops. With criteria specify valve body and clearances in inches to screen common spans. Mark verified only after confirming services, competition, source and phase. Use pairedDrops for documented diagrammatic heating stubs. Smaller cuts may be necessary. Treat intentional drops separately from possible broken pipes. No connections, load counts or edits."
     } : method==="pipe_isolation" ? {
       retainedSurvey:"Pass one pipe_branch readOperationId or ordered readOperationIds, complete pages for each verified service and feed in one document, phase, level and band. Confirm the water service, demand side and actual nearby endpoints. For returns trace against flow. Use optional shared criteria, evidence, rooms, access, targets, focus or offset. Never assume a partial trace rules out isolation."
+    } : method==="air_floor" ? {
+      retainedSurvey:"Use all air_floor survey IDs for one range in order. Check total, nextOffset, unlocatedInSource and cut. Use shared.confirmedTypes with source, typeId, role and ref once supported. Use readFaceRemarks only with verified project OBD convention. For priority cases use next as shared.start on the same pages. To show all terminals use report all. Check specific cases using air_branch."
     } : method==="air_balance" ? {
       retainedSurvey:"Use the current air_branch readOperationId or all pages in ordered readOperationIds. Include scoped notes, evidence and clearances (criteria) in shared. The terminal unit balances one proven device unless project criteria supersede it (shared.singleUnitPolicy). For verified fitting or accessory types in these pages, shared.confirmedTypes accepts {source,typeId,role:manual or other,ref}. Use shared.readFaceRemarks=true to consider exact terminal type OBD remarks only after checking schedule applicability. Origins are in host feet. Confirm trace ends, applicable unit exceptions, schedule and installation access. Separate observed devices, open traces and proposed changes."
     } : method==="zone_trace" ? {

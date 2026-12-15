@@ -4,6 +4,14 @@ import type { Interval, Point } from "./common.js";
 
 const inches = z.number().min(0).max(600);
 const positive = inches.gt(0);
+const evidence = z.enum(["measured", "estimated", "unknown"]);
+const curtainRange = z.strictObject({
+  offsetIn: range.refine(([lo, hi]) => -600 <= lo && lo <= 0 && hi >= 0 && hi <= 600 && lo < hi,
+    "Give distinct signed limits bracketing zero, in inches")
+    .describe("Parallel displacement of the whole opening. Positive is toward insideFt. Include zero."),
+  evidence: evidence.describe("Evidence for these limits. Mark an assumed fabric position or tolerance estimated."),
+  source: source.describe("Basis for the wet limits or explicit sensitivity assumption"),
+});
 const reach = z.strictObject({ fromFt: point, maxIn: positive })
   .describe("Horizontal reach from the documented approach point. Field-check height, access and usable clearance.");
 const fixture = z.discriminatedUnion("kind", [
@@ -17,7 +25,8 @@ const fixture = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("shower"),
-    curtainFt: segment.describe("Actual opening between curtain jambs, in plan"),
+    curtainFt: segment.describe("Reference opening between curtain jambs in plan. Mark a track proxy estimated."),
+    curtainRange: curtainRange.optional().describe("Require one center across a range of parallel curtain positions. Use the common usable opening width."),
     insideFt: point.describe("A known wet-side point"),
     staff: reach.describe("Point outside the curtain with reach through the opening"),
   }),
@@ -48,7 +57,7 @@ const pullInput = z.strictObject({
     source: source.optional().describe("Evidence for the occupied volume, required with depthIn"),
   }).refine(o => !o.depthIn || !!o.source, "Identify the source of each depth interval"))
     .max(32).describe("Grab bars, openings, accessories and blocked access, inches along face from first endpoint and above floor. Missing depth remains a full projection."),
-  evidence: z.enum(["measured", "estimated", "unknown"]).describe("Least certain of geometry, obstructions, approach and detail"),
+  evidence: evidence.describe("Least certain of geometry, obstructions, approach and detail"),
   check: z.strictObject({ xyFt: point, affIn: inches }).optional().describe("Optional actual center to check before relocating"),
 }).refine(p => p.mountIn[0] >= 0 && p.endRangeIn[0] >= 0, "Use local AFF, nonnegative")
   .refine(p => p.depth || !p.obstacles.some(o => o.depthIn), "Supply a common depth reference and product geometry")
@@ -56,6 +65,9 @@ const pullInput = z.strictObject({
 
 type Pull = z.infer<typeof pullInput>;
 type Rect = { id: string; x: Interval; y: Interval; part: "plate" | "cord"; effect: "projection" | "envelope" | "approach" };
+type PullEvidence = Pick<Pull, "id" | "source" | "evidence" | "depth"> & {
+  checkedSection?: Pick<Rect, "id" | "part" | "effect">[];
+};
 const eps = 1e-7;
 const inRange = (value: number, r: Interval) => value >= r[0] - eps && value <= r[1] + eps;
 const clamp = (v: number, r: Interval) => Math.min(r[1], Math.max(r[0], v));
@@ -79,7 +91,7 @@ function clip(span: Interval, f: (x: number) => number) {
   return nonempty(span);
 }
 
-function constrain(p: Pull, x: Interval, axis: Point, xy: (t: number) => Point) {
+function constrain(p: Pull, x: Interval, axis: Point, xy: (t: number) => Point, limits: Interval) {
   const f = p.fixture;
   const along = (pt: Point) => dot(minus(pt, p.faceFt[0]), axis) * 12;
   const across = (pt: Point) => Math.abs(cross(minus(pt, p.faceFt[0]), axis)) * 12;
@@ -110,16 +122,24 @@ function constrain(p: Pull, x: Interval, axis: Point, xy: (t: number) => Point) 
   const side = (pt: Point) => cross(curtain, minus(pt, a)) * 12 / Math.hypot(...curtain);
   const sign = Math.sign(side(f.insideFt));
   const staff = f.staff.fromFt;
-  if (!sign || sign * side(staff) >= -eps) return "staff_approach";
+  const [lo, hi] = limits;
+  if (!sign || sign * side(staff) >= lo - eps) return "staff_approach";
+  if (f.curtainRange && sign * side(f.insideFt) <= hi + eps) return "wet_side_unverified";
   const margin = Math.max(p.plateIn[0] / 2, p.cordHalfWidthIn) + p.clearIn;
-  const depth = (t: number) => side(xy(t)) * sign;
+  const depth = (t: number) => side(xy(t)) * sign - hi;
   if (!clip(x, t => depth(t - margin) - eps * 2) || !clip(x, t => depth(t + margin) - eps * 2))
     return "outside_curtain";
-  // Merely being near the curtain is insufficient. The staff reach must pass through the opening.
-  const left = minus(a, staff), right = minus(b, staff);
-  const direction = Math.sign(cross(left, right));
-  if (!clip(x, t => direction * cross(left, minus(xy(t), staff))) ||
-      !clip(x, t => direction * cross(minus(xy(t), staff), right))) return "through_jamb";
+  // Staff stays dry throughout, so the two jamb tests have a fixed orientation.
+  // For a given center both are affine in the translation. Intersecting the
+  // endpoint cones covers every intermediate line, even for an oblique approach.
+  const normal = scale([-curtain[1], curtain[0]], sign / (12 * Math.hypot(...curtain)));
+  for (const offset of lo === hi ? [lo] : [lo, hi]) {
+    const delta = scale(normal, offset);
+    const left = add(minus(a, staff), delta), right = add(minus(b, staff), delta);
+    const direction = Math.sign(cross(left, right));
+    if (!direction || !clip(x, t => direction * cross(left, minus(xy(t), staff))) ||
+        !clip(x, t => direction * cross(minus(xy(t), staff), right))) return "through_jamb";
+  }
   if (!withinReach(f.staff)) return "reach";
   return null;
 }
@@ -135,7 +155,7 @@ function candidates(interval: Interval, preferred: number, obstacles: Interval[]
   })]);
 }
 
-function solve(p: Pull) {
+function solve(p: Pull, limits: Interval = [0, 0]) {
   const [a, b] = p.faceFt;
   const length = distance(a, b);
   const axis = scale(minus(b, a), 1 / length);
@@ -146,14 +166,14 @@ function solve(p: Pull) {
   const margin = p.datum === "plate" ? height : 0;
   const y: Interval = [Math.max(p.mountIn[0] + margin, p.endIn + height + eps), p.mountIn[1] - margin];
   const depth = p.depth;
-  const base = { id: p.id, source: p.source, evidence: p.evidence, ...(depth ? { depth } : {}) };
+  const base: PullEvidence = { id: p.id, source: p.source, evidence: p.evidence, ...(depth ? { depth } : {}) };
   const stop = (reason: string) => ({ ...base, result: "hold", reason });
   if (p.evidence === "unknown") return stop("missing_geometry_or_criteria");
   if (depth && depth.cordIn > depth.plateIn) return stop("verify_drop_geometry");
   if (depth && depth.cordIn + eps < p.cordHalfWidthIn + depth.wallClearIn) return stop("cord_wall_clearance");
   if (!inRange(p.endIn, p.endRangeIn)) return stop("cord_end_range");
   if (!nonempty(x) || y[0] > y[1]) return stop("insufficient_mounting_space");
-  const problem = constrain(p, x, axis, xy);
+  const problem = constrain(p, x, axis, xy, limits);
   if (problem) return stop(problem);
 
   const exclusions: Rect[] = [];
@@ -230,15 +250,44 @@ function solve(p: Pull) {
   }
   const center = xy(best.u);
   const approach = f.kind === "toilet" ? f.reach : f.staff;
+  // Rounding the center to five decimal feet can put a strict wet-side edge
+  // back on the curtain. Preserve the calculated point for a range recheck.
+  const ranged = f.kind === "shower" && f.curtainRange;
   return {
     ...base, result: !p.check ? "candidate" : check.length ? "relocate" : "retain_candidate",
-    check, blockedBy, ...inspected, xyFt: center.map(rounded), affIn: rounded(best.v), endIn: p.endIn,
+    check, blockedBy, ...inspected, xyFt: ranged ? center : center.map(rounded), affIn: ranged ? best.v : rounded(best.v), endIn: p.endIn,
     alongIn: rounded(best.u), horizontalReachIn: approach ? rounded(distance(approach.fromFt, center) * 12) : null,
   };
 }
 
+function calculate(p: Pull) {
+  if (p.fixture.kind !== "shower" || !p.fixture.curtainRange) return solve(p);
+  const { curtainRange: limits, ...reference } = p.fixture;
+  const quality = [p.evidence, limits.evidence];
+  const evidence: Pull["evidence"] = quality.includes("unknown") ? "unknown"
+    : quality.includes("estimated") ? "estimated" : "measured";
+  const atReference = solve({ ...p, evidence, fixture: reference });
+  // No widening of the original screen. Keep prior holds and never expose a
+  // nominal candidate as a fallback when the common range has no solution.
+  const joint = "xyFt" in atReference ? solve({ ...p, evidence }, limits.offsetIn) : atReference;
+  const receipt = { ...limits, referenceResult: atReference.result };
+  if ("xyFt" in joint) return { ...joint, curtainRange: receipt };
+  // A failed limit identifies which side needs coordination. If both limits
+  // admit different points, neither one is a witness for a usable common point.
+  const witness = () => {
+    if ("reason" in atReference) return { kind: "reference_held", offsetIn: 0, reason: atReference.reason };
+    for (const offsetIn of limits.offsetIn) {
+      if (offsetIn === 0) continue;
+      const endpoint = solve({ ...p, evidence }, [offsetIn, offsetIn]);
+      if ("reason" in endpoint) return { kind: "limit_held", offsetIn, reason: endpoint.reason };
+    }
+    return { kind: "no_common_center", reason: joint.reason };
+  };
+  return { ...joint, curtainRange: { ...receipt, witness: witness() } };
+}
+
 export const callPull = {
-  note: "One continuous finished face per item. Use project detail dimensions, not universal defaults. Check either a WC side-wall window or inside-curtain shower approach and avoid faceplate AND hanging-cord conflicts. Reject opening/glazing hosts first. Optional depth screens use occupied intervals from a verified finish. Treat a hidden but free cord as an access review. Estimates stay provisional. Verify reach, access, obstructions, wet rating and actual family geometry independently.",
+  note: "One continuous finished face per item. Use project detail dimensions, not universal defaults. Check either a WC side-wall window or inside-curtain shower approach and avoid faceplate AND hanging-cord conflicts. For an uncertain straight curtain add fixture.curtainRange to screen one location across parallel offsets. Check folds and opening width separately. Reject opening/glazing hosts first. Optional depth screens use occupied intervals from a verified finish. Treat a hidden but free cord as an access review. Estimates stay provisional. Verify reach, access, obstructions, wet rating and actual family geometry independently.",
   input: pullInput,
-  calculate: solve,
+  calculate,
 };

@@ -58,7 +58,13 @@ export function observe(n: BalancingNode, evidence?: BalancingEvidence): Observa
 export type Clause = "face" | "singleUnit" | "required" | "review";
 const face = /\b(?:OBD|OPPOSED BLADE DAMPER|FACE ADJUSTABLE DAMPER|FACE ADJUSTED DAMPER|DAMPER ADJUSTABLE (?:AT|FROM) (?:THE )?FACE)\b/;
 export function integralHint(n: BalancingNode): boolean {
-  return face.test(label(n));
+  // A type can mention an adjustable link or a combined safety device.
+  // Request a check before adding another damper. Never infer a service
+  // credit or any safety function from this signal.
+  const s=words(label(n)+" "+(n.typeRemarks??""));
+  return face.test(s) || /\b(?:VOLUME|BALANCING|FLOW)\b/.test(s)
+    && /\b(?:ADJUST\w*|MANUAL|REGULAT\w*)\b/.test(s)
+    && /\b(?:DAMPERS?|DAMPERED|BLADES?|OBD|MVD|VD)\b/.test(s);
 }
 
 function clause(text: string): Clause {

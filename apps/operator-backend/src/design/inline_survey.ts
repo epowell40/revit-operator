@@ -1,3 +1,4 @@
+import { roundCylinder } from "./round_profile.js";
 import { inlineGeometry } from "./inline_geometry.js";
 import { solidScope } from "./solid_scope.js";
 import type { DesignSurveyQuery } from "./survey.js";
@@ -130,7 +131,7 @@ export function inlineBody(q:DesignSurveyQuery){
       ",\"unreadable\":"+unknown+",\"eligible\":"+examples.Count+",\"samples\":"+List(ranked.Take(12).Select(ExampleRow))+
       ",\"scope\":\"Geometry examples only. Verify actual service, role, detail and orientation.\"}");
   }
-  ${q.step==="inline_fit"?solidScope+inlineGeometry:""}
+  ${q.step==="inline_fit"?solidScope+roundCylinder+inlineGeometry:""}
   public static string Execute(Document doc){
     var phase=doc.GetElement(Id(PhaseKey)) as Phase;
     if(phase==null||!(doc.GetElement(Id(LevelKey)) is Level)||Source!=0)return "Verify host, level and phase.";

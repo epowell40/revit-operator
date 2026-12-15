@@ -17,6 +17,7 @@ const node = z.strictObject({
   id: elementId,
   kind: z.enum(["terminal", "duct", "flex", "fitting", "accessory", "equipment", "other"]),
   family: name, type: name, mark: name, description: name, partType: name, system: name,
+  typeRemarks: name.describe("Air terminal type only. A balancing hint holds a proposal for confirmation. Text alone gives no credit."),
   lengthFt: z.number().min(0).max(1e6).nullish(),
   ports: z.array(port).max(64),
   incomplete: z.boolean().optional()

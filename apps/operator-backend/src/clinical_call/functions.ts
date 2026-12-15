@@ -9,6 +9,9 @@ const capability = z.enum([
   "zone_light","bed_connector","auxiliary_jack","tv_control","cancel","reset",
 ]);
 const keys = z.array(id).max(12).refine(distinct);
+// Printed footnote numbers may arrive as integers. Preserve text keys such
+// as 2a or 02. Reject repeated keys after normalizing integer 2 and text "2".
+const noteId = z.union([id,z.int().positive()]);
 const functions = z.array(capability).max(12).refine(distinct);
 const station = z.strictObject({
   id, state: z.enum(["required","optional","unmarked","disputed"]),
@@ -18,11 +21,11 @@ const station = z.strictObject({
 const row = z.strictObject({
   id, ref: id, at,
   stations: z.array(station).min(1).max(8).refine(s => distinct(s.map(q => q.id))),
-  notes: keys.optional().describe("All applicable note IDs. Use [] only after checking for notes. Omission holds the row."),
+  notes: z.array(noteId).max(12).refine(ns => distinct(ns.map(String))).optional().describe("All applicable note IDs. Use [] only after checking for notes. Omission holds the row."),
   holds: keys.optional().describe("Unresolved corrections, edition conflicts, exceptions or scope questions."),
 });
 const note = z.strictObject({
-  id, ref: id,
+  id: noteId, ref: id,
   add: z.array(z.strictObject({ station: id, functions: z.array(capability).min(1).max(8).refine(distinct) })).max(8).optional(),
   combine: z.array(z.array(id).min(2).max(8).refine(distinct)).max(8).optional()
     .describe("Each group permits any subset of the named stations on one device. Permission is not evidence of capability."),
@@ -58,7 +61,7 @@ const input = z.strictObject({
   notes: z.array(note).max(24).optional(),
   locations: z.array(location).min(1).max(8).describe("One record per service point. Keep distinct beds, toilets, showers and receiving locations separate."),
   evidence: z.array(evidence).max(64),
-}).refine(s => [s.refs,s.rows,s.notes ?? [],s.locations,s.evidence].every(a => distinct(a.map(q => q.id))),
+}).refine(s => [s.refs,s.rows,s.notes ?? [],s.locations,s.evidence].every(a => distinct(a.map(q => String(q.id)))),
   "Use unique keys within each list. A physical station can be assigned only once.")
   .refine(s => s.evidence.every(v => s.locations.some(q => q.id === v.location)),
     "Every evidence item must refer to a listed point")
@@ -149,7 +152,7 @@ function assess(q: Study, loc: Location, refs: Map<string,Reference>) {
     holds.push(...row.holds ?? []);
     if (!row.notes) holds.push("verify_footnotes");
     for (const key of row.notes ?? []) {
-      const n = q.notes?.find(t => t.id === key);
+      const n = q.notes?.find(t => String(t.id) === String(key));
       if (!n) { holds.push("missing_note"); continue; }
       if (!checkSource(n.ref) || !applies) continue;
       holds.push(...n.holds ?? []);

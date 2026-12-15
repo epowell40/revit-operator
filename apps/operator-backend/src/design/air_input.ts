@@ -15,7 +15,7 @@ const packet=z.strictObject({
   stamp:z.int().min(0).max(2147483646),cut:z.boolean(),nodes:z.array(node).min(1).max(300)
 });
 
-const confirmed=z.array(z.strictObject({
+export const confirmed=z.array(z.strictObject({
   source:z.int().nonnegative(),typeId:id,role:z.enum(["manual","other"]),ref:z.string().trim().min(1).max(160)
 })).min(1).max(16);
 
@@ -60,7 +60,7 @@ export function airFromReads(packets:unknown[],settings:Record<string,unknown>){
       seen.set(typeId,identity);
       return [{id,role:item.role,ref:item.ref}];
     });
-    if(seen.size!==catalog.size)throw invalid();
+    if(seen.size!==catalog.size)throw new Error("Only confirm types present in this air_branch. Remove absent type IDs "+[...catalog.keys()].filter(k=>!seen.has(k)).join(", ")+". Keep the same page IDs.");
     shared.evidence=[...(Array.isArray(shared.evidence)?shared.evidence:[]),...evidence];
   }
   if(readFaceRemarks!==undefined&&typeof readFaceRemarks!=="boolean")throw invalid();
@@ -75,9 +75,9 @@ export function airFromReads(packets:unknown[],settings:Record<string,unknown>){
   }
   const context={bandFt:base.bandFt,source:base.source,level:base.level,phase:base.phase,inspected:rows.length,
     cut:base.cut,devices:base.terminalIds.map((id,i)=>({id,typeId:rows[i][2],family:rows[i][3],type:rows[i][4],typeRemarks:rows[i][11]}))};
-  const nodes=rows.map(([id,kind,,family,type,mark,description,partType,lengthFt,incomplete,connections])=>({
+  const nodes=rows.map(([id,kind,,family,type,mark,description,partType,lengthFt,incomplete,connections,typeRemarks])=>({
     id,kind,family:family||undefined,type:type||undefined,mark:mark||undefined,description:description||undefined,
-    partType:partType||undefined,lengthFt,incomplete:!!incomplete,
+    typeRemarks:kind==="terminal" ? typeRemarks||undefined : undefined,partType:partType||undefined,lengthFt,incomplete:!!incomplete,
     ports:ports(connections)
   }));
   return {context,input:{method:"air_balance",items:[{nodes,terminalIds:base.terminalIds,incomplete:base.cut}],shared}};

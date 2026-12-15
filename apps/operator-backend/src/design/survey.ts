@@ -10,7 +10,7 @@ const port=z.int().min(0).max(2147483647);
 const poses=z.array(z.tuple([z.number().min(.01).max(2400),z.union([z.literal(-90),z.literal(0),z.literal(90),z.literal(180)])])).min(1).max(8);
 const spec=z.strictObject({
   target_revit_year:z.enum(["2023","2024","2025","2026","2027"]),
-  step:z.enum(["sources","rooms","room_context","air_devices","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options"]),
+  step:z.enum(["sources","rooms","room_context","air_floor","air_devices","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","round_profile","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options"]),
   source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   level:id.optional(),phase:id.optional(),
   floor_ft:axis.optional(),
@@ -26,7 +26,7 @@ const spec=z.strictObject({
   room_numbers:z.array(z.string().trim().min(1).max(32).regex(/^[a-zA-Z0-9 ._\/-]+$/)).min(1).max(24).optional(),
   room_ids:z.array(id).min(1).max(48).optional(),
   element_ids:z.array(id).min(1).max(64).optional(),
-  offset:index.optional(),limit:z.int().min(1).max(160).optional(),
+  offset:index.optional(),limit:z.int().min(1).max(320).optional(),
   control_height_in:z.number().min(12).max(84).optional(),
   shell_source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),shell_phase:id.optional(),
   envelope_parts:z.int().min(1).max(4).optional(),envelope_complete:z.boolean().optional(),
@@ -48,6 +48,7 @@ export const DESIGN_SURVEY_TOOL={
   type:"function",name:"operator_survey_design",deferLoading:true,
   description:[
     "Read-only native Revit survey. Use step sources for link instances, levels and phase IDs. Check nesting and repeated placements. Host=0. For other steps specify source, level and phase from that document. IDs are integers, never sequence guesses.",
+    "round_profile checks one duct fitting or accessory type using element_ids=[type ID] in the host. Compare actual coaxial solid diameters with round connector sizes and loss methods across level or band_ft. Use offset and limit up to 160. Inspect repeated mismatches as one family or detail issue before relying on contact counts.",
     "inline_examples takes element_ids=[straight round pipe or duct ID, verified valve or damper type ID], source=0. It finds two-port examples of the same size and classification across levels. Check actual service and role. Different system type means shape comparison only. For inline_fit use [host ID, example INSTANCE ID], starting port_id and example_port_id, poses=[[center inches from start, roll degrees relative to installed example about the run]] up to eight rows with roll -90, 0, 90 or 180. Optional mate={host,example,port_id,example_port_id,poses} adds a second parallel run with corresponding trials. band_ft optional for the hosts. Compare transformed solids in the active model, original runs, body-to-body contact and projected tag heads. Inspect footprint or curveStart tags first. Check loss method and flow direction. Verify cuts, insulation, connections, dimensions, tags, project details, service side, links and access separately. No clearance guarantee or write.",
     "access_path checks one vertical service prism from floor_ft up to origin_ft (measured underside point in host feet), width_in and depth_in along host X and Y default 24. Repeat per relevant source and phase including host. Exclude only the exact serviced device with element_ids=[id] in its own source. Use service_access for interpretation. Main model, individual active direct links and physical geometry only. Verify options, unloaded and nested links, actual service side, obstructions, grid and floor.",
     "pipe_fixtures reads a full band_ft of domestic water fixtures and competing open ports. Use all pages after cold or hot pipe_branch reads for pipe_endpoints. Verify cold-only fixtures separately. A missing physical owner is unknown.",
@@ -56,6 +57,7 @@ export const DESIGN_SURVEY_TOOL={
     "pipe_devices lists physical ports of one kind (fitting default, pipe, equipment, fixture or accessory), optional band_ft or level, offset and limit up to 12. Rows [id,kind,typeId,family,type,mark,description,partType,lengthFt,incomplete,ports,level,system]. Port [id,[[peer,port],...],pointFt,direction,system,incomplete]. For pipe runs a band selects midpoints. pipe_branch requires a confirmed service and a feed anchor_id plus port_id toward loads, opposite flow on returns. Check system identity separately. Send complete ordered pages to operator_design_study pipe_isolation. Always inspect water type and endpoints before assuming isolation.",
     "light_web retrieves only a normalized numeric TILT=NONE table on one live lighting instance via element_ids=[id]. web_field cache (default) uses the built-in parameter. project checks a unique Photometric File Data type parameter. Compare fixture identity, optics and scene. Pass complete pages to lighting_grid as readOperationId or readOperationIds. No external files.",
     "light_types returns a sample per lighting type with assigned web name, model and intensity basis (limit 1–12). light_instances lists fixture insertion transforms (limit 1–48). Use offset, level or verified band_ft [low,high) as for air_devices. Named webs, cached flags and insertion points cannot establish correct optics or photometric centers.",
+    "air_floor reads physical HVAC topology for an entire selected level or verified band_ft. Use page 1 then each remaining page with identical scope. For large floors select successive ranges by offset and limit, up to 320 devices. Send one complete ordered series to operator_design_study air_floor. Check unlocated terminals. Use smaller air_branch for placement geometry only where needed.",
     "air_devices lists active air terminals on that level with type remarks, offset and limit up to 48. For unreliable levels use a verified host insertion band_ft [low,high) instead of level filtering on both air steps, and check unresolved positions. air_branch takes element_ids of 1 to 6 of those devices. Repeat the identical query with page=2 through pages for multi-part graphs. Pass the ordered operations to operator_design_study air_balance. Do not infer absence at cuts.",
     "rooms lists room IDs, names and areas (optional offset, limit, exact room_numbers for a short list including suffixes). room_context takes 1–12 room_ids. It returns room outlines, edge owners and nearby model instances including doors, equipment and accessories in host feet. Use focus call or data to screen likely families (up to 64). Check omissions with focus all (default) on a smaller scope, or element_ids to isolate measured items. A closed_shell outline uses the base face when finish segments are incomplete. Owner -1 is unknown. Verify host, exposure and service separately. Use the returned operation_id with operator_design_study readOperationId for call_inventory or data_inventory.",
     "ceiling_context measures flat ceiling undersides and cutouts near 1–4 room_ids in the selected source. Set height_in for the search above level (72–240, default 144). Partial, curved or sloping faces do not establish support. Check other links and conflicts.",
@@ -81,7 +83,9 @@ export function expandDesignSurvey(args:unknown) {
   const q=v.data;
   const base=["target_revit_year","step","source","level","phase"];
   const options={
+    air_floor:["offset","limit","page","band_ft"],
     sources:["offset","limit"],air_devices:["offset","limit","band_ft"],air_branch:["element_ids","page","band_ft"],
+    round_profile:["element_ids","band_ft","offset","limit"],
     inline_examples:["element_ids","band_ft"],
     inline_fit:["element_ids","port_id","example_port_id","band_ft","poses","mate"],
     access_path:["origin_ft","floor_ft","width_in","depth_in","element_ids"],
@@ -100,6 +104,8 @@ export function expandDesignSurvey(args:unknown) {
     section:["element_ids","origin_ft","inward","width_in","height_in","reach_in","offset","limit"]
   };
   if(Object.keys(q).some(k=>!base.includes(k)&&!options[q.step].includes(k)))throw invalid();
+  if(q.step==="air_floor")q.limit??=320;
+  else if(q.limit&&q.limit>160)throw invalid();
   if(q.step==="sources"){
     if(q.source!==undefined||q.level!==undefined||q.phase!==undefined||q.limit&&q.limit>80)throw invalid();
     return expandPowerSurvey(q);
@@ -118,6 +124,7 @@ export function expandDesignSurvey(args:unknown) {
   }
   if(q.step==="access_path"&&(!q.origin_ft||q.floor_ft===undefined||q.origin_ft[2]-q.floor_ft<.1||
       q.origin_ft[2]-q.floor_ft>120||(q.width_in??24)<1||(q.width_in??24)>120||(q.element_ids?.length??0)>1))throw invalid();
+  if(q.step==="round_profile"&&(q.source!==0||q.element_ids?.length!==1))throw invalid();
   if(q.step==="inline_examples"||q.step==="inline_fit"){
     if(q.source!==0||q.element_ids?.length!==2)throw invalid();
     if(q.step==="inline_fit"){
