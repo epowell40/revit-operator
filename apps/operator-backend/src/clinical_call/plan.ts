@@ -185,6 +185,27 @@ function serviceEvidence(p:Plan, marks:Mark[], stations:MarkStation[], except:Se
   });
 }
 
+
+// A unit designation can be a cue to compare a bedside detail. It cannot
+// establish occupancy or permission to apply an inpatient criteria row.
+export function isolationCareCue(label:string) {
+  const words=label.toUpperCase().replace(/[^A-Z0-9]+/g," ").trim();
+  const unit=/\b(?:INTERMEDIATE CARE|PROGRESSIVE CARE|ACUTE CARE|STEP ?DOWN|OBSERVATION|MED(?:ICAL)? SURG(?:ICAL)?|INPATIENT)\b/;
+  const isolation=/\b(?:AII|AIIR|A I I(?: R)?|AIRBORNE(?: INFECTION)? ISOLATION|ISO(?:LATION)?)\b/;
+  // Require both independent cues. Unknown qualifiers need review.
+  return unit.test(words)&&isolation.test(words)&&
+    !words.replace(unit," ").replace(isolation," ").replace(/\b(?:RM|ROOM|ADA|ACC|ACCESSIBLE|IOS|POS|NEG|PT|PAT|PATIENT|\d+)\b/g," ").trim();
+}
+
+function compareBedside(p:Plan,use:Use) {
+  if(use!=="unknown"||p.use!==undefined||p.setting!=="hospital"||!isolationCareCue(p.name))return false;
+  if(p.anchors.filter(a=>a.at==="bed").length!==1||p.anchors.filter(a=>a.at==="entry").length!==1)return false;
+  if(p.rows?.some(r=>r.uses.includes("unknown")||r.uses.includes("inpatient")&&r.basis!=="example"))return false;
+  if(p.marks?.some(r=>r.uses.includes("unknown")))return false;
+  return !!p.marks?.some(r=>r.uses.includes("inpatient")&&r.at==="bed"&&r.form==="station"&&
+    p.legend?.some(d=>(d.symbol??d.type)===r.symbol&&d.at.includes("bed")&&d.provides.includes("patient_call")));
+}
+
 function plan(p: Plan) {
   const use = p.use ?? infer(p);
   const rows = (p.rows ?? []).map((r, i) => ({ ...r, index: i })).filter(r => r.uses.includes(use));
@@ -216,9 +237,14 @@ function plan(p: Plan) {
       records.some(v => v.evidence === "device");
     return { physical, serves, provides: confirmed && type ? type.provides : [] };
   });
-  const marks=exampleMarks(p,use);
+  const compare=compareBedside(p,use);
+  if(compare)open.add("Isolation suite with a bed and entry. Confirm unit type and bedside example before use. No occupancy or criteria inferred");
+  const provisional=compare?"inpatient":use;
+  const marks=exampleMarks(p,provisional);
   const active=marks.filter(m=>m.form!=="future");
-  const fallback = specialist ? {} : sketch(p, use);
+  // Retain the ordinary preliminary patient-room sketch, including a
+  // measured entry. A sketch is neither a printed mark nor a criteria row.
+  const fallback = specialist ? {} : sketch(p, provisional);
   const roles = unique([...rows.map(r => r.at), ...active.map(m=>m.at), ...Object.keys(fallback) as Role[]]);
   const missing: Role[] = [];
   const stations: (MarkStation & {
@@ -291,6 +317,7 @@ function plan(p: Plan) {
   const unassigned = observed.filter(v => !used.has(v.physical)).map(v => v.physical);
   if (unassigned.length) open.add("Reconcile unmatched inventory");
   return { room: p.room, use, stations, missing, unassigned, open: [...open],
+    ...(compare?{exampleUse:"inpatient" as const}:{}),
     ...(serviceList.length ? { serviceList } : {}),
     ...(exampleOnly.length ? { exampleOnly } : {}), ...(exceptions.length ? { exceptions } : {}) };
 }

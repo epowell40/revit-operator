@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { add, distance, distinct, dot, id, minus, point, scale, unique } from "./common.js";
 import type { Point } from "./common.js";
-import { infer, purpose } from "./plan.js";
+import { infer, isolationCareCue, purpose } from "./plan.js";
 import type { Use } from "./plan.js";
 
 const kind = z.enum(["bed", "bay", "headwall", "toilet", "shower", "shower_head", "tub",
@@ -159,7 +159,11 @@ function inventory(p: Batch) {
     if (!room.ringsFt.length) mark(room.id, "unenclosed_room");
     if (!isPatient(room) && items.some(i => i.type === "bed" || i.type === "headwall"))
       mark(room.id, "verify_patient_use");
-    if (isPatient(room) || use === "public_bath" || (use === "training" && items.some(i => i.type === "bed"))) {
+    // Do not require a confirmed patient designation in order to observe a
+    // door. Preserve the unknown use and patient-use review in this case.
+    const possibleBed=use==="unknown"&&isolationCareCue(room.name)&&
+      items.some(i=>i.type==="bed"||i.type==="headwall");
+    if (isPatient(room) || possibleBed || use === "public_bath" || (use === "training" && items.some(i => i.type === "bed"))) {
       const corridor = links.filter(l => /\b(CORR\w*|HALL\w*|LOBBY|WAIT|WAITING)\b/i.test(l.other.name));
       const vestibule = links.filter(l => /\b(ANTE\w*|VEST\w*)\b/i.test(l.other.name));
       for (const { item } of corridor.length ? corridor : vestibule) anchor(item, "entry");
