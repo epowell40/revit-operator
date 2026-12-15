@@ -53,6 +53,16 @@ test("wall-section tools reach the desktop study handler for difficult wet-room 
   }
 });
 
+test("one worktop can serve several seats without counting endpoints or positions twice",()=>{
+  const at=(station:string,endpoint:string,room="A")=>({room,station,kind:"desk",verified:true,evidence:"Owner plan",
+    services:[{endpoint,duty:"requested",role:"computer"}]});
+  const pair=(item:unknown)=>analyzeDesignStudy({method:"data_station",items:[at("1","pc1"),item]});
+  assert.ok("rows" in pair(at("2","pc2")));
+  assert.ok("rows" in pair(at("1","pc1","B")));
+  assert.throws(()=>pair(at("2"," pc1 ")),/each endpoint once/);
+  assert.throws(()=>pair(at("1","pc2")),/each station once/);
+});
+
 test("batches are bounded before evaluation, preserve order and reject speculative or merged fields",()=>{
   const q={method:"data_inventory",items:[triage,{...triage,endpoint:"second"}]};
   const a=analyzeDesignStudy(q);

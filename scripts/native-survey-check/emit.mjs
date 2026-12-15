@@ -21,6 +21,10 @@ for (const target_revit_year of years) {
     check(focus,expandDesignSurvey,{ step:"room_context", ...room, room_ids:[18,23], focus });
   check("section",expandDesignSurvey,{ step:"section", ...room, element_ids:[712,713],
     origin_ft:[0.025,-2,0], inward:[0.6,0.8] });
+  for(const strip of [true,false])
+    check(strip?"plate-strip":"plate",expandDesignSurvey,{step:"mount_face",...room,element_ids:[712,713],
+      origin_ft:[0.025,-2,3.5],inward:[0.6,0.8],width_in:4.5,height_in:4,
+      ...(strip?{clear_below_in:[35,2,4]}:{})});
   check("openings",expandDesignSurvey,{ step:"openings", ...room, element_ids:[712], room_ids:[23], anchor_id:19 });
   check("openings-vector",expandDesignSurvey,{ step:"openings", ...room, element_ids:[733], room_ids:[23], inward:[0.8,-0.6] });
   check("zones",expandDesignSurvey,{ step:"zone_rooms", ...room, room_ids:[18,23],

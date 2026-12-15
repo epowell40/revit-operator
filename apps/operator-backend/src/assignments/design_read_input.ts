@@ -62,16 +62,30 @@ function readParts(snapshot:AssignmentSnapshotV2, method:"zone_layout"|"zone_tra
   return {method,shared,items:[{[key]:records}]};
 }
 
+// Only a result cursor may change. Never patch rooms, evidence or settings,
+// and never override an offset already recorded in the read itself.
+function analyzePage(input:Row,offset:unknown){
+  if(offset===undefined)return analyzeDesignStudy(input);
+  const item=Array.isArray(input.items)&&input.items.length===1 ? input.items[0] : undefined;
+  if(!record(item)||Object.hasOwn(item,"offset")||
+     input.shared!==undefined && (!record(input.shared)||Object.hasOwn(input.shared,"offset")))throw Error(missing);
+  return analyzeDesignStudy({...input,items:[{...item,offset}]});
+}
+
 export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2|null) {
   if (!record(args) || !(Object.hasOwn(args,"readOperationId") || Object.hasOwn(args,"readOperationIds")))
     return analyzeDesignStudy(args);
   const {method, readOperationId, readOperationIds}=args;
-  if (Object.keys(args).length!==2 || typeof method!=="string") throw Error(missing);
+  const paging=Object.hasOwn(args,"resultOffset");
+  const offset=args.resultOffset;
+  if (Object.keys(args).length!==(paging?3:2) || typeof method!=="string" ||
+      paging && ((method!=="zone_layout" && method!=="zone_trace") || typeof offset!=="number" ||
+                 !Number.isSafeInteger(offset) || offset<0 || offset>(method==="zone_layout"?255:4095))) throw Error(missing);
   const snapshot=active();
   if (!snapshot) throw Error(missing);
   if (Object.hasOwn(args,"readOperationIds")) {
     if (method!=="zone_layout" && method!=="zone_trace") throw Error(incomplete);
-    return {...analyzeDesignStudy(readParts(snapshot,method,readOperationIds)),readOperationIds};
+    return {...analyzePage(readParts(snapshot,method,readOperationIds),offset),readOperationIds};
   }
   if (!validId(readOperationId)) throw Error(missing);
   const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
@@ -79,5 +93,5 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
     const {context,input}=spaceInventory(method,data);
     return {...analyzeDesignStudy(input),context,readOperationId};
   }
-  return {...analyzeDesignStudy(packet(method,data)),readOperationId};
+  return {...analyzePage(packet(method,data),offset),readOperationId};
 }

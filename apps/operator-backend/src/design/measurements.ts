@@ -1,3 +1,4 @@
+import { mountFaceBody } from "./mount_face.js";
 import type { DesignSurveyQuery } from "./survey.js";
 
 // Only validated numeric literals, bounded collections and closed enums reach
@@ -64,41 +65,91 @@ export function roomProgram(q:DesignSurveyQuery){
     return "{\"id\":"+Key(r.Id)+",\"number\":"+Q(r.Number,80)+",\"name\":"+Q(Value(r,BuiltInParameter.ROOM_NAME),80)+
       ",\"department\":"+Q(Value(r,BuiltInParameter.ROOM_DEPARTMENT),80)+",\"areaSqFt\":"+N(r.Area);
   }
-  static string Shape(Room room,Transform xf,SpatialElementBoundaryOptions opt,string prefix){
+  // A linked room can retain a valid enclosed solid while its boundary
+  // segments omit runs owned by a nested attachment. Never span a gap.
+  static bool SameArea(double measured,double expected){
+    return expected>0 && Math.Abs(measured-expected)<=Math.Max(.01,expected*.005);
+  }
+  static string Owner(BoundarySegment e){
+    long k=Key(e.ElementId),linked=Key(e.LinkElementId);
+    return linked>0&&k>0?"["+k+","+linked+"]":k.ToString();
+  }
+  static string ShapeFrom(Room room,Transform xf,SpatialElementBoundaryOptions opt,string prefix,bool shell){
     var rings=new List<string>();
     var owners=new List<string>();
-    var edges=room.GetBoundarySegments(opt);
-    if(edges==null||edges.Count==0||edges.Count>12)return null;
-    foreach(var ring in edges) {
+    var areas=new List<double>();
+    // Real adjacent analytical endpoints can differ by fractions of an
+    // inch. Do not coalesce more than the smaller of Revit's short-curve
+    // length and 1/32 inch. A missing partition is never a tolerance issue.
+    double join=Math.Min(1.0/384.0,room.Document.Application.ShortCurveTolerance);
+    var sequences=new List<IEnumerable<KeyValuePair<Curve,string>>>();
+    if(shell){
+      var solids=room.ClosedShell;
+      if(solids==null)return null;
+      PlanarFace bottom=null;
+      foreach(var g in solids){
+        var solid=g as Solid;
+        if(solid==null || solid.Faces.Size==0)continue;
+        foreach(Face face in solid.Faces){
+          var f=face as PlanarFace;
+          if(f==null||f.FaceNormal.Z>-.999999)continue;
+          if(bottom!=null)return null;
+          bottom=f;
+        }
+      }
+      if(bottom==null || !SameArea(bottom.Area,room.Area))return null;
+      foreach(var ring in bottom.GetEdgesAsCurveLoops())
+        sequences.Add(ring.Select(c=>new KeyValuePair<Curve,string>(c,"-1")));
+    }else{
+      var edges=room.GetBoundarySegments(opt);
+      if(edges==null)return null;
+      foreach(var ring in edges)
+        sequences.Add(ring.Select(e=>new KeyValuePair<Curve,string>(e.GetCurve(),Owner(e))));
+    }
+    if(sequences.Count==0 || sequences.Count>12)return null;
+    foreach(var sequence in sequences) {
       var xy=new List<string>();
       var edgeIds=new List<string>();
-      XYZ first=null,last=null;
-      foreach(var e in ring) {
-        var pts=e.GetCurve().Tessellate();
-        if(pts.Count<2||last!=null&&last.DistanceTo(pts[0])>.001)return null;
+      XYZ first=null,last=null,previous=null;
+      double twiceArea=0;
+      foreach(var e in sequence) {
+        var pts=e.Key.Tessellate();
+        if(pts.Count<2||last!=null&&last.DistanceTo(pts[0])>join)return null;
         if(first==null)first=pts[0];
         last=pts[pts.Count-1];
         for(int j=0;j<pts.Count-1;j++){
+          if(xy.Count==384)return null;
           var p=xf.OfPoint(pts[j]);
+          var v=p-xf.OfPoint(first);
+          if(previous!=null)twiceArea+=previous.X*v.Y-previous.Y*v.X;
+          previous=v;
           if(Step=="zone_rooms")xy.Add(N(p.X)+","+N(p.Y));
-          else{
-            xy.Add(XY(p));
-            long k=Key(e.ElementId),linked=Key(e.LinkElementId);
-            edgeIds.Add(linked>0?"["+k+","+linked+"]":k.ToString());
-          }
+          else{xy.Add(XY(p));edgeIds.Add(e.Value);}
         }
       }
-      if(xy.Count<3||xy.Count>384||last.DistanceTo(first)>.001)return null;
+      if(xy.Count<3||last.DistanceTo(first)>join||Math.Abs(twiceArea)<1e-9)return null;
+      areas.Add(Math.Abs(twiceArea)/2);
       rings.Add(List(xy));
       owners.Add(List(edgeIds));
     }
+    int main=areas.IndexOf(areas.Max());
+    if(!SameArea(2*areas[main]-areas.Sum(),room.Area))return null;
+    if(main!=0){
+      rings.Insert(0,rings[main]);rings.RemoveAt(main+1);
+      owners.Insert(0,owners[main]);owners.RemoveAt(main+1);
+    }
+    var provenance=shell?",\"footprintSource\":\"closed_shell\"":"";
     if(Step=="zone_rooms"){
       string department=Value(room,BuiltInParameter.ROOM_DEPARTMENT).Trim();
       string label=Value(room,BuiltInParameter.ROOM_NAME).Trim();
-      return "{\"id\":"+Q(prefix+Key(room.Id))+",\"name\":"+Q(label,80)+",\"loops\":"+List(rings)+
+      return "{\"id\":"+Q(prefix+Key(room.Id))+",\"name\":"+Q(label,80)+",\"loops\":"+List(rings)+provenance+
         (department==""?"":",\"department\":"+Q(department,80))+"}";
     }
-    return Row(room)+",\"ringsFt\":"+List(rings)+",\"edgeOwners\":"+List(owners)+"}";
+    return Row(room)+",\"ringsFt\":"+List(rings)+",\"edgeOwners\":"+List(owners)+provenance+"}";
+  }
+  static string Shape(Room room,Transform xf,SpatialElementBoundaryOptions opt,string prefix){
+    var raw=ShapeFrom(room,xf,opt,prefix,false);
+    return raw??ShapeFrom(room,xf,opt,prefix,true);
   }
   static void Include(Room r,List<ElementFilter> filters) {
     var b=r.get_BoundingBox(null);
@@ -148,9 +199,10 @@ export function roomProgram(q:DesignSurveyQuery){
   static bool Near(FamilyInstance e,List<Room> rooms,Phase phase) {
     if(Key(e.Category.Id)==(long)BuiltInCategory.OST_Doors){
       Room a=e.get_FromRoom(phase), b=e.get_ToRoom(phase);
-      if(rooms.Any(r=>Key(r.Id)==Key(a?.Id)||Key(r.Id)==Key(b?.Id)))return true;
+      if(rooms.Any(r=>Key(r.Id)==Key(a==null?null:a.Id)||Key(r.Id)==Key(b==null?null:b.Id)))return true;
     }
-    if(NearAt((e.Location as LocationPoint)?.Point,rooms))return true;
+    var point=e.Location as LocationPoint;
+    if(point!=null&&NearAt(point.Point,rooms))return true;
     var bb=e.get_BoundingBox(null);
     return bb!=null&&NearAt((bb.Min+bb.Max)*.5,rooms);
   }
@@ -175,7 +227,7 @@ export function roomProgram(q:DesignSurveyQuery){
     }
     return "{\"id\":"+Key(e.Id)+",\"type\":"+Key(t.Id)+",\"category\":"+Q(e.Category.Name,96)+
       ",\"label\":"+Q(t.FamilyName+" / "+t.Name,300)+",\"description\":"+Q(Value(t,BuiltInParameter.ALL_MODEL_DESCRIPTION),240)+
-      ",\"parent\":"+Key(e.SuperComponent?.Id)+",\"position\":"+Pt(at)+",\"center\":"+Pt(center)+
+      ",\"parent\":"+Key(e.SuperComponent==null?null:e.SuperComponent.Id)+",\"position\":"+Pt(at)+",\"center\":"+Pt(center)+
       ",\"sizeInSourceFt\":"+Pt(size)+",\"facing\":"+XY(facing)+",\"joins\":"+joins+"}";
   }
   public static string Execute(Document doc){
@@ -239,6 +291,10 @@ export function roomProgram(q:DesignSurveyQuery){
       ",\"excluded\":"+held+",\"restricted\":"+(wanted.Count==0?"false":"true")+"}");
   }
 }`;
+}
+
+export function mountFaceProgram(q:DesignSurveyQuery) {
+  return preamble(q)+mountFaceBody(q);
 }
 
 export function sectionProgram(q:DesignSurveyQuery) {

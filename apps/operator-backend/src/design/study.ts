@@ -22,6 +22,7 @@ export const DESIGN_STUDY_TOOL = {
       method: {type:"string", enum:Object.keys(methods)},
       items: {type:"array", minItems:1, maxItems, items:{type:"object", maxProperties:maxFields}},
       shared: {type:"object", maxProperties:maxFields},
+      resultOffset: {type:"integer", minimum:0, maximum:4095, description:"For zone_layout or zone_trace retained reads only. Use the returned next with unchanged read IDs to view another result page. Omit offset in the original measurement."},
       readOperationId: {type:"string", minLength:1, maxLength:512},
       readOperationIds: {type:"array", minItems:2, maxItems:8, uniqueItems:true, items:{type:"string", minLength:1, maxLength:512}}
     }
@@ -39,8 +40,8 @@ export function designStudyGuidance(request:string, desktop:boolean) {
     focus,
     desktop ? "Use native__operator_design_study when available or describe and invoke operator_design_study." :
       "Discover operator_design_study with tool search.",
-    "For model work use operator_survey_design sources, rooms then room_context with the relevant focus, or zone_rooms for zoning. Reuse the full operation_id with operator_design_study readOperationId to avoid copying coordinates. Use section to measure complex obstacles. For custom work get the method schema first and return operator.design-input.v1 from a current C# read.",
-    "Check linked transforms, phase, enclosure, duplicates and service side. If rooms are open, check for an unloaded shell. Keep project instructions, observed examples and verified requirements distinct.",
+    "For model work use operator_survey_design sources, rooms then room_context with the relevant focus, or zone_rooms for zoning. Reuse the full operation_id with operator_design_study readOperationId to avoid copying coordinates. Use section for obstacles and mount_face at the plate center for a local finish check. Verify actual faces in 3D, family offsets can add to insertion height. For custom work get the method schema first and return operator.design-input.v1 from a current C# read.",
+    "Check linked transforms, phase, enclosure, duplicates and service side. If rooms are open, check for an unloaded shell. A closed_shell footprint cannot identify supporting walls. Keep project instructions, observed examples and verified requirements distinct.",
     "Review a rendered sample and exceptions when doing layout. Verify any edits independently. Stop at the requested stage with a concise account of what remains unresolved."
   ].join(" ");
 }
@@ -106,10 +107,27 @@ export function analyzeDesignStudy(input:unknown) {
   if (!record(shared) || !Array.isArray(items) || !items.length || items.length > study.max ||
       bytes(input)+(items.length-1)*bytes(shared) > maxBytes)
     throw Error("Supply 1 to "+study.max+" items within 256 KiB expanded");
+  // A worktop can serve several seats. Reusing a seat or an endpoint in
+  // two positions of one room would double-count service in a batch.
+  const assigned=new Set<string>();
   const rows=items.map((item,i)=>{
     if (!record(item) || Object.keys(item).some(k=>Object.hasOwn(shared,k)))
       throw Error("Supply separate item and shared fields at index "+i);
-    try { return study.run({...shared,...item}); }
+    try {
+      const complete={...shared,...item};
+      const result=study.run(complete);
+      if (method==="data_station" && items.length>1) {
+        const station=data.data_station.input.parse(complete);
+        const claim=(key:string,kind:string)=>{
+          const k=JSON.stringify([station.room,kind,key]);
+          if (assigned.has(k)) throw Error("Use each "+kind+" once within a room across the batch.");
+          assigned.add(k);
+        };
+        claim(station.station,"station");
+        for (const s of station.services) claim(s.endpoint,"endpoint");
+      }
+      return result;
+    }
     catch(e) {
       const reason=e instanceof Error ? e.message.slice(0,360) : "Check measurements";
       throw Error("Check "+method+" item "+i+". "+reason);

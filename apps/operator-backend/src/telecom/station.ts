@@ -11,18 +11,64 @@ const service = z.strictObject({
   }).optional()
 });
 
+const coordinate = z.number().min(-1e6).max(1e6);
+const point = z.strictObject({
+  key: id, x: coordinate, y: coordinate,
+  seatDirection: z.tuple([coordinate, coordinate]).describe("Plan vector from worktop toward seated user. Normalize family axes first.")
+});
+const onDesk = point.extend({ surface: id.describe("Verified worktop ID. An overlapping bounding box alone is insufficient.") });
+const position = z.strictObject({
+  pairing: z.enum(["candidate", "plan_only", "ambiguous", "contested", "no_candidate"])
+    .describe("Status from data_reconcile for this computer and desk phone, including adjacent positions."),
+  computer: onDesk,
+  phone: onDesk,
+  chairs: z.array(point).max(16).describe("All competing task chairs. Use the chair ID as the station key. Plan coordinates in feet.")
+});
+const seated = z.strictObject({
+  policy: z.enum(["project_example", "owner_allows", "separate", "conflict", "unknown"]),
+  ref: id.describe("Local shared-box precedent or owner instruction for this position. A generic multiport detail alone is insufficient."),
+  phoneMount: z.enum(["desk", "wall", "unknown"]),
+  position: position.optional()
+});
+
+type Point = z.infer<typeof point>;
+function inches(a: Point, b: Point) {
+  return 12 * Math.hypot(a.x - b.x, a.y - b.y);
+}
+function cosine([x, y]: number[], [u, v]: number[]) {
+  const norm = Math.hypot(x, y) * Math.hypot(u, v);
+  return norm ? (x * u + y * v) / norm : -1;
+}
+
+// Conservative first-pass screen for a single seated position. The caller
+// checks service duties, the enlarged plan, usable support and seat ownership.
+function commonWorktop(p: z.infer<typeof position>, station: string) {
+  const { computer: pc, phone, chairs, pairing } = p;
+  if (pairing !== "candidate" && pairing !== "plan_only") return false;
+  if (pc.surface !== phone.surface || inches(pc, phone) > 36
+      || cosine(pc.seatDirection, phone.seatDirection) < 0.866) return false;
+  const keys = [pc.key, phone.key, pc.surface, ...chairs.map(c => c.key)];
+  if (new Set(keys).size !== keys.length) return false;
+  const aligned = chairs.filter(c => inches(pc, c) <= 36
+    && cosine(pc.seatDirection, [c.x - pc.x, c.y - pc.y]) >= 0.92
+    && cosine(pc.seatDirection, c.seatDirection) >= 0.9);
+  return aligned.length === 1 && aligned[0].key === station && inches(phone, aligned[0]) <= 42;
+}
+
 const input = z.strictObject({
   room: id,
   station: id.describe("One work position or independent equipment group. Split adjacent seats."),
   kind: z.enum(["desk", "equipment"]),
   verified: z.boolean().describe("Verify membership from the equipment plan, counter, seat and service access. Proximity alone is insufficient."),
   evidence: id.describe("Reference for the physical group or the unresolved possibility."),
+  seatedRoughIn: seated.optional(),
   services: z.array(service).min(1).max(12)
 });
 
 type Service = z.infer<typeof service>;
 
-function calculate({ room, station, kind, verified, evidence, services }: z.infer<typeof input>) {
+function calculate({ room, station, kind, verified, evidence, services, seatedRoughIn: desk }: z.infer<typeof input>) {
+  if (desk && kind !== "desk") throw new Error("Seated evidence applies only to desks.");
   if (new Set(services.map(s => s.endpoint)).size !== services.length) {
     throw new Error("Resolve duplicate service IDs before grouping.");
   }
@@ -33,6 +79,8 @@ function calculate({ room, station, kind, verified, evidence, services }: z.infe
     basis: "documented" | "provisional";
     box?: string;
     refs?: string[];
+    surface?: string;
+    review?: string;
   }[] = [];
   const holds: { endpoint: string; reason: string; possibleAnchor?: string }[] = [];
   const ignored: string[] = [];
@@ -59,6 +107,11 @@ function calculate({ room, station, kind, verified, evidence, services }: z.infe
     }
   }
   for (const [box, members] of assigned) {
+    if (desk && (desk.phoneMount === "wall" || desk.policy === "separate" || desk.policy === "conflict")
+        && members.length > 1 && members.some(s => s.role === "phone")) {
+      for (const s of members) hold(s, "Resolve shared box assignment against phone mounting and owner instructions.");
+      continue;
+    }
     if (members.some(s => s.duty === "hold" || s.duty === "skip")) {
       for (const s of members) hold(s, "Resolve assignment and service conflict at this box.");
       continue;
@@ -71,14 +124,40 @@ function calculate({ room, station, kind, verified, evidence, services }: z.infe
     });
   }
 
-  // A phone, scanner or printer sharing a known work surface can still need
-  // its own box. Keep those service requests unresolved until confirmed.
+  // Only a supported computer and desk phone can share a provisional anchor.
   const ordinary = (s: Service) => ["computer", "phone", "printer", "scanner"].includes(s.role);
   const peers = services.filter(s => ordinary(s) && (s.duty !== "skip" || s.assignment));
   const seats = peers.filter(s => s.role === "computer");
-  const anchors = seats.length ? seats : peers.filter(s => s.role === "phone");
+  const phones = peers.filter(s => s.role === "phone");
+  const p = desk?.position;
+  const pc = seats[0], phone = phones[0];
+  const shared = p && seats.length === 1 && phones.length === 1
+    && desk.phoneMount === "desk" && (desk.policy === "owner_allows" || desk.policy === "project_example")
+    && pc.duty === "requested" && phone.duty === "requested" && open.includes(pc) && open.includes(phone)
+    && pc.endpoint === p.computer.key && phone.endpoint === p.phone.key && commonWorktop(p, station);
+  if (shared) {
+    boxes.push({
+      anchor: pc.endpoint, endpoints: [pc.endpoint, phone.endpoint], duty: "requested", basis: "provisional",
+      refs: [desk.ref], surface: p.computer.surface,
+      review: "Shared rough-in only. Confirm owner acceptance, pathway, capacity and individual connections."
+    });
+  }
+  const anchors = seats.length ? seats : phones;
   for (const s of open) {
-    if (kind !== "desk" || !ordinary(s) || peers.length === 1) {
+    if (shared && (s === pc || s === phone)) continue;
+    if (s.role === "phone" && desk && (desk.phoneMount === "wall" || desk.policy === "conflict")) {
+      hold(s, "Confirm separate phone mounting and service instructions.");
+    } else if (s.role === "phone" && desk?.policy === "separate") {
+      propose(s);
+    } else if (s.role === "phone" && desk && seats.length) {
+      if (desk.phoneMount !== "desk" || desk.policy === "unknown") {
+        hold(s, "Verify desk mounting and applicable local service evidence.");
+      } else if (!p || (p.pairing !== "candidate" && p.pairing !== "plan_only")) {
+        hold(s, "Resolve competing positions before proposing a shared rough-in.");
+      } else {
+        hold(s, "Check endpoint assignments, worktop, orientation and the unique seated position.");
+      }
+    } else if (kind !== "desk" || !ordinary(s) || peers.length === 1) {
       propose(s);
     } else if (anchors.length !== 1) {
       hold(s, "Confirm each work position and shared devices.");
@@ -99,5 +178,5 @@ function calculate({ room, station, kind, verified, evidence, services }: z.infe
 export const station = {
   input,
   calculate,
-  note: "Use after data_inventory. Check enlarged plans and elevations. Group one verified work position at a time. Keep each endpoint even when a common box seems plausible. For a desk, a computer or lone phone can anchor a proposal. Other devices need confirmation before sharing. Displays, monitoring and specialty services remain separate unless assigned explicitly. Hold means unresolved service. A box does not determine any port or cable count."
+  note: "Use after data_inventory. Check enlarged plans and elevations. Group one verified work position at a time. Keep each endpoint even when a common box seems plausible. For a desk, a computer or lone phone can anchor a proposal. For seatedRoughIn include local sharing evidence, matching endpoint IDs, a common worktop and all task chairs. Use each seat once. A shared proposal covers rough-in only. Other devices need confirmation before sharing. Displays, monitoring and specialty services remain separate unless assigned explicitly. Hold means unresolved service. A box does not determine any port or cable count."
 };

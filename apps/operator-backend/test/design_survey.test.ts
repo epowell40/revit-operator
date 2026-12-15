@@ -19,6 +19,8 @@ const zone={...survey,step:"zone_rooms",floor_number:2};
 const openings={...base,step:"openings",room_ids:[111],element_ids:[7],anchor_id:31};
 const section={...base,step:"section",element_ids:[7,8],origin_ft:[-1.2,6,12],inward:[.6,-.8]};
 
+const mount={...section,step:"mount_face",width_in:4.5,height_in:5,clear_below_in:[46,2,3]};
+
 test("a current executor exposes room measurements on design requests only",()=>{
   for(const request of ["Design nurse call.","Lay out data outlets.","Propose thermal zones."]) {
     assert.ok(desktopNativeModelTools([tool,executor],request).some(t=>t.name==="native__"+tool.name),request);
@@ -33,7 +35,7 @@ test("bounded design survey compiles to ordinary read requests with no user sour
   const advertised=ajv.compile(tool.inputSchema);
   for (const target_revit_year of ["2023","2024","2025","2026","2027"])
     for (const shape of [{step:"sources"},base,survey,{...survey,focus:"call"},{...survey,element_ids:[18]},
-      {...survey,focus:"data"},openings,{...base,step:"openings",room_ids:[111],element_ids:[7],inward:[1,0]},zone,{...zone,series:33,page:2,pages:2},section]) {
+      {...survey,focus:"data"},openings,{...base,step:"openings",room_ids:[111],element_ids:[7],inward:[1,0]},zone,{...zone,series:33,page:2,pages:2},section,mount,{...mount,clear_below_in:undefined}]) {
       const args={...shape,target_revit_year};
       assert.ok(advertised(args),JSON.stringify(advertised.errors));
       const read=expandDesignSurvey(args);
@@ -53,6 +55,9 @@ test("bounded design survey compiles to ordinary read requests with no user sour
   for(const term of ["GetSymbolGeometry","GetEdgesAsCurveLoops","frame.BasisY","roomAt6in","Inside(room","face","geometryGaps"])
     assert.ok(face.includes(term),term);
   assert.doesNotMatch(face,/\.Volume|\.Take\(/);
+  const patch=expandDesignSurvey(mount).source;
+  for(const term of ["GetInstanceGeometry","Triangulate","mesh.get_Triangle","Drop=46d","PathWidth=2d","PathDepth=3d","candidates","surfaceIn","belowHits","hold"])
+    assert.ok(patch.includes(term));
   const sec=expandDesignSurvey(section).source;
   for (const term of ["GetInstanceGeometry","Triangulate","map.OfPoint","vertices","geometryGaps","CrossProduct"])
     assert.ok(sec.includes(term),term);
@@ -67,6 +72,9 @@ test("reject scope and geometry substitutions before native admission",()=>{
     {...zone,floor_number:undefined},{...zone,series:1,page:2},{...zone,series:1,pages:2,page:3},
     {...openings,anchor_id:7},{...openings,anchor_id:undefined},{...openings,anchor_id:undefined,inward:[0,0]},
     {...openings,room_ids:[2,5]},{...openings,element_ids:[7,9]},{...openings,inward:[1,0]},
+    {...mount,reach_in:25},{...mount,offset:0},{...mount,height_in:undefined},{...mount,width_in:49},
+    {...mount,clear_below_in:[1,1]},{...mount,inward:[1,1]},{...mount,clear_below_in:[12,2,NaN]},
+    {...mount,clear_below_in:[0,1,2]},{...section,clear_below_in:[6,6,6]},
     {...section,element_ids:[1,1]},{...section,element_ids:[1,2,3,4,5,6,7,8,9]},
     {...section,element_ids:undefined},{...section,inward:[0,0]},{...section,inward:[0,2]},
     {...section,origin_ft:[1,2,NaN]}, {...section,reach_in:-1}, {...section,width_in:181}])
@@ -128,4 +136,17 @@ test("a retained packet cannot overwrite settings, replace the source or cross f
       assert.throws(()=>spaceInventory("call_inventory",{...packet,...patch}));
   assert.throws(()=>spaceInventory("call_plan",packet));
   assert.throws(()=>spaceInventory("data_inventory",{...packet,focus:"data",instances:[]}));
+});
+test("closed shell recovers the plan only. It cannot attribute a missing boundary to any host",()=>{
+  const r={...packet.rooms[0],footprintSource:"closed_shell",edgeOwners:[[-1,-1,-1,-1]]};
+  const read=(patch:object)=>spaceInventory("call_inventory",{...packet,rooms:[{...r,...patch},packet.rooms[1]]});
+  assert.deepEqual(read({}).context.withoutEdgeOwners,["43:1"]);
+  assert.throws(()=>read({edgeOwners:[[1,-1,-1,-1]]}));
+  assert.throws(()=>read({edgeOwners:[[-1,-1,[2,3],-1]]}));
+  assert.throws(()=>read({footprintSource:"bridged"}));
+  for(const step of [zone,survey]){
+    const src=expandDesignSurvey(step).source;
+    for(const term of ["room.ClosedShell","GetEdgesAsCurveLoops","bottom!=null","SameArea(bottom.Area,room.Area)",
+      "areas[main]-areas.Sum()","ShortCurveTolerance","1.0/384.0","last.DistanceTo(first)>join","closed_shell"])assert.ok(src.includes(term));
+  }
 });

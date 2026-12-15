@@ -179,6 +179,17 @@ test("design reads reject substitutions and keep complete split surveys on one r
   const result:any=analyzeDesignInput(args,()=>both);
   const whole:any=analyzeDesignInput({method,readOperationId:"one"},()=>both);
   assert.deepEqual(result.rows,whole.rows);
+  const later:any=analyzeDesignInput({...args,resultOffset:1},()=>both);
+  assert.equal(later.rows[0].offset,1);
+  assert.deepEqual(later.rows[0].rows,whole.rows[0].rows.slice(1));
+  const single:any=analyzeDesignInput({method,readOperationId:"one",resultOffset:1},()=>both);
+  assert.deepEqual(single.rows,later.rows);
+  for (const resultOffset of [-1,"0",0.1,NaN,undefined,null,256,4096])
+    assert.throws(()=>analyzeDesignInput({...args,resultOffset},()=>both));
+  for(const p of [{...packet,shared:{...packet.shared,offset:0}},{...packet,items:[{rooms,offset:0}]}]){
+    const withOffset=read(initial(),"locked",[apiA],{output:JSON.stringify(p)});
+    assert.throws(()=>analyzeDesignInput({method,readOperationId:"locked",resultOffset:1},()=>withOffset));
+  }
   assert.equal(JSON.stringify(result).includes("native-session"),false);
   assert.deepEqual(original,both);
   for(const bad of [
@@ -305,6 +316,9 @@ test("registered supply paths can cross packet boundaries and cannot splice surv
   });
   const pieces={method,readOperationIds:["up","down"]};
   const result:any=analyzeDesignInput(pieces,()=>readPair());
+  const continued:any=analyzeDesignInput({...pieces,resultOffset:1},()=>readPair());
+  assert.equal(continued.rows[0].offset,1);
+  assert.deepEqual(continued.rows[0].rows,result.rows[0].rows.slice(1));
   assert.deepEqual(result.rows,(analyzeDesignInput({method,readOperationId:"unit"},()=>whole) as any).rows);
   for (const bad of [{items:[{nodes:[up]}]},{series:"other"}, {pages:3}, {shared:{}}, {items:[{rooms:[down]}]}])
     assert.throws(()=>analyzeDesignInput(pieces,()=>readPair(bad)));
@@ -323,6 +337,7 @@ test("retained room context can inform only a matching inventory through a valid
   const a:any=analyzeDesignInput(q,()=>survey);
   assert.equal(a.rows[0].endpoint,"14:71");
   assert.equal(a.context.screened,6);
+  assert.throws(()=>analyzeDesignInput({...q,resultOffset:0},()=>survey));
   assert.equal(a.readOperationId,"space");
   for(const method of ["call_inventory","zone_layout","data_rough_in"])assert.throws(()=>analyzeDesignInput({...q,method},()=>survey));
   assert.throws(()=>analyzeDesignInput({...q,items:[]},()=>survey));

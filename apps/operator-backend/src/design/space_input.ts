@@ -10,9 +10,11 @@ const xy=z.tuple([xyz,xyz]);
 const tuple=z.tuple([xyz,xyz,xyz]);
 const room=z.strictObject({
   id:key, number:text(80), name:text(80).min(1), department:text(80), areaSqFt:z.number().positive(),
+  footprintSource:z.literal("closed_shell").optional(),
   ringsFt:z.array(z.array(xy).min(3).max(384)).min(1).max(12),
   edgeOwners:z.array(z.array(z.union([z.int(),z.tuple([key,key])])).min(3).max(384)).min(1).max(12)
-}).refine(r=>r.ringsFt.length===r.edgeOwners.length && r.ringsFt.every((loop,i)=>loop.length===r.edgeOwners[i].length));
+}).refine(r=>(!r.footprintSource || r.edgeOwners.every(edges=>edges.every(k=>k===-1))) &&
+  r.ringsFt.length===r.edgeOwners.length && r.ringsFt.every((loop,i)=>loop.length===r.edgeOwners[i].length));
 const instance=z.strictObject({
   id:key, type:key, category:text(96).min(1), label:text(300).min(1), description:text(240),
   sizeInSourceFt:tuple.nullable().optional(),
@@ -42,8 +44,9 @@ export function spaceInventory(method:string, value:unknown) {
   const context={
     source:s.source, level:s.level, phase:s.phase, floorFt:s.floorFt, focus:s.focus, restricted:s.restricted,
     excluded:s.excluded, screened:s.screened, outside:s.outside,
+    withoutEdgeOwners:s.rooms.filter(r=>r.footprintSource==="closed_shell").map(r=>id(r.id)),
     centerOnly:s.instances.filter(e=>!e.position).map(e=>id(e.id)),
-    limits:"Selected room bounds only. Focus uses family names, categories and room probes. Check omissions, center proxies, duplicates, host and other links. No service or mounting is verified."
+    limits:"Selected room bounds only. Focus uses family names, categories and room probes. Check omissions, center proxies, duplicates, host and other links. Closed shell footprints lack edge owners. No service or mounting is verified."
   };
   if (method==="call_inventory" && s.focus!=="data") {
     const items=s.instances.map(e=>{

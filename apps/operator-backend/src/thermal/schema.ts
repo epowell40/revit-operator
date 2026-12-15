@@ -15,6 +15,7 @@ export const use = z.enum([
 export type Use = z.output<typeof use>;
 const room = z.strictObject({
   id:key, name:key, loops,
+  footprintSource:z.literal("closed_shell").optional().describe("Room solid footprint only. Verify facade separately."),
   use:use.optional().describe("Override ambiguous room use only from project evidence."),
   department:key.optional(), ahu:key.optional(), smoke:key.optional(),
   exposure:z.array(z.number().min(0).max(360)).max(16).optional()
