@@ -55,7 +55,17 @@ export function observe(n: BalancingNode, evidence?: BalancingEvidence): Observa
   }
 }
 
-export type Clause = "face" | "singleUnit" | "required" | "review";
+// A volume-adjustable rated accessory can be specified for balancing. The
+// wording establishes intent only. Never infer a balancing function from a
+// fire rating, a fusible link alone, an accessory list, or a product name.
+export function combinedVolumeOption(text?: string | null): boolean {
+  if (!text) return false;
+  const s = words(text);
+  if (qualification.test(s) || /\b(?:REPLACE|REMOVE|EXISTING|DELETE|EXCLUDED|OMITTED|LESS|NONE|ONLY|INSTEAD|ISOLATION|ACTUATED|MOTORI[ZS]ED|AUTOMATIC|SMOKE|ALSO|AND)\b/.test(s)) return false;
+  return /\b(?:FUSIBLE VOLUME ADJUSTMENT CONTROL|VOLUME ADJUST[AI]BLE (?:FUSIBLE )?LINK (?:FIRE |RADIATION )?DAMPER|(?:FIRE|RADIATION) DAMPER WITH (?:A )?VOLUME ADJUST[AI]BLE (?:FUSIBLE )?LINK)\b/.test(s);
+}
+
+export type Clause = "option" | "face" | "singleUnit" | "required" | "review";
 const face = /\b(?:OBD|OPPOSED BLADE DAMPER|FACE ADJUSTABLE DAMPER|FACE ADJUSTED DAMPER|DAMPER ADJUSTABLE (?:AT|FROM) (?:THE )?FACE)\b/;
 export function integralHint(n: BalancingNode): boolean {
   // A type can mention an adjustable link or a combined safety device.
@@ -69,6 +79,7 @@ export function integralHint(n: BalancingNode): boolean {
 
 function clause(text: string): Clause {
   const s = words(text);
+  if (combinedVolumeOption(text)) return "option";
   if (face.test(s)) {
     if (qualification.test(s) || notBalancing.test(s) || /\b(?:REPLACE|REMOVE|EXISTING|IN DUCT|BRANCH DAMPER|ALSO|AND|IN ADDITION|MBD|MVD|MANUAL BALANCING)\b/.test(s)) return "review";
     return "face";

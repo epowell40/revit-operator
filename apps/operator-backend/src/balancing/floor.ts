@@ -142,14 +142,18 @@ function calculate(cfg:Floor){
     sameBoundary.set(key,(sameBoundary.get(key)??0)+1);
   }
   const recurring=[...sameBoundary].filter(([,n])=>n>1).sort(([a,x],[b,y])=>y-x||a-b);
-  const priority=[...groups.propose,...evidenceHolds,...upstreamHolds];
+  const options=groups.hold.filter(t=>t.volumeOption);
+  // Include the option even on a disconnected run. Preserve disjoint
+  // primary counts and do not bury the schedule question on a later page.
+  const heldByPriority=[...options,...evidenceHolds.filter(t=>!t.volumeOption),...upstreamHolds.filter(t=>!t.volumeOption)];
+  const priority=[...groups.propose,...heldByPriority];
   const detail=cfg.report==="all"?results:priority;
   const start=cfg.start??0;
   if(start>detail.length)throw Error("Resume at the returned next start for the same report.");
   const cases=detail.slice(start,start+12).map(t=>({
     terminal:t.terminalId,typeId:index.get(t.terminalId)!.typeId,provision:t.provision,status:t.status,
     typeRemarks:index.get(t.terminalId)!.remark||undefined,reason:t.reason,boundary:t.boundary,manualIds:t.manualIds.slice(0,8),manualCount:t.manualCount,
-    nextCheck:t.nextCheck,checkSegment:t.suggestion?.segmentId
+    nextCheck:t.nextCheck,volumeOption:t.volumeOption,checkSegment:t.suggestion?.segmentId
   }));
   const next=base.offset+base.selected;
   const manuals=groups.local.flatMap(r=>r.manualIds);
@@ -165,7 +169,12 @@ function calculate(cfg:Floor){
       alreadyLocal:groups.local.filter(t=>!t.routeComplete).length,held:upstreamHolds.length,
       repeatedBoundaries:recurring.length,mostFrequent:recurring.slice(0,6).map(([id,devices])=>({id,devices}))
     },
-    missingIds:ids(groups.propose),heldIds:ids(groups.hold),otherHolds:ids(evidenceHolds),
+    volumeOptions:options.length?{
+      total:options.length,fromScopedNote:options.filter(t=>t.volumeOption==="scoped_note").length,
+      incompleteRoutes:options.filter(t=>!t.routeComplete).length,ids:ids(options),
+      basis:"Inside heldIds. Verify the exact schedule option, inlet and module before crediting a volume control. Preserve upstream breaks independently."
+    }:undefined,
+    missingIds:ids(groups.propose),heldIds:ids(heldByPriority),otherHolds:ids(evidenceHolds),
     unusedTypes:[...catalog.keys()].filter(k=>!seen.has(k)),
     report:cfg.report??"priority",start,next:start+cases.length<detail.length?start+cases.length:null,cases,
     scope:"Summary covers this entire selection. next pages detail only. nextOffset continues inventory. Count OBD plus manual once. Upstream counts overlap the local and held groups. Check unlocated devices. Check missingIds with air_branch, and otherHolds (a subset of heldIds with complete routes) against project evidence. Group open paths and conflicts by cause. Verify fit and access before editing."

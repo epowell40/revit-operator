@@ -117,3 +117,34 @@ test("a floor review identifies local overlap and prioritizes decisions that bra
   assert.match(guidance,/missingIds/);
   assert.match(guidance,/truncated trace/);
 });
+
+test("a scheduled combination option stays inside holds alongside an independent break",()=>{
+  const text="Volume adjustable link fire damper";
+  const ctx={confirmedTypes:known,readFaceRemarks:true,notes:[{terminalIds:[13],ref:"Specific schedule row",text}]};
+  const report=run(example(text),ctx);
+  assert.deepEqual(report.volumeOptions.ids,[13,14]);
+  assert.equal(report.volumeOptions.fromScopedNote,1);
+  assert.equal(report.volumeOptions.total,2);
+  assert.equal(report.volumeOptions.incompleteRoutes,1);
+  assert.deepEqual(report.missingIds,[]);
+  assert.deepEqual(report.otherHolds,[13]);
+  assert.deepEqual(report.heldIds,[13,14]);
+  assert.equal(report.summary.oneDevice,1);
+  assert.equal(report.summary.local,2);
+  assert.equal(report.summary.unresolved,2);
+  assert.equal(report.summary.incompleteRoutes,2);
+  assert.deepEqual(report.cases.map((t:any)=>[t.terminal,t.volumeOption,t.nextCheck]),
+    [[13,"scoped_note","device_or_note"],[14,"type_remark","upstream"]]);
+  const raw=run(example("Fire rated device with fusible link"));
+  assert.equal(raw.volumeOptions,undefined);
+  assert.deepEqual(raw.missingIds,[13]);
+});
+
+test("the selection checklist keeps priority page order when a later hold has option evidence",()=>{
+  const report=run(example(),{confirmedTypes:known,notes:[{
+    terminalIds:[14],ref:"Terminal-specific row",text:"Fusible volume adjustment control"
+  }]});
+  assert.deepEqual(report.heldIds,[14,12]);
+  assert.deepEqual(report.cases.map((t:any)=>t.terminal),[...report.missingIds,...report.heldIds]);
+  assert.equal(new Set(report.heldIds).size,report.summary.unresolved);
+});

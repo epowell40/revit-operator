@@ -1,4 +1,4 @@
-import { integralHint, notesFor, observe, terminalUnit, type Observation } from "./evidence.js";
+import { combinedVolumeOption, integralHint, notesFor, observe, terminalUnit, type Observation } from "./evidence.js";
 import { balancingInput, type BalancingInput, type BalancingEvidence, type BalancingPort } from "./schema.js";
 import { Network, type Trace } from "./trace.js";
 
@@ -59,14 +59,22 @@ export function evaluateTerminal(input: BalancingInput, network: Network, termin
   const atSplit = trace.junctions.map(n => observe(n, evidence.get(n.id))).find(q => q && q.role !== "other");
   const notes = notesFor(input, terminalId);
   const clauses = new Set(notes.map(n => n.clause));
-  const conflict = clauses.has("review") || clauses.has("face") && clauses.has("required");
   const face = clauses.has("face");
+  const specified = clauses.has("option");
+  const indicated = combinedVolumeOption(terminal?.typeRemarks);
+  // A generic OBD paraphrase cannot turn an adjustable-link remark into
+  // evidence of a different device. Reconcile the actual rows first.
+  const conflict = clauses.has("review") || face && (clauses.has("required") || indicated || specified)
+    || specified && clauses.has("required");
   const citedSingle = clauses.has("singleUnit");
   const policy = input.singleUnitPolicy ?? "one_device";
   const required = clauses.has("required") || policy==="require_damper";
   const single = policy==="one_device" || citedSingle;
   const unit = boundary.kind==="equipment" && terminalUnit(network.nodes.get(boundary.id)!);
   const hinted = terminal && integralHint(terminal);
+  const volumeOption = !conflict && !required && !terminal?.incomplete && terminal?.kind === "terminal"
+    ? specified ? "scoped_note" : indicated ? "type_remark" : undefined
+    : undefined;
   let status: Status, reason: string;
   let suggestion: Suggestion | undefined;
   if (terminal?.kind !== "terminal") {
@@ -96,7 +104,10 @@ export function evaluateTerminal(input: BalancingInput, network: Network, termin
   } else if (single && boundary.kind === "equipment" && !trace.singleOutlet && !required && (unit || citedSingle)) {
     status = "uncertain";
     reason = "Confirm the terminal unit serves just one air device. Check flow and every unit port.";
-  } else if (uncertain || hinted || atSplit) {
+  } else if (volumeOption) {
+    status = "uncertain";
+    reason = "A volume control is indicated. Check the exact option, inlet, module and adjustment access before adding or crediting hardware.";
+  } else if (uncertain || hinted || atSplit || specified) {
     status = "uncertain";
     reason = hinted ? "Verify the indicated adjustment or face option against the exact type and schedule. A safety function alone cannot establish balancing."
       : atSplit ? "Confirm which junction leg the component serves" : "Resolve possible existing balancing device";
@@ -121,7 +132,7 @@ export function evaluateTerminal(input: BalancingInput, network: Network, termin
   const provision = connectedManual ? faceNote ? "manual_and_face" : "manual"
     : faceNote ? "face" : status === "exception" ? "exception" : "unresolved";
   const nextCheck = status === "missing" ? trace.singleOutlet && !required ? "single_outlet_detail" : "dedicated_run"
-    : !complete ? "upstream" : provision === "manual_and_face" || conflict || uncertain || manualIds.length > 1
+    : !complete ? "upstream" : provision === "manual_and_face" || conflict || uncertain || hinted || volumeOption || manualIds.length > 1
       ? "device_or_note" : undefined;
   const shown = [...observations].sort((a,b) => Number(a.role === "other") - Number(b.role === "other")).slice(0, 4);
   const preferred = trace.segments.at(-1);
@@ -129,6 +140,7 @@ export function evaluateTerminal(input: BalancingInput, network: Network, termin
   return {
     terminalId, status, quantity: status === "uncertain" ? null : status === "missing" ? 1 : 0,
     reason, boundary, routeComplete: complete, provision, nextCheck,
+    volumeOption: provision === "unresolved" && !manualIds.length ? volumeOption : undefined,
     terminalUnitBalance: status==="exception" ? {id:boundary.id,basis:citedSingle?"scoped_note":"one_device"} : undefined,
     path: path.length <= 24 ? path : [...path.slice(0, 12), ...path.slice(-12)],
     pathOmitted: path.length > 24 ? path.length - 24 : undefined,
@@ -195,5 +207,5 @@ export function guidance(request: string): string {
   const provision = /\b(?:for (?:manual |individual )?balancing|balancing (?:provisions?|coverage|means|device[s]?|check[s]?)|(?:be|are|is) (?:individually |manually )?balanced)\b/.test(s)
     && !/\b(?:hydronic|water|valves?|piping|plumbing|reports?|cfm totals?)\b/.test(s);
   if (!task || !specific && !(outlets && !unrelated && (provision || /\bdampers?\b/.test(s)))) return "";
-  return "For floor-wide balancing, start with operator_survey_design air_floor. Reuse all ordered reads in operator_design_study air_floor. Check the total and unlocated devices. The summary already traces every selected device. nextOffset continues the inventory. next pages detail via shared.start on the same reads. Group recurring holds. For a count and placement review, check the specific missingIds and any disputed provisions. Stop once candidate legs and applicable notes are checked and holds explained. For selected air devices, page air_devices with offset and limit. Select one to six element_ids for air_branch and read every page starting at 1. Send the ordered readOperationId or readOperationIds to operator_design_study air_balance with optional shared notes, evidence and criteria. Trace reciprocal HVAC connector IDs from the selected terminals to equipment or a true shared branch. Read applicable plan leaders, schedule rows and details. Check takeoff-integrated devices and separate fire, smoke, control and backdraft dampers. Scope each face damper note to the exact devices. Reuse a verified type only via shared.confirmedTypes with source, typeId, role and ref. Count local provision once even with an additional face note. The terminal unit balances a single proven air device by default. Verify unit ports and project overrides. Use shared.singleUnitPolicy note_only or require_damper if applicable. Never borrow a shared trunk damper. Extend a truncated trace when new data could resolve it. Group actual breaks and conflicts separately. Avoid retracing settled branches or identical open ports. For a round family check round_profile across nominal sizes. Group repeated model geometry or loss-method concerns by type. Before interpreting collisions, confirm an overlarge cylinder is intentional. For round rigid candidates, use inline_examples with a verified manual type, then inline_fit to compare offsets and roll relative to a specific installation. Check flow, loss method and nearby tags. Verify rigid length, setbacks, access_path and the proposed center before any edit.";
+  return "For floor-wide balancing, start with operator_survey_design air_floor. Reuse all ordered reads in operator_design_study air_floor. Check the total and unlocated devices. The summary already traces every selected device. nextOffset continues the inventory. next pages detail via shared.start on the same reads. Group recurring holds. For a count and placement review, check the specific missingIds and any disputed provisions. Stop once candidate legs and applicable notes are checked and holds explained. For selected air devices, page air_devices with offset and limit. Select one to six element_ids for air_branch and read every page starting at 1. Send the ordered readOperationId or readOperationIds to operator_design_study air_balance with optional shared notes, evidence and criteria. Trace reciprocal HVAC connector IDs from the selected terminals to equipment or a true shared branch. Read applicable plan leaders, schedule rows and details. Check takeoff-integrated devices and separate fire, smoke, control and backdraft dampers. Scope each face damper note to the exact devices. Preserve actual note wording. Report volumeOptions inside holds. Check adjustable links against the applicable schedule and manufacturer option, module and inlet. State intent separately from fit. Never rewrite an option as OBD or count a rated device by name. Reuse a verified type only via shared.confirmedTypes with source, typeId, role and ref. Count local provision once even with an additional face note. The terminal unit balances a single proven air device by default. Verify unit ports and project overrides. Use shared.singleUnitPolicy note_only or require_damper if applicable. Never borrow a shared trunk damper. Extend a truncated trace when new data could resolve it. Group actual breaks and conflicts separately. Avoid retracing settled branches or identical open ports. For a round family check round_profile across nominal sizes. Group repeated model geometry or loss-method concerns by type. Before interpreting collisions, confirm an overlarge cylinder is intentional. For round rigid candidates, use inline_examples with a verified manual type, then inline_fit to compare offsets and roll relative to a specific installation. Check flow, loss method and nearby tags. Verify rigid length, setbacks, access_path and the proposed center before any edit.";
 }

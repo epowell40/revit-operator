@@ -377,3 +377,33 @@ test("exhaust valve on a single verified air device and negative equipment and s
   assert.equal(b.one().status,"missing");
   assert.equal(b.one().nextCheck,"dedicated_run");
 });
+
+test("manual volume adjustment on a rated assembly needs option evidence and cannot be relabelled OBD",()=>{
+  const g=branch();
+  for(const wording of ["Volume adjustable link fire damper","VOLUME ADJUSTIBLE LINK FIRE DAMPER",
+     "Fusible volume adjustment control","Radiation damper with a volume adjustable fusible link"]){
+    const t=g.one({notes:[note(wording)]});
+    assert.equal(t.status,"uncertain");
+    assert.equal(t.volumeOption,"scoped_note");
+    assert.equal(t.provision,"unresolved");
+    assert.equal(t.nextCheck,"device_or_note");
+    assert.equal(t.quantity,null);
+  }
+  for(const msg of ["Fusible link","Fire damper","No volume adjustable link fire damper",
+      "Fusible volume adjustment control optional","Volume adjustable link fire damper where indicated",
+      "Automatic volume adjustable link damper","Replace existing volume adjustable link fire damper"]){
+    const t=g.one({notes:[note(msg)]});
+    assert.equal(t.volumeOption,undefined);
+    assert.equal(t.provision,"unresolved");
+  }
+  g.node(1).typeRemarks="Volume adjustable link fire damper";
+  assert.equal(g.one().volumeOption,"type_remark");
+  const conflict=g.one({notes:[note("OBD")]});
+  assert.equal(conflict.status,"uncertain");
+  assert.equal(conflict.volumeOption,undefined);
+  assert.equal(conflict.provision,"unresolved");
+  assert.equal(g.run().terminals[1].status,"missing");
+  g.node(4,"accessory","Manual volume damper");
+  assert.equal(g.one().provision,"manual");
+  assert.equal(g.one().volumeOption,undefined);
+});
