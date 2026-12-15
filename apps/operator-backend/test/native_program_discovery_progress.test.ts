@@ -369,3 +369,28 @@ test("retained room context can inform only a matching inventory through a valid
   stale.input_invalidated_operation_ids=["space"];
   assert.throws(()=>analyzeDesignInput(q,()=>stale));
 }));
+
+test("a retained enclosing shell follows the room packets on the same revision only",()=>workspace(()=>{
+  const method="zone_layout", common={schema:"operator.design-input.v1",method,shared:{floor:"1"},
+    series:"2:3:4:5",pages:2,floorFt:0};
+  const rooms=[{id:"2:8",name:"Exam",loops:[[6,6,10,6,10,10,6,10]]}];
+  const facade={part:1,parts:1,scope:[8],count:4,shell:7,shellPhase:2,gaps:0,checked:true,runs:[
+    [1,1,0,1,0,0,22,0,1,0,10,0],[1,2,0,1,22,0,22,22,1,0,10,0],
+    [1,3,0,1,22,22,0,22,1,0,10,0],[1,4,0,1,0,22,0,0,1,0,10,0]
+  ]};
+  const one={...common,page:1,items:[{rooms}]};
+  const first=read(initial(),"rooms",[apiA],{output:JSON.stringify(one)});
+  const second=(patch={})=>read(first,"shell",[apiA],{output:JSON.stringify({...common,page:2,items:[{facade}],...patch})});
+  const args={method,readOperationIds:["rooms","shell"]};
+  const design:any=analyzeDesignInput(args,()=>second());
+  assert.equal(design.rows[0].stats.unknownExposure,0);
+  assert.equal(design.facade.interior,1);
+  assert.deepEqual(design.rows[0].rows[0].faces,[]);
+  for(const p of [{floorFt:12},{floorFt:undefined},{series:"2:3:14:5"},{items:[{facade,rooms}]},
+    {shared:{floor:"2"}},{items:[{facade:{...facade,exposure:[]}}]}])
+    assert.throws(()=>analyzeDesignInput(args,()=>second(p)));
+  const stale=structuredClone(second());
+  stale.input_invalidated_operation_ids=["rooms"];
+  assert.throws(()=>analyzeDesignInput(args,()=>stale));
+  assert.throws(()=>analyzeDesignInput({method,readOperationId:"shell"},()=>second()));
+}));

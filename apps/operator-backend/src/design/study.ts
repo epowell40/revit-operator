@@ -15,7 +15,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use the exact operation ID of an operator_survey_design room_context read for call_inventory or data_inventory, or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace). Use the exact operation ID of an operator_survey_design room_context read for call_inventory or data_inventory, or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {

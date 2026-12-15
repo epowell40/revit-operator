@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
 import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_program_result_presentation_v2.js";
+import { joinEnvelope } from "../design/envelope_input.js";
 import { catalogFromRooms, spaceInventory } from "../design/space_input.js";
 import { analyzeDesignStudy } from "../design/study.js";
 
@@ -40,26 +41,40 @@ function readParts(snapshot:AssignmentSnapshotV2, method:"zone_layout"|"zone_tra
   let series:string|undefined, shared:Row|undefined;
   const seen=new Set<string>();
   const records:Row[]=[];
+  const envelope:unknown[]=[];
+  let floorFt:unknown;
   const raw=retainedNativeReadBatchV2(snapshot,ids);
   if (!raw) throw Error(incomplete);
   for (const [i,text] of raw.entries()) {
     const part=packet(method,parseRead(text));
-    const rows=Array.isArray(part.items) && part.items.length===1 && record(part.items[0]) &&
-      Object.keys(part.items[0]).length===1 ? part.items[0][key] : null;
-    if (Object.keys(part).some(k=>!["method","items","shared","series","page","pages"].includes(k)) ||
-        !record(part.shared) || !Array.isArray(rows) || !rows.length ||
+    const item=Array.isArray(part.items) && part.items.length===1 && record(part.items[0]) &&
+      Object.keys(part.items[0]).length===1 ? part.items[0] : null;
+    if (Object.keys(part).some(k=>!["method","items","shared","series","page","pages"].includes(k)
+            && !(method==="zone_layout"&&k==="floorFt")) || !item || !record(part.shared) ||
+        part.floorFt!==undefined && (typeof part.floorFt!=="number" || !Number.isFinite(part.floorFt)) ||
         part.page !== i+1 || part.pages !== ids.length ||
         typeof part.series !== "string" || !part.series.trim() || part.series.length > 100 ||
-        i>0 && (part.series!==series || !isDeepStrictEqual(part.shared,shared))) throw Error(incomplete);
+        i>0 && (part.series!==series || part.floorFt!==floorFt || !isDeepStrictEqual(part.shared,shared))) throw Error(incomplete);
     series=part.series;
     shared=part.shared;
+    floorFt=part.floorFt;
+    if(method==="zone_layout" && Object.hasOwn(item,"facade") && records.length){
+      envelope.push(item.facade);
+      continue;
+    }
+    const rows=item[key];
+    if (!Array.isArray(rows) || !rows.length || envelope.length)throw Error(incomplete);
     for (const row of rows) {
       if (!record(row) || typeof row.id!=="string" || seen.has(row.id.trim())) throw Error(incomplete);
       seen.add(row.id.trim());
       records.push(row);
     }
   }
-  return {method,shared,items:[{[key]:records}]};
+  if(envelope.length && shared && series) {
+    const {rooms,facade}=joinEnvelope(series,floorFt,shared,records,envelope);
+    return {input:{method,shared,items:[{rooms}]},facade};
+  }
+  return {input:{method,shared,items:[{[key]:records}]}};
 }
 
 // Only a result cursor may change. Never patch rooms, evidence or settings,
@@ -98,7 +113,8 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   if (!snapshot) throw Error(missing);
   if (Object.hasOwn(args,"readOperationIds")) {
     if (method!=="zone_layout" && method!=="zone_trace") throw Error(incomplete);
-    return {...analyzePage(readParts(snapshot,method,readOperationIds),offset),readOperationIds};
+    const {input,facade}=readParts(snapshot,method,readOperationIds);
+    return {...analyzePage(input,offset),...(facade?{facade}:{}),readOperationIds};
   }
   if (!validId(readOperationId)) throw Error(missing);
   const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));

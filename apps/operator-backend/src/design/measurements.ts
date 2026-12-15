@@ -1,3 +1,4 @@
+import { facadeBody } from "./facade.js";
 import { mountFaceBody } from "./mount_face.js";
 import type { DesignSurveyQuery } from "./survey.js";
 
@@ -49,6 +50,10 @@ public static class OperatorDesignSurvey {
     return text.Length>30000?"Survey too large. Reduce rooms or element_ids, or read fewer bodies. No complete packet.":text;
   }
 `;
+}
+
+export function facadeProgram(q:DesignSurveyQuery){
+  return preamble(q)+facadeBody(q);
 }
 
 export function roomProgram(q:DesignSurveyQuery){
@@ -265,7 +270,7 @@ export function roomProgram(q:DesignSurveyQuery){
     }
     if(Step=="zone_rooms"){
       return Bound("{\"schema\":\"operator.design-input.v1\",\"method\":\"zone_layout\","+
-        ${q.pages?`"\\"series\\":\\"${q.source}:${q.level}:${q.phase}:${q.series}\\",\\"page\\":${q.page},\\"pages\\":${q.pages},"+`:""}
+        ${q.pages?`"\\"series\\":\\"${q.source}:${q.level}:${q.phase}:${q.series}\\",\\"page\\":${q.page},\\"pages\\":${q.pages},\\"floorFt\\":"+N(map.OfPoint(new XYZ(0,0,level.ProjectElevation)).Z)+","+`:""}
         "\"shared\":{\"floor\":\"${q.floor_number??0}\"},\"items\":[{\"rooms\":"+List(rows)+"}]}");
     }
     if(filters.Count!=rows.Count)return "Missing room bounds.";

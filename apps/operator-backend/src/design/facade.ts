@@ -1,0 +1,157 @@
+import type { DesignSurveyQuery } from "./survey.js";
+
+// Compact transport for measured wall runs. Transform each endpoint with the
+// actual link instance (including a nested link exposed in the host).
+export function facadeBody(q:DesignSurveyQuery){
+  return String.raw`
+  const long Shell=${q.shell_source??-1}L, ShellPhase=${q.shell_phase??-1}L;
+  const int Pages=${q.pages}, Page=${q.page}, Parts=${q.envelope_parts??1};
+  static bool Upright(Transform t){
+    return t.BasisZ.DistanceTo(XYZ.BasisZ)<.000001&&Math.Abs(t.Scale-1)<.000001;
+  }
+  static HashSet<long> Mapped(Document host,long source,long phase){
+    var ids=new HashSet<long>();
+    if(source==0){ids.Add(phase);return ids;}
+    var inst=host.GetElement(Id(source)) as RevitLinkInstance;
+    if(inst==null||inst.DesignOption!=null||inst.GetLinkDocument()==null)return ids;
+    var link=host.GetElement(inst.GetTypeId()) as RevitLinkType;
+    if(link==null)return ids;
+    foreach(var pair in link.GetPhaseMap())
+      if(Key(pair.Value)==phase)ids.Add(Key(pair.Key));
+    return ids;
+  }
+  // One bounded section at +4 ft and lower wall/sill witnesses. Straight
+  // source-axis extents are measured from the wall box. Never project an
+  // oblique or curved curtain's enclosing box as a flat facade.
+  static void AddRun(Transform t,int slot,long id,int segment,int kind,XYZ a,XYZ b,
+    double width,double bottom,double top,long parent,
+    List<Tuple<XYZ,XYZ,string>> all){
+    var p=t.OfPoint(a);
+    var r=t.OfPoint(b);
+    double half=width/2;
+    var lo=new XYZ(Math.Min(p.X,r.X)-half,Math.Min(p.Y,r.Y)-half,0);
+    var hi=new XYZ(Math.Max(p.X,r.X)+half,Math.Max(p.Y,r.Y)+half,0);
+    var row="["+slot+","+id+","+segment+","+kind+","+N(p.X)+","+N(p.Y)+","+N(r.X)+","+N(r.Y)+","+
+      N(width)+","+N(bottom)+","+N(top)+","+parent+"]";
+    all.Add(Tuple.Create(lo,hi,row));
+  }
+  static bool CloseTo(XYZ a,XYZ b,XYZ c,XYZ d){
+    return a.X<=d.X+2 && a.Y<=d.Y+2 && c.X<=b.X+2 && c.Y<=b.Y+2;
+  }
+  static bool Scan(Document d,Phase phase,Transform xf,int slot,double floor,
+      List<Tuple<XYZ,XYZ,string>> walls,List<Tuple<XYZ,XYZ,string>> exterior,
+      List<Tuple<XYZ,XYZ,string>> panels,ref int gaps){
+    var selection=new FilteredElementCollector(d).OfClass(typeof(Wall)).WhereElementIsNotElementType();
+    if(selection.GetElementCount()>45000)return false;
+    double z=xf.Origin.Z,cut=floor+4;
+    foreach(Wall wall in selection){
+      if(!Current(wall,phase))continue;
+      var box=wall.get_BoundingBox(null);
+      if(box==null){gaps++;continue;}
+      var lo=box.Min;
+      var hi=box.Max;
+      double low=lo.Z+z,high=hi.Z+z;
+      if(low>cut||high<floor)continue;
+      var wc=wall.Location as LocationCurve;
+      if(wc==null||wall.CrossSection!=WallCrossSection.Vertical){gaps++;continue;}
+      var typ=wall.WallType;
+      var outside=typ.Function==WallFunction.Exterior;
+      var curtain=typ.Kind==WallKind.Curtain;
+      var kind=outside?(curtain?2:1):0;
+      var c=wc.Curve;
+      var line=c as Line;
+      var points=c.Tessellate();
+      bool axis=line!=null&&(Math.Abs(line.Direction.X)<.000001||Math.Abs(line.Direction.Y)<.000001);
+      if((curtain&&!axis)||(outside&&line==null)||points.Count<2||points.Count>128){
+        gaps++;continue;
+      }
+      bool alongX=axis&&Math.Abs(line.Direction.Y)<.000001;
+      double width=curtain?(alongX?hi.Y-lo.Y:hi.X-lo.X):wall.Width;
+      if(width<.0001||width>10||high-low<.0001){gaps++;continue;}
+      long id=Key(wall.Id);
+      for(int j=1;j<points.Count;j++){
+        var a=points[j-1];
+        var b=points[j];
+        if(axis){
+          a=alongX?new XYZ(lo.X,a.Y,0):new XYZ(a.X,lo.Y,0);
+          b=alongX?new XYZ(hi.X,b.Y,0):new XYZ(b.X,hi.Y,0);
+        }
+        if(a.DistanceTo(b)<.001){gaps++;continue;}
+        AddRun(xf,slot,id,j-1,kind,a,b,width,low,high,0,outside?exterior:walls);
+      }
+      if(walls.Count+exterior.Count>16000||exterior.Count>1024)return false;
+      if(!outside||!curtain||high<cut)continue;
+      var grid=wall.CurtainGrid;
+      if(grid==null){gaps++;continue;}
+      foreach(var pid in grid.GetPanelIds()){
+        var e=d.GetElement(pid);
+        if(e==null||e.Category==null||Key(e.Category.Id)!=(long)BuiltInCategory.OST_CurtainWallPanels)continue;
+        if(!Current(e,phase))continue;
+        var bounds=e.get_BoundingBox(null);
+        if(bounds==null){gaps++;continue;}
+        var p=bounds.Min;
+        var r=bounds.Max;
+        if(p.Z+z>cut||r.Z+z<cut)continue;
+        var middle=(p+r)*.5;
+        var x=alongX?new XYZ(p.X,middle.Y,0):new XYZ(middle.X,p.Y,0);
+        var y=alongX?new XYZ(r.X,middle.Y,0):new XYZ(middle.X,r.Y,0);
+        double depth=alongX?r.Y-p.Y:r.X-p.X;
+        if(depth<=.0001||depth>10||x.DistanceTo(y)<.001||r.Z-p.Z<.0001){gaps++;continue;}
+        AddRun(xf,slot,Key(pid),0,3,x,y,depth,p.Z+z,r.Z+z,id,panels);
+        if(panels.Count>4096)return false;
+      }
+    }
+    return true;
+  }
+  static bool MatchesRoom(Room r){
+    if(Key(r.LevelId)!=LevelKey || r.DesignOption!=null)return false;
+    var p=r.get_Parameter(BuiltInParameter.ROOM_PHASE_ID);
+    return p!=null&&p.StorageType==StorageType.ElementId&&Key(p.AsElementId())==PhaseKey&&r.Area>0;
+  }
+  public static string Execute(Document doc){
+    Transform xf;
+    var d=Resolve(doc,out xf);
+    if(d==null||!Upright(xf))return "Missing or tilted room source.";
+    var level=d.GetElement(Id(LevelKey)) as Level;
+    var ph=d.GetElement(Id(PhaseKey)) as Phase;
+    var active=Mapped(doc,Source,PhaseKey);
+    if(level==null||ph==null||active.Count==0)return "Check room level, phase mapping and link option.";
+    double floor=level.ProjectElevation+xf.Origin.Z;
+    // Neighboring occupancies can invalidate a facade contact. Require the
+    // measured floor cohort, not just a checked box or matching room count.
+    var roomIds=new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_Rooms)
+      .WhereElementIsNotElementType().OfType<Room>().Where(MatchesRoom)
+      .Select(r=>Key(r.Id)).Take(257).OrderBy(k=>k).ToList();
+    var scope=roomIds.Count>256?"[]":List(roomIds.Select(k=>k.ToString(CultureInfo.InvariantCulture)));
+    var outer=new List<Tuple<XYZ,XYZ,string>>();
+    var local=new List<Tuple<XYZ,XYZ,string>>();
+    var panels=new List<Tuple<XYZ,XYZ,string>>();
+    int gaps=0;
+    var limit="Envelope too large. Measure the service area in a scoped read instead.";
+    if(!Scan(d,ph,xf,0,floor,local,outer,panels,ref gaps))return limit;
+    if(Shell>=0){
+      var link=Shell==0?null:doc.GetElement(Id(Shell)) as RevitLinkInstance;
+      var other=Shell==0?doc:link==null?null:link.GetLinkDocument();
+      var otherXf=link==null?Transform.Identity:link.GetTotalTransform();
+      var phase=other==null?null:other.GetElement(Id(ShellPhase)) as Phase;
+      if(phase==null||!Upright(otherXf)||!active.Overlaps(Mapped(doc,Shell,ShellPhase)))
+        return "Check actual shell instance and shared host phase mapping.";
+      if(!Scan(other,phase,otherXf,1,floor,local,outer,panels,ref gaps))return limit;
+    }
+    if(outer.Count==0)return "No exterior runs at this floor. Check shell, type function and phase.";
+    if((long)outer.Count*local.Count>5000000)return limit;
+    var rows=outer.Concat(panels).Concat(local.Where(w=>outer.Any(t=>CloseTo(w.Item1,w.Item2,t.Item1,t.Item2))))
+      .Select(b=>b.Item3).OrderBy(s=>s,StringComparer.Ordinal).ToList();
+    int part=Page-(Pages-Parts);
+    int start=(part-1)*rows.Count/Parts;
+    int end=part*rows.Count/Parts;
+    if(rows.Count>4096||start>=end)return limit;
+    var payload="{\"schema\":\"operator.design-input.v1\",\"method\":\"zone_layout\",\"series\":\"${q.source}:${q.level}:${q.phase}:${q.series}\","+
+      "\"page\":"+Page+",\"pages\":"+Pages+",\"floorFt\":"+N(floor)+",\"shared\":{\"floor\":\"${q.floor_number}\"},"+
+      "\"items\":[{\"facade\":{\"part\":"+part+",\"parts\":"+Parts+",\"shell\":"+Shell+",\"shellPhase\":"+ShellPhase+
+      ",\"checked\":${q.envelope_complete?"true":"false"},\"gaps\":"+gaps+",\"count\":"+rows.Count+
+      ",\"scope\":"+scope+",\"runs\":"+List(rows.Skip(start).Take(end-start))+"}}]}";
+    return payload.Length<=30000?payload:"Envelope has "+rows.Count+" runs. Increase envelope_parts up to four and repeat the complete series.";
+  }
+}`;
+}
