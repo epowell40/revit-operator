@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { callInventory } from "../clinical_call/inventory.js";
+import { callInventory, corroborateSides } from "../clinical_call/inventory.js";
 import { infer } from "../clinical_call/plan.js";
 import { catalog } from "../telecom/catalog.js";
 
@@ -109,7 +109,15 @@ function inventoryFromSurvey(method:string,s:z.infer<typeof roomSurvey>) {
     });
     const rooms=s.rooms.map(r=>({id:id(r.id),name:r.name,ringsFt:r.ringsFt}));
     const adjacent=s.adjacent.map(r=>({id:id(r.id),name:r.name}));
-    return {context, input:{method,items:[{rooms,adjacent,items,toleranceFt:0.25,probeFt:1.5}]}};
+    const base=callInventory.input.parse({rooms,adjacent,items,toleranceFt:0.25,probeFt:1.5});
+    const measured=new Map<string,[number,number]>();
+    if(!s.restricted&&!s.excluded)for(const e of s.instances){
+      if(e.parent<0&&!e.joins&&e.position&&e.center)measured.set(id(e.id),[e.center[0],e.center[1]]);
+    }
+    const {batch,sideEvidence}=measured.size?corroborateSides(base,measured):{batch:base,sideEvidence:[]};
+    const detail=sideEvidence.length?{sideEvidence,
+      sideLimit:"The family center and a supporting fixture corroborate the room only. Keep insertion points. Check actual mounting and access separately."}:{};
+    return {context:{...context,...detail},input:{method,items:[batch]}};
   }
   if (method==="data_inventory" && s.focus!=="call") {
     if (!s.instances.length) throw Error("No endpoints returned. Check equipment and other sources before concluding the room needs no service.");

@@ -39,6 +39,7 @@ export function callEntryFromRooms(values:unknown[],criteria?:unknown){
     if(p.restricted)continue;
     const {context}=prepareCallRooms(p,{setting:"unknown"});
     checks.push({rooms:context.rooms.map(r=>r.room),review:context.review,duplicates:context.duplicates,
+      ...("sideEvidence" in context&&context.sideEvidence?{sideEvidence:context.sideEvidence}:{}),
       excluded:p.excluded,screened:p.screened,outside:p.outside});
     for(const r of context.rooms){
       // Inventory preserves exact duplicate pairs. A duplicate of an
@@ -107,5 +108,5 @@ export function callEntryFromRooms(values:unknown[],criteria?:unknown){
   return {input:{method:"call_entry",items:[item]},
     context:{source,level,phase,floorFt,checks,missing,ignoredCorridorDoors:ignored.size,outlineOnly:outlines.map(key),
       ...(support.info?{ceiling:support.info}:{}),
-      basis:"Named corridors and joined model doors in the supplied scopes only. Missing contains rooms needing outlines. Check access, side, phase, closed doors and omitted links."}};
+      basis:"Named corridors and joined model doors in the supplied scopes only. Missing contains rooms needing outlines. Fixture side evidence corroborates the room only. Check access, side, phase, closed doors and omitted links."}};
 }

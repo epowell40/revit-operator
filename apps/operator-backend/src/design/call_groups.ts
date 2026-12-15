@@ -88,9 +88,10 @@ export function groupedCallPlan(values:unknown[],shared:Record<string,unknown>){
       if(found)found.members.push(member);
       else groups.set(key,{...profile,members:[member]});
     }
-    return {review,duplicates,other,excluded,screened,outside,withoutEdgeOwners,centerOnly};
+    return {review,duplicates,other,excluded,screened,outside,withoutEdgeOwners,centerOnly,
+      ...("sideEvidence" in context&&context.sideEvidence?{sideEvidence:context.sideEvidence}:{})};
   });
   return {method:"call_plan" as const,stats,groups:[...groups.values()],
-    context:{source,level,phase,floorFt,focus,surveys,limits:parts[0].context.limits},
+    context:{source,level,phase,floorFt,focus,surveys,limits:parts[0].context.limits+" Side evidence corroborates room association only."},
     scope:"Preliminary service decisions. Survey indexes start at 0 in readOperationIds. Resolve station and mark anchor keys inside each member, room means the member itself. Mark counts include holds and exceptions. No placements or verified service. Check every survey for omissions and unresolved sides before repeating a detail."};
 }

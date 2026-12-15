@@ -21,7 +21,7 @@ const inventoryInput = z.strictObject({
     category: id.optional().describe("Model category, e.g. Doors rather than an accessory cabinet door"),
     kind: kind.optional().describe("Override when a verified family has an ambiguous name"),
     xyFt: point,
-    facing: point.optional().describe("XY family orientation for exact duplicate detection only. Never used to infer room side."),
+    facing: point.optional().describe("XY family orientation for exact duplicate detection. Never infer room side from facing alone."),
     zFt: z.number().finite().optional(),
     servesFt: point.optional().describe("Optional verified served-side interior point. Prefer over family facing."),
     doorNormal: point.optional().describe("Either direction perpendicular to the door. Both sides will be tested."),
@@ -186,6 +186,55 @@ function inventory(p: Batch) {
     return { room: room.id, use, ...(linked ? { connectedPatientRoom } : {}), anchors };
   });
   return { rooms, review, other, duplicates };
+}
+
+
+// A measured body can corroborate an *existing* unambiguous association.
+// Never let a family orientation assign a room or change an insertion point.
+// These half-inch buffers, 12-inch throw and 30-degree angle are conservative
+// screening assumptions for short offsets, not installation criteria.
+export function corroborateSides(p: Batch, bodies: ReadonlyMap<string,Point>) {
+  const initial=inventory(p);
+  const sideEvidence:{id:string; room:string; support:string; insetIn:number}[]=[];
+  const proven=new Map<string,Point>();
+  const duplicate=new Set(initial.duplicates.flatMap(d=>[d.keep,d.duplicate]));
+  const buffer=0.5/12;
+  for(const {id,reason} of initial.review) {
+    if(reason!=="verify_boundary_side"||duplicate.has(id))continue;
+    const item=p.items.find(i=>i.id===id);
+    const center=bodies.get(id);
+    if(!item?.facing||!center||item.servesFt||item.joins)continue;
+    const kind=identify(item);
+    if(kind!=="television"&&kind!=="shower_head")continue;
+    if(/\b(?:two|2|double)[ -]?(?:sided|face)|\bback[ -]?to[ -]?back\b/i.test(
+          (item.label+" "+(item.description??"")).replace(/_/g," ")))continue;
+    const own=locate(item.xyFt,p.rooms,p.toleranceFt)?.room;
+    if(!own||p.rooms.some(r=>!r.ringsFt.length))continue;
+    const current=initial.rooms.find(r=>r.room===own.id);
+    if(!current)continue;
+    const tv=kind==="television";
+    if(tv?!["inpatient","critical_care"].includes(current.use):
+        current.use!=="patient_bath"||!current.connectedPatientRoom)continue;
+    const supports=current.anchors.filter(a=>a.at===(tv?"bed":"shower"));
+    if(supports.length!==1||supports[0].id===id||!bodies.has(supports[0].id)||duplicate.has(supports[0].id))continue;
+    const support=supports[0].id;
+    if(tv&&(!current.anchors.some(a=>a.id===id)||current.anchors.filter(a=>a.at==="television").length!==1))continue;
+    if(initial.review.some(f=>f.id===support||
+        f.id===own.id&&/proxy|association|multiple_adjacent|unenclosed|patient_use/.test(f.reason)))continue;
+    const delta=minus(center,item.xyFt);
+    const length=Math.hypot(...delta),axis=Math.hypot(...item.facing);
+    if(length<buffer||length>1||Math.abs(axis-1)>.01||
+       Math.abs(dot(delta,item.facing)) < Math.cos(Math.PI/6)*axis*length)continue;
+    const inset=-boundary(center,own);
+    if(inset<buffer||boundary(minus(item.xyFt,delta),own)<buffer||
+       inset+boundary(item.xyFt,own)<length*.75)continue;
+    if(p.rooms.some(r=>r!==own&&(boundary(center,r)<buffer||boundary(item.xyFt,r)<-.001)))continue;
+    proven.set(id,center);
+    sideEvidence.push({id,room:own.id,support,insetIn:+(inset*12).toFixed(4)});
+  }
+  const batch=proven.size?{...p,items:p.items.map(item=>proven.has(item.id)?
+    {...item,servesFt:proven.get(item.id)}:item)}:p;
+  return {batch,sideEvidence};
 }
 
 export const callInventory = {
