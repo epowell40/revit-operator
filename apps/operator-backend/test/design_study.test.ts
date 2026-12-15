@@ -32,6 +32,27 @@ test("registered design methods are self describing and separate demand, endpoin
   }
 });
 
+test("wall-section tools reach the desktop study handler for difficult wet-room and TT proposals",()=>{
+  const source="Coordinated section";
+  const wet={id:"pull",source,faceIn:[-36,36],centerSpanIn:[-6,6],edgeIn:1,plateIn:[4,4],
+    mountIn:[39,45],projection:"projecting",hardwareSource:"Housing",aboveIn:11,
+    runs:[{id:"rail",kind:"bar",source,alongIn:[-22,22],topIn:34,endClearIn:1}]};
+  const sensor={room:"studio",wall:"south",loops:[[0,0,16,0,16,14,0,14]],
+    section:{originFt:[8,0,41],inward:[0,1],along:[1,0],offset:0,next:null,bodies:0,geometryGaps:0,obstacles:[]},
+    spanIn:[-32,32],faceAffIn:[0,94],windowIn:[110,78,54],plateIn:[3,4,1],centerIn:45,
+    gapIn:1.5,approachIn:[24,30,3],heatGapIn:24,complete:true,
+    travel:{entry:"door",xy:[8,14],widthIn:36,complete:true,barriers:[]}};
+  for(const [method,item,prompt,outcome] of [
+    ["call_wet_limit",wet,"Lay out nurse call in the new ward.",/"shortByIn":2/],
+    ["zone_landing",sensor,"Propose thermal zoning on level 4.",/"status":"provisional"/],
+  ] as const){
+    assert.ok(designStudyGuidance(prompt,true).includes(method));
+    const result=analyzeDesignInput({method,items:[item]},()=>null);
+    assert.ok("rows" in result);
+    assert.match(JSON.stringify(result.rows),outcome);
+  }
+});
+
 test("batches are bounded before evaluation, preserve order and reject speculative or merged fields",()=>{
   const q={method:"data_inventory",items:[triage,{...triage,endpoint:"second"}]};
   const a=analyzeDesignStudy(q);

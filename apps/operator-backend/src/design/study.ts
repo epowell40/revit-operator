@@ -79,11 +79,11 @@ function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>u
 
 const bound = {
   call_fit:bindStudy(call.call_fit), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
-  call_pull:bindStudy(call.call_pull), call_route:bindStudy(call.call_route),
+  call_pull:bindStudy(call.call_pull), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
   data_station:bindStudy(data.data_station), data_inventory:bindStudy(data.data_inventory), data_transfer:bindStudy(data.data_transfer),
   data_rough_in:bindStudy(data.data_rough_in), data_reconcile:bindStudy(data.data_reconcile),
   zone_trace:bindStudy(zones.zone_trace), zone_layout:bindStudy(zones.zone_layout), zone_sensor:bindStudy(zones.zone_sensor),
-  zone_split:bindStudy(zones.zone_split), zone_tags:bindStudy(zones.zone_tags)
+  zone_landing:bindStudy(zones.zone_landing), zone_split:bindStudy(zones.zone_split), zone_tags:bindStudy(zones.zone_tags)
 } satisfies Record<Method,unknown>;
 
 /** Calculations on supplied data only. No client, Revit handles or arbitrary file paths. */
