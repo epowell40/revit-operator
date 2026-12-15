@@ -596,6 +596,27 @@ test("call_entry uses a restricted corridor outline only with a complete current
   assert.equal(result.rows[0].entries[0].state,"candidate");
   assert.deepEqual(result.rows[0].entries[0].proposal.pointFt,[5,-2.5]);
   assert.equal(result.rows[0].entries[0].proposal.to,"21:22");
+  const tile={id:490,level:8,partial:false,boundsFt:[0,-8,10,-.5],faces:[{zFt:9,ringsFt:b.ringsFt}]};
+  const survey={schema:"operator.ceiling-survey.v1",source:21,level:8,phase:5,floorFt:0,
+    maxHeightFt:12,roomIds:[22],excluded:0,ceilings:[tile]};
+  const top=(patch={})=>read(next(),"tile",[apiA],{output:JSON.stringify({...survey,...patch})});
+  const check={method:args.method,readOperationIds:["bedroom","tile","hall"],shared:{radiusIn:4}};
+  const measured=run(top(),check);
+  assert.equal(measured.rows[0].entries[0].proposal.support.ceiling,"21:490");
+  assert.equal(measured.rows[0].entries[0].proposal.support.zFt,9);
+  assert.deepEqual(measured.context.ceiling,{maxHeightFt:12,excluded:0,partial:0});
+  assert.equal(run(top({ceilings:[]}),check).rows[0].entries[0].state,"hold");
+  assert.equal(run(top({ceilings:[{...tile,level:7}]}),check).rows[0].entries[0].state,"hold");
+  for(const patch of [{source:99},{phase:6},{level:7},{floorFt:1},{roomIds:[20]},{roomIds:[22,29]},
+    {roomIds:[]},{ceilings:[tile,tile]},{ceilings:[{...tile,id:406}]},{maxHeightFt:8}])
+    assert.throws(()=>run(top(patch),check));
+  assert.throws(()=>run(top(),{...check,shared:{radiusIn:4,complete:true}}));
+  assert.throws(()=>run(top(),{...check,shared:{}}));
+  assert.throws(()=>run(top(),{...args,shared:check.shared}));
+  assert.throws(()=>run(top(),{method:args.method,readOperationIds:check.readOperationIds}));
+  const changed=structuredClone(top());
+  changed.input_invalidated_operation_ids=["tile"];
+  assert.throws(()=>run(changed,check));
   const other={id:28,name:"Observation"};
   const additional={...door,id:409,joins:[22,28],position:[8,-.25,0]};
   const sweep={adjacent:[...side.adjacent,other],instances:[additional,door]};

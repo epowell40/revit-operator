@@ -1,3 +1,4 @@
+import {overhead,supportAt} from "./ceiling.js";
 import {z} from "zod";
 import {add,distinct,dot,id,minus,point,rounded,scale,unique,type Point} from "./common.js";
 import {boundary} from "./inventory.js";
@@ -11,6 +12,7 @@ const target=z.strictObject({roomId:id,entryIds:z.array(id).max(8).refine(distin
 const input=z.strictObject({
   rooms:z.array(room).min(1).max(32),doors:z.array(door).max(64),targets:z.array(target).min(1).max(12),
   complete:z.boolean().describe("All patient and connecting vestibule doors inspected. False keeps choices provisional."),
+  overhead:overhead.optional(),
   setbackFt:z.number().min(.5).max(10).optional().describe("Preferred depth into the corridor from its inside face, default 2 feet for coordination only.")
 });
 type Scope=z.output<typeof input>;
@@ -44,7 +46,9 @@ function interval(r:Room,origin:Point,n:Point){
   }
 }
 
-function project(d:Door,from:Room,to:Room,scope:Scope){
+type Site={pointFt:number[],marginFt:number,offsetFt:number,
+  support?:NonNullable<ReturnType<typeof supportAt>>&{shiftIn:number,initialFt:number[]}};
+function project(d:Door,from:Room,to:Room,scope:Scope):Site|{reason:string}{
   const n=d.doorNormal;
   if(!n||Math.abs(Math.hypot(...n)-1)>.001)return {reason:"verify_normal"};
   if(!from.ringsFt.length||!to.ringsFt.length)return {reason:"measure_both_sides"};
@@ -57,9 +61,36 @@ function project(d:Door,from:Room,to:Room,scope:Scope){
     const xy=add(d.xyFt,scale(axis,depth));
     const margin=-boundary(xy,to);
     if(margin<.5-eps||scope.rooms.some(r=>r!==to&&boundary(xy,r)<-eps))continue;
-    options.push({pointFt:xy.map(rounded),marginFt:rounded(margin),offsetFt:rounded(depth-out.start)});
+    options.push({axis,out,depth,margin,xy});
   }
-  return options.length===1?options[0]:{reason:options.length?"ambiguous_side":"check_door_faces"};
+  if(options.length!==1)return {reason:options.length?"ambiguous_side":"check_door_faces"};
+  const {axis,out,depth,margin,xy}=options[0];
+  const initial={pointFt:xy.map(rounded),marginFt:rounded(margin),offsetFt:rounded(depth-out.start)};
+  const c=scope.overhead;
+  if(!c||!circulation(to.name))return initial;
+  if(!c.corridors.includes(to.id))return {reason:"measure_ceiling"};
+  // Keep the same door axis and near half of the first connected corridor
+  // interval. Prefer the original point. On a tie prefer the lower plane
+  // so a nearby soffit is less likely to mask the lens. Verify the sightline.
+  const start=Math.max(0,out.start);
+  for(const n of [0,3,6,9,12]){
+    const fits=[];
+    for(const shiftIn of (n?[-n,n]:[0])){
+      const at=depth+shiftIn/12;
+      if(at<start||at>start+out.depth/2+eps)continue;
+      const test=add(d.xyFt,scale(axis,at));
+      const pt:Point=[rounded(test[0]),rounded(test[1])];
+      const edge=-boundary(pt,to);
+      if(edge<Math.max(.5,c.radiusIn/12)-eps||
+        scope.rooms.some(r=>r!==to&&boundary(pt,r)<c.radiusIn/12))continue;
+      const host=supportAt(pt,c);
+      if(!host)continue;
+      fits.push({pointFt:pt,marginFt:rounded(edge),offsetFt:rounded(at-out.start),
+        support:{...host,shiftIn,initialFt:initial.pointFt}});
+    }
+    if(fits.length)return fits.sort((a,b)=>a.support.zFt-b.support.zFt||b.support.edgeIn-a.support.edgeIn)[0];
+  }
+  return {reason:"verify_ceiling_support"};
 }
 
 function calculate(s:Scope) {
@@ -103,7 +134,7 @@ function calculate(s:Scope) {
     if(!only)warnings.push(choices.length?"confirm_primary_door":"locate_corridor_entry");
     const matched=only&&entryIds.includes(only.path[0])&&!warnings.includes("verify_entry_ids");
     if(only&&!matched)warnings.push("reconcile_entry");
-    if(only?.reason)warnings.push(only.reason);
+    if(only&&"reason" in only)warnings.push(only.reason);
     if(only?.innerHold)warnings.push(only.innerHold);
     const proposal=matched&&"pointFt" in only&&!only.innerHold?only:null;
     return {roomId,proposal,warnings:unique(warnings),alternatives:[...direct,...via].filter(v=>v!==proposal)};
@@ -119,7 +150,7 @@ function calculate(s:Scope) {
   return {entries:entries.map(e=>{
     if(shared.has(e.roomId))e.warnings.push("confirm_shared_signal");
     return {...e,state:!e.proposal?"hold":e.warnings.length?"review":"candidate"};
-  }),limits:"Plan study only. A half foot of boundary clearance, one foot of depth and a two foot default setback are study assumptions. Check actual door use, obstructions, ceiling, height, group and lens visibility. Alternatives do not add devices."};
+  }),limits:"Plan study only. A half foot of boundary clearance, one foot of depth and a two foot default setback are study assumptions. Check actual door use, obstructions, ceiling, height, group and lens visibility. Alternatives do not add devices. Where support is reported, positive shiftIn moves away from the door. Check the full family, mounting reference, lower obstacles and view from the approach."};
 }
 
 export const callEntry={

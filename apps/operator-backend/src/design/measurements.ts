@@ -1,3 +1,4 @@
+import { ceilingBody } from "./ceiling_survey.js";
 import { controlBody } from "./control_survey.js";
 import { facadeBody } from "./facade.js";
 import { mountFaceBody } from "./mount_face.js";
@@ -164,6 +165,7 @@ function roomGeometry(q:DesignSurveyQuery){
 }
 
 export function roomProgram(q:DesignSurveyQuery){
+  if(q.step==="ceiling_context")return roomGeometry(q)+ceilingBody(q);
   if(q.step==="zone_controls")return roomGeometry({...q,step:"zone_rooms"})+controlBody(q);
   return roomGeometry(q)+String.raw`
   static void Include(Room r,List<ElementFilter> filters) {

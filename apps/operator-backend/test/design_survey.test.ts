@@ -15,6 +15,7 @@ assert(fixture);
 const executor=JSON.parse(fs.readFileSync(fixture,"utf8")).tool;
 const base={step:"rooms",target_revit_year:"2024",source:43,level:12,phase:15};
 const survey={...base,step:"room_context",room_ids:[111,222]};
+const ceiling={...survey,step:"ceiling_context",height_in:150};
 const zone={...survey,step:"zone_rooms",floor_number:2};
 const openings={...base,step:"openings",room_ids:[111],element_ids:[7],anchor_id:31};
 const section={...base,step:"section",element_ids:[7,8],origin_ft:[-1.2,6,12],inward:[.6,-.8]};
@@ -36,7 +37,7 @@ test("bounded design survey compiles to ordinary read requests with no user sour
   const valid=ajv.compile(executor.inputSchema);
   const advertised=ajv.compile(tool.inputSchema);
   for (const target_revit_year of ["2023","2024","2025","2026","2027"])
-    for (const shape of [{step:"sources"},base,survey,{...survey,focus:"call"},{...survey,element_ids:[18]},
+    for (const shape of [{step:"sources"},base,survey,ceiling,{...survey,focus:"call"},{...survey,element_ids:[18]},
       {...survey,focus:"data"},openings,{...base,step:"openings",room_ids:[111],element_ids:[7],inward:[1,0]},zone,{...zone,series:33,page:2,pages:2},section,mount,explore,{...mount,clear_below_in:undefined}]) {
       const args={...shape,target_revit_year};
       assert.ok(advertised(args),JSON.stringify(advertised.errors));
@@ -161,4 +162,13 @@ test("closed shell recovers the plan only. It cannot attribute a missing boundar
     for(const term of ["room.ClosedShell","GetEdgesAsCurveLoops","bottom!=null","SameArea(bottom.Area,room.Area)",
       "areas[main]-areas.Sum()","ShortCurveTolerance","1.0/384.0","last.DistanceTo(first)>join","closed_shell"])assert.ok(src.includes(term));
   }
+});
+
+test("ceiling evidence comes from bounded source, phase and underside geometry",()=>{
+  const {source}=expandDesignSurvey(ceiling);
+  for(const term of ["GetBottomFaces","GetEdgesAsCurveLoops","GetPhaseStatus","InScope(r)","operator.ceiling-survey.v1","150d/12"])
+    assert(source.includes(term),term);
+  for(const patch of [{focus:"call"},{room_ids:[]},{room_ids:[11,11]},{room_ids:[1,2,3,4,5]},
+    {room_ids:undefined},{height_in:71},{height_in:241},{element_ids:[9]},{origin_ft:[0,0,0]}])
+    assert.throws(()=>expandDesignSurvey({...ceiling,...patch}));
 });

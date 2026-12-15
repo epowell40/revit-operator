@@ -107,14 +107,16 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   const offset=args.resultOffset;
   if(method==="call_entry"){
     const many=Object.hasOwn(args,"readOperationIds");
-    if(Object.keys(args).length!==2||Object.hasOwn(args,"readOperationId")===many)throw Error(missing);
+    const overhead=Object.hasOwn(args,"shared");
+    if(overhead&&(!many||!record(args.shared))||Object.keys(args).length!==(overhead?3:2)||
+      Object.hasOwn(args,"readOperationId")===many)throw Error(missing);
     const snapshot=active();
     if(!snapshot)throw Error(missing);
     const raw=many ? Array.isArray(readOperationIds)&&readOperationIds.length>=2&&readOperationIds.length<=8&&
       readOperationIds.every(validId) ? retainedNativeReadBatchV2(snapshot,readOperationIds) : null
       : validId(readOperationId) ? [retainedNativeReadTextV2(snapshot,readOperationId)] : null;
     if(!raw)throw Error(missing);
-    const {input,context}=callEntryFromRooms(raw.map(parseRead));
+    const {input,context}=callEntryFromRooms(raw.map(parseRead),overhead?args.shared:undefined);
     return boundedStudy({...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})});
   }
   if(method==="call_plan" && Object.hasOwn(args,"shared")){

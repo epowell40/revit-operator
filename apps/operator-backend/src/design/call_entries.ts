@@ -1,3 +1,4 @@
+import {splitOverhead} from "./ceiling_input.js";
 import {isDeepStrictEqual} from "node:util";
 import type {z} from "zod";
 import {circulation,vestibule} from "../clinical_call/entry.js";
@@ -11,9 +12,10 @@ const fail=()=>Error("Measure the patient room and any connecting vestibule door
 // A busy hallway can exceed the full instance survey. Its measured footprint
 // may supplement a prior survey, but a selected door cannot establish that
 // the patient or anteroom has only one entry or change a prior door join.
-export function callEntryFromRooms(values:unknown[]){
+export function callEntryFromRooms(values:unknown[],criteria?:unknown){
   if(!values.length||values.length>8)throw fail();
-  const packets=values.map(value=>{
+  const support=splitOverhead(values,criteria);
+  const packets=support.rooms.map(value=>{
     const result=roomSurvey.safeParse(value);
     if(!result.success||result.data.focus==="data")throw fail();
     return result.data;
@@ -92,7 +94,10 @@ export function callEntryFromRooms(values:unknown[]){
   const missing=[...needed].filter(id=>!rooms.has(id)).map(key);
   // Missing insertion points stay on hold. The bounding-box center cannot
   // serve as a verified door axis.
+  const ceiling=support.match?.({source,level,phase,floorFt},
+    [...needed].filter(id=>circulation(names.get(id)!)),id=>names.has(id)||seen.has(id)||ignored.has(id));
   const item={
+    ...(ceiling?{overhead:ceiling}:{}),
     rooms:[...needed].map(id=>({id:key(id),name:names.get(id),ringsFt:rooms.get(id)?.ringsFt??[]})),
     doors:selected.map(e=>({id:key(e.id),xyFt:(e.position??e.center!).slice(0,2),joins:e.joins!.map(key),
       ...(e.position?{doorNormal:e.facing}:{})})),
@@ -101,5 +106,6 @@ export function callEntryFromRooms(values:unknown[]){
   };
   return {input:{method:"call_entry",items:[item]},
     context:{source,level,phase,floorFt,checks,missing,ignoredCorridorDoors:ignored.size,outlineOnly:outlines.map(key),
+      ...(support.info?{ceiling:support.info}:{}),
       basis:"Named corridors and joined model doors in the supplied scopes only. Missing contains rooms needing outlines. Check access, side, phase, closed doors and omitted links."}};
 }

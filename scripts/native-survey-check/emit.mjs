@@ -19,6 +19,7 @@ for (const target_revit_year of years) {
   check("rooms",expandDesignSurvey,{ step:"rooms", ...room });
   for (const focus of ["all","data","call"])
     check(focus,expandDesignSurvey,{ step:"room_context", ...room, room_ids:[18,23], focus });
+  check("ceiling",expandDesignSurvey,{step:"ceiling_context",...room,room_ids:[21],height_in:150});
   check("section",expandDesignSurvey,{ step:"section", ...room, element_ids:[712,713],
     origin_ft:[0.025,-2,0], inward:[0.6,0.8] });
   for(const strip of [true,false])

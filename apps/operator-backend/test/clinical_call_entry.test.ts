@@ -65,3 +65,41 @@ test("one direct entry and an anteroom keep both routes, only a provisional choi
   const shared=check({rooms:[...rooms,second],doors:[inDoor,out,other],targets:[...via.targets,{roomId:"q",entryIds:["other"]}]});
   for(const r of shared)assert.ok(r.warnings.includes("confirm_shared_signal"));
 });
+
+test("a ceiling return can shift an entry along its door normal without crossing a hall or a hole",()=>{
+  const face=(zFt:number,...boxes:ReturnType<typeof room>[])=>({zFt,ringsFt:boxes.map(r=>r.ringsFt[0])});
+  const a=room("a","",0,-2.5,20,0),b=room("b","",0,-10,20,-2.45);
+  const near={ceiling:"near",faces:[face(8.5,a)]};
+  const far={ceiling:"far",faces:[face(9,b)]};
+  const overhead={radiusIn:4.5,floorFt:0,corridors:["c"],surfaces:[near,far]};
+  const pos=first({overhead});
+  assert.equal(pos.state,"candidate");
+  assert.deepEqual(pos.proposal.pointFt,[5,-2]);
+  assert.equal(pos.proposal.support.ceiling,"near");
+  assert.equal(pos.proposal.support.shiftIn,-6);
+  assert.deepEqual(pos.proposal.support.initialFt,[5,-2.5]);
+  assert.equal(first({overhead:{...overhead,surfaces:[far]}}).proposal.support.shiftIn,6);
+  assert.equal(first({overhead:{...overhead,surfaces:[{ceiling:"ok",faces:[face(9,hall)]}]}}).proposal.support.shiftIn,0);
+  const refit=(...surfaces:any[])=>first({overhead:{...overhead,surfaces}});
+  const blocker=room("lower","",5.2,-5,7,0);
+  const gap=room("void","",4.8,-5,5.2,-1);
+  const south=room("south","",0,-8,20,-4.26);
+  for(const item of [
+    refit(),refit({ceiling:"out",faces:[face(9,south)]}),
+    refit({ceiling:"upper",faces:[face(10,hall)]},{ceiling:"low",faces:[face(8.5,blocker)]}),
+    refit({ceiling:"opening",faces:[face(10,hall,gap)]}),
+    refit(near,far,{ceiling:"inclined",faces:[],blocked:[4,-4,6,-1]}),
+    refit(near,far,{ceiling:"unknown",faces:[],blocked:null}),
+    refit({ceiling:"lower",faces:[face(3,hall)]}),
+    refit({ceiling:"dup1",faces:[face(9,hall)]},{ceiling:"dup2",faces:[face(9,hall)]})
+  ]){
+    assert.equal(item.state,"hold");
+    assert.equal(item.proposal,null);
+    assert(item.warnings.includes("verify_ceiling_support"));
+  }
+  assert.equal(refit(near,far,{ceiling:"slope",faces:[],blocked:[55,10,60,20]}).state,"candidate");
+  assert.throws(()=>refit(near,near));
+  assert.throws(()=>first({overhead:{...overhead,radiusIn:0}}));
+  assert.throws(()=>first({overhead:{...overhead,radiusIn:19}}));
+  assert.equal(first({overhead:{...overhead,corridors:["else"]}}).state,"hold");
+});
