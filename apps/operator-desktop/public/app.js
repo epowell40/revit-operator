@@ -4265,7 +4265,7 @@ function getSpeedSettings() {
   const speedMode = true; // Managed defaults; no cryptic performance switches.
   const contextDiet = true;
   return {
-    agent_model: normalizeSpeedModel(elements.agentModel?.value, "gpt-5.6-sol"),
+    agent_model: normalizeSpeedModel(elements.agentModel?.value, "gpt-6.3-astra"),
     agent_reasoning_effort: normalizeReasoningEffort(elements.agentReasoning?.value, "medium"),
     speed_mode: speedMode,
     show_work_as_it_runs: !!elements.showWork?.checked,
@@ -4300,9 +4300,9 @@ function initializeSpeedControls() {
     elements.showWork.addEventListener('change', () => writeBoolSetting('operator.showWork', !!elements.showWork.checked));
   }
   if (elements.agentModel) {
-    elements.agentModel.value = normalizeSpeedModel(readStringSetting("operator.agentModel", "gpt-5.6-sol"), "gpt-5.6-sol");
+    elements.agentModel.value = normalizeSpeedModel(readStringSetting("operator.agentModel", "gpt-6.3-astra"), "gpt-6.3-astra");
     elements.agentModel.addEventListener("change", () => {
-      elements.agentModel.value = normalizeSpeedModel(elements.agentModel.value, "gpt-5.6-sol");
+      elements.agentModel.value = normalizeSpeedModel(elements.agentModel.value, "gpt-6.3-astra");
       writeStringSetting("operator.agentModel", elements.agentModel.value);
       synchronizeModelReasoning();
     });

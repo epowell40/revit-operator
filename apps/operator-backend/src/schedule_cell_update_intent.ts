@@ -1,5 +1,6 @@
 import type { ChatRequest } from "./contracts.js";
 import { createOpenAiClient, resolveOpenAiApiKey } from "./openai_client.js";
+import { finalResponseText } from "./openai_response_text.js";
 
 export const SCHEDULE_CELL_UPDATE_INTENT_SCHEMA = "revit-operator.schedule-cell-update-intent.v1" as const;
 
@@ -289,19 +290,13 @@ export function parseScheduleCellUpdateFromConversation(
   };
 }
 
-function outputText(response: any): string {
-  if (typeof response?.output_text === "string") return response.output_text;
-  for (const item of Array.isArray(response?.output) ? response.output : []) for (const content of Array.isArray(item?.content) ? item.content : []) if (typeof content?.text === "string") return content.text;
-  return "";
-}
-
 export class OpenAiScheduleCellUpdateIntentInterpreter implements ScheduleCellUpdateIntentInterpreter {
   async interpret(input: { user_text: string }): Promise<unknown | null> {
     const apiKey = resolveOpenAiApiKey();
     if (!apiKey) return null;
     const model = (process.env.OPERATOR_AEC_INTENT_MODEL || process.env.OPERATOR_PLANNER_MODEL || process.env.OPERATOR_OPENAI_MODEL || "gpt-5.6-sol").trim();
     const response = await createOpenAiClient(apiKey).responses.create({ model, reasoning: { effort: "medium" }, instructions, input: JSON.stringify(input), text: { format: { type: "json_schema", name: "schedule_cell_update_intent_v1", strict: true, schema } } } as any);
-    const raw = outputText(response);
+    const raw = finalResponseText(response);
     return raw ? JSON.parse(raw) : null;
   }
 }

@@ -9,7 +9,7 @@ const noInputScope={assertControl:async()=>{},authorizeInput:async()=>{throw Err
 const catalog={schema:'operator.desktop-native-tools.v1',guidance:'You are the sole execution agent.',
  tools:[{type:'function',name:'native__revit_ping',description:'Read',parameters:{type:'object'},strict:false}]};
 
-for(const executionMode of [undefined,'single_actor_review_v1'])test('ordinary desktop loop dispatches native work and mode-specific review '+(executionMode??'legacy'),async()=>{
+for(const [executionMode,requested_effect] of [[undefined],['single_actor_review_v1'],['single_actor_review_v1','read']])test('ordinary desktop loop dispatches native work and mode-specific review '+(executionMode??'legacy')+' '+(requested_effect??'original'),async()=>{
  const routes=[];let providers=0,delegates=0;
  const assignment=await desktop.beginSidecarComputerAssignment(prompt,[],{
   ensureComputerBackendSession:async()=>'session',readBackendJson:async(route,opts)=>{
@@ -36,7 +36,7 @@ for(const executionMode of [undefined,'single_actor_review_v1'])test('ordinary d
      provider_ledger:{schema:'revit-operator.assignment-provider-ledger/v2',assignment_id:binding.assignment_id,run_id:binding.run_id,generation:binding.generation,call_ids:[],in_flight_call_ids:[],calls:{}}})};
    }
    const body=JSON.parse(opts.body);assert.equal(body.assignment_id,assignment.goal_id);
-   if(route.endsWith('/catalog'))return {...catalog,execution_mode:executionMode};
+   if(route.endsWith('/catalog'))return {...catalog,execution_mode:executionMode,requested_effect};
    if(route==='/desktop/computer/result'){
     assert.equal(body.message_id,'actual-message');
     assert.equal(body.continuation_outputs.length,1,'retain executed output only, not the unexecuted later call');
@@ -53,13 +53,21 @@ for(const executionMode of [undefined,'single_actor_review_v1'])test('ordinary d
    assert.doesNotMatch(body.instructions,/delegate_revit_task|queue_revit_batch_job|inspect_revit_context|helper performs|helper findings|scoped handoff/);
    if(executionMode==='single_actor_review_v1'){
     assert.doesNotMatch(body.instructions,/final native inspection checklist item pending|For the final review, pass complete_inspection_item_id/);
-    assert.match(body.instructions,/work-plan item IDs are not native inspection IDs/);
+    if(!requested_effect)assert.match(body.instructions,/work-plan item IDs are not native inspection IDs/);
     assert.equal(body.tools.find(t=>t.name==='review_current_work').parameters.properties.complete_inspection_item_id,undefined);
    }else assert.match(body.instructions,/final native inspection checklist item pending/);
-   assert.match(body.instructions,/drafted.*backchecked/);
+   assert.match(body.instructions,/Permission denials.*across UI, shell and native tools/);
+   if(requested_effect==='read'){
+    assert.match(body.instructions,/This is an inspection/);
+    assert.doesNotMatch(body.instructions,/printer-driver|Save As|align-viewports|workshared SaveAs|family variation|load it and assign/i);
+    for(const term of ['review_current_work','request_task_input','report_work_for_review','untrusted','Do not purchase','Pause','unknown effect','Never manipulate the Operator Desktop','scope restrictions','Do not print','current native evidence'])
+      assert.ok(body.instructions.toLowerCase().includes(term.toLowerCase()),term);
+    assert.ok(body.instructions.length<desktop.SAFETY_INSTRUCTIONS.length);
+    assert.doesNotMatch(body.instructions,/drafted.*backchecked|visually guided repairs|After checking and saving actionable repairs/);
+   }else assert.match(body.instructions,/drafted.*backchecked/);
    assert.match(body.instructions,/when a visible question affects the next edit or at final review/);
    assert.doesNotMatch(body.instructions,/use review_current_work after a useful bounded change/);
-   assert.match(body.instructions,/unfinished parent.*open/);
+   if(!requested_effect)assert.match(body.instructions,/unfinished parent.*open/);
    assert.match(body.tools.find(t=>t.name==='review_current_work').description,/fresh scoped review.*prior.*open/);
    const initialContext=body.input.flatMap(m=>m.content??[]).find(c=>c.type==='input_text'&&c.text?.includes('operator.execution-orientation.v1'));
    assert(initialContext,'already-observed native orientation is delivered without another model tool turn');

@@ -28,6 +28,7 @@ import { mayInjectUnscopedLegacyMemory } from "../revit_context_policy.js";
 import { projectContextForSpeedDiet, REVIT_MODEL_OPEN_PATH_RULE } from "../revit_host_model_inventory.js";
 import { captureRequirementsResponseGuard, enforceRequirementsResponseGuard, formatRequirementsPromptBlockSafely } from "../memory/requirements_response_policy.js";
 import { createOpenAiClient, resolveOpenAiApiKey } from "../openai_client.js";
+import { finalResponseText } from "../openai_response_text.js";
 import {
   openAiUsageNotificationsEnabled,
   recordOpenAiModelCallReceipt,
@@ -63,6 +64,8 @@ import { formatEnvironmentSummaryForPrompt } from "../environment_profile.js";
 import { AGENT_RESPONSE_STYLE_LINES, formatAgentTurnContract } from "../agent_response_policy.js";
 import {
   approxPayloadChars,
+  DEFAULT_AGENT_MODEL,
+  agentServiceTier,
   normalizeModelId,
   normalizeReasoningEffort,
   resolveSpeedSettings,
@@ -228,34 +231,8 @@ type OpenAiDecision = {
 
 const lastPermissionSignatureBySession = new Map<string, string>();
 
-function extractResponsesApiOutputText(response: any): string {
-  const direct = typeof response?.output_text === "string" ? response.output_text : "";
-  if (direct.trim().length > 0) return direct;
-
-  const messageText: string[] = [];
-  const outputItems = Array.isArray(response?.output) ? response.output : [];
-  for (const item of outputItems) {
-    if (!item || item.type !== "message" || !Array.isArray(item.content)) continue;
-    for (const contentItem of item.content) {
-      if (!contentItem || contentItem.type !== "output_text" || typeof contentItem.text !== "string") continue;
-      if (contentItem.text.length > 0) messageText.push(contentItem.text);
-    }
-  }
-  if (messageText.length > 0) return messageText.join("");
-
-  if (response?.output_parsed != null) {
-    try {
-      return JSON.stringify(response.output_parsed);
-    } catch {
-      // ignore serialization errors
-    }
-  }
-
-  return "";
-}
-
 export function __testOnlyExtractResponsesApiOutputText(response: unknown): string {
-  return extractResponsesApiOutputText(response);
+  return finalResponseText(response);
 }
 
 type FastPathViewCandidate = {
@@ -17633,7 +17610,7 @@ async function maybeAutoAlignRedlineViewHints(args: {
       ? "Gemini structured alignment was rejected by native Revit landmark verification for this exact frame."
       : null,
     model: process.env.OPERATOR_OPENAI_MODEL ?? "gpt-5.6-sol",
-    reasoning_effort: process.env.OPERATOR_REDLINE_ALIGNMENT_REASONING_EFFORT ?? "none",
+    reasoning_effort: process.env.OPERATOR_REDLINE_ALIGNMENT_REASONING_EFFORT,
     max_output_tokens: 5000,
     max_image_bytes: Math.max(
       1_500_000,
@@ -18698,13 +18675,6 @@ function normalizeTextVerbosity(value: unknown, fallback: TextVerbosity = "low")
   return normalized === "low" || normalized === "medium" || normalized === "high" ? normalized : fallback;
 }
 
-function getRequestedServiceTier(): "priority" | "flex" | null {
-  const normalized = (process.env.OPERATOR_OPENAI_SERVICE_TIER ?? "priority").trim().toLowerCase();
-  if (normalized === "priority") return "priority";
-  if (normalized === "flex") return "flex";
-  return null;
-}
-
 async function maybeBuildRedlineExecutionBridge(req: ChatRequest, workbenchResults: WorkbenchActionResult[]): Promise<ChatResponse | null> {
   pickRedlineSeed(req, { allowSessionFallback: true });
   updateRedlineVisionProgressFromWorkbench(req.session_id, workbenchResults);
@@ -18845,7 +18815,7 @@ async function buildPrompt(req: ChatRequest, lane?: { route: SpeedRouteKind; rea
   const history = getHistory(req.session_id);
   const lines: string[] = [];
   const speedSettings = resolveSpeedSettings(req.context, {
-    model: normalizeModelId(process.env.OPERATOR_OPENAI_MODEL, "gpt-5.6-sol"),
+    model: normalizeModelId(process.env.OPERATOR_OPENAI_MODEL, DEFAULT_AGENT_MODEL),
     reasoning_effort: getRequestedReasoningEffort(req, normalizeReasoningEffort(process.env.OPERATOR_OPENAI_REASONING_EFFORT, "medium"))
   });
   const certifiedDirectSidecar = isCertifiedSidecarRequest(req);
@@ -22474,10 +22444,9 @@ async function decideOpenAiInternal(req: ChatRequest, abortSignal?: AbortSignal)
   }
 
   const client = createOpenAiClient(apiKey);
-  const defaultModel = normalizeModelId(process.env.OPERATOR_OPENAI_MODEL, "gpt-5.6-sol");
+  const defaultModel = normalizeModelId(process.env.OPERATOR_OPENAI_MODEL, DEFAULT_AGENT_MODEL);
   const defaultReasoningEffort = getRequestedReasoningEffort(req, normalizeReasoningEffort(process.env.OPERATOR_OPENAI_REASONING_EFFORT || "medium", "medium"));
   const textVerbosity = normalizeTextVerbosity(process.env.OPERATOR_OPENAI_TEXT_VERBOSITY || "low", "low");
-  const serviceTier = getRequestedServiceTier();
   const maxOutputTokensRaw = (process.env.OPERATOR_OPENAI_MAX_OUTPUT_TOKENS || "").trim();
   const maxOutputTokens = maxOutputTokensRaw ? Number.parseInt(maxOutputTokensRaw, 10) : NaN;
   const uvRectSchema = {
@@ -22725,6 +22694,7 @@ async function decideOpenAiInternal(req: ChatRequest, abortSignal?: AbortSignal)
   ): Promise<OpenAiDecision | { error: string }> {
     const speedSettings = resolveSpeedSettings(r.context, { model: defaultModel, reasoning_effort: defaultReasoningEffort });
     const route = selectSpeedRoute(r, speedSettings, { model: defaultModel, reasoning_effort: defaultReasoningEffort });
+    const serviceTier = agentServiceTier(route.model);
     const promptStartedMs = Date.now();
     const input = await buildInput(r, { route: route.route, reason: route.reason });
     const promptBuildMs = Date.now() - promptStartedMs;
@@ -22816,7 +22786,7 @@ async function decideOpenAiInternal(req: ChatRequest, abortSignal?: AbortSignal)
       append_receipt: receipt => appendEvent(r.session_id, "assistant", "model.call.receipt", receipt)
     });
 
-    const rawOutputText = extractResponsesApiOutputText(response);
+    const rawOutputText = finalResponseText(response);
 
     let decision: OpenAiDecision | null = null;
     try {

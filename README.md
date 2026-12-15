@@ -14,6 +14,10 @@ The public source distribution uses the in-Revit pane. The newer Desktop client
 is part of the separately distributed BIMTools workstation package. No BIMTools
 account is required for Open Core.
 
+A new agent uses GPT-6.3 Astra at Balanced effort by default. See
+[model selection, task checks and API costs](docs/ASTRA_AND_BENCHMARK_EFFICIENCY.md)
+for configuration and comparison guidance.
+
 Use local mode for development and self-host testing:
 
 ```text

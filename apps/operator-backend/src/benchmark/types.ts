@@ -1,4 +1,4 @@
-export type ReasoningLevel = "none" | "low" | "medium" | "high" | "xhigh";
+export type ReasoningLevel = import("../speed_config.js").ReasoningEffort;
 export type BenchmarkMode = "single_loop" | "split_planner_executor" | "deterministic_skill";
 export type StepPhase = "plan" | "execute" | "verify" | "escalate" | "finalize";
 export type SuccessLabel = "unknown" | "success" | "partial" | "fail";

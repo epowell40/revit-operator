@@ -16,7 +16,7 @@ namespace RevitBridge.Common.Tests
             Assert.Contains("id=\"\"agentModel\"\"", html);
             Assert.Contains("gpt-5.6-luna", html);
             Assert.Contains("<option value=\"\"gpt-6-astra\"\">GPT-6 Astra</option>", html);
-            Assert.Contains("<option value=\"\"gpt-5.6-sol\"\" selected>GPT-5.6 Sol</option>", html);
+            Assert.Contains("<option value=\"\"gpt-6.3-astra\"\" selected>GPT-6.3 Astra</option>", html);
             Assert.Contains("<option value=\"\"max\"\">Max</option>", html);
             Assert.Contains("agent_model: agentModel", html);
             Assert.Contains("agent_reasoning_effort: agentEffort", html);
@@ -24,10 +24,25 @@ namespace RevitBridge.Common.Tests
             Assert.DoesNotContain("speedPlanner", html);
             Assert.DoesNotContain("speedExecutor", html);
 
-            Assert.Contains("\\\"agent_model\\\":\\\"gpt-5.6-sol\\\"", pane);
+            Assert.Contains("\\\"agent_model\\\":\\\"gpt-6.3-astra\\\"", pane);
             Assert.Contains("\\\"agent_reasoning_effort\\\":\\\"medium\\\"", pane);
             Assert.Contains("\\\"split_planner_executor\\\":false", pane);
             Assert.DoesNotContain("\\\"executor_model\\\":\\\"gpt-5.6-terra\\\"", pane);
+        }
+
+        [Theory]
+        [InlineData("low", "low")]
+        [InlineData("medium", "medium")]
+        [InlineData("high", "high")]
+        [InlineData("xhigh", "xhigh")]
+        [InlineData("max", "max")]
+        [InlineData(" MAX ", "max")]
+        [InlineData("other", "medium")]
+        [InlineData(null, "medium")]
+        public void PanePreservesEveryOfferedEffort(string? input, string expected)
+        {
+            Assert.Equal(expected, OperatorReasoningEffort.Normalize(input));
+            Assert.Contains("OperatorReasoningEffort.Normalize(value)", ReadRepoFile("RevitBridge", "Operator", "OperatorPaneControl.cs"));
         }
 
         private static string ReadRepoFile(params string[] relativeSegments)

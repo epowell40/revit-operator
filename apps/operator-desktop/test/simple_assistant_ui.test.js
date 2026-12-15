@@ -34,7 +34,7 @@ function bootModelSettings(storage) {
 }
 
 test('Settings preserves each offered model through change, reload, and the request payload', () => {
-  for (const model of ['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
+  for (const model of ['gpt-6.3-astra', 'gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
     const storage = new Map([['operator.speedDefaultsVersion', 'unified-agent-v1'], ['operator.agentReasoning', 'high'], ['operator.speedMode', '0'], ['operator.speedDiet', '0']]);
     const page = bootModelSettings(storage);
     page.model.value = model;
@@ -69,19 +69,19 @@ test('GPT-6.1 selection visibly uses low when a saved None effort is incompatibl
   assert.equal(reloaded.settings().agent_reasoning_effort, 'none');
 });
 
-test('Settings keeps Sol as the default and rejects unknown stored or selected models', () => {
-  assert.match(modelSelect, /value="gpt-5\.6-sol" selected/);
+test('Settings uses Astra as the default and rejects unknown stored or selected models', () => {
+  assert.match(modelSelect, /value="gpt-6\.3-astra" selected/);
   assert.equal([...modelSelect.matchAll(/\bselected\b/g)].length, 1);
   const fresh = bootModelSettings(new Map());
-  assert.equal(fresh.settings().agent_model, 'gpt-5.6-sol');
+  assert.equal(fresh.settings().agent_model, 'gpt-6.3-astra');
   assert.equal(fresh.settings().agent_reasoning_effort, 'medium');
   const storage = new Map([['operator.speedDefaultsVersion', 'unified-agent-v1'], ['operator.agentModel', 'unknown-model']]);
   const page = bootModelSettings(storage);
-  assert.equal(page.model.value, 'gpt-5.6-sol');
-  assert.equal(page.settings().agent_model, 'gpt-5.6-sol');
+  assert.equal(page.model.value, 'gpt-6.3-astra');
+  assert.equal(page.settings().agent_model, 'gpt-6.3-astra');
   page.model.value = 'unknown-model';
   page.model.change();
-  assert.equal(storage.get('operator.agentModel'), 'gpt-5.6-sol');
+  assert.equal(storage.get('operator.agentModel'), 'gpt-6.3-astra');
 });
 
 test('refresh warning survives idle status polling and restores the actual unsent PDF after page reload',async()=>{

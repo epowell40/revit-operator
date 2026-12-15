@@ -63,3 +63,55 @@ test('bound owner continuation preserves cached observation history through the 
   assert.deepEqual(outputs,raw);
  }finally{await new Promise<void>(r=>server.close(()=>r()));for(const k of keys)prior[k]===undefined?delete process.env[k]:process.env[k]=prior[k];__testOnlyResetGoalListCache();assert(path.resolve(root).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test('Astra SDK transport keeps every output phase, projects only final text and scopes the instruction prefix',async()=>{
+ const keys=['OPERATOR_OPENAI_API_KEY','OPERATOR_OPENAI_BASE_URL','OPERATOR_DESKTOP_COMPUTER_MODEL','OPERATOR_DESKTOP_COMPUTER_REASONING_EFFORT'];
+ const prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ const messages=(phase:string,text:string)=>({type:'message',role:'assistant',phase,content:[{type:'output_text',text}]});
+ const progress=messages('commentary','Surveying the other group.');
+ const final=messages('final_answer','Two need a change.');
+ const sent:any[]=[];
+ const server=http.createServer((req,res)=>{const parts:Buffer[]=[];req.on('data',c=>parts.push(Buffer.from(c)));req.on('end',()=>{
+   sent.push(JSON.parse(Buffer.concat(parts).toString('utf8')));
+   res.writeHead(200,{'content-type':'application/json'});
+   res.end(JSON.stringify({id:'resp_qualified'+sent.length,model:'gpt-6.3-astra',status:'completed',
+    output:sent.length===2?[progress]:[progress,final],usage:{input_tokens:64,output_tokens:16,total_tokens:80}}));
+ });});
+ try {
+  await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
+  process.env.OPERATOR_OPENAI_BASE_URL='http://127.0.0.1:'+(server.address() as {port:number}).port;
+  process.env.OPERATOR_OPENAI_API_KEY='local-only-test';
+  delete process.env.OPERATOR_DESKTOP_COMPUTER_MODEL;
+  delete process.env.OPERATOR_DESKTOP_COMPUTER_REASONING_EFFORT;
+  const input=[{role:'user',content:'Check this floor.'}];
+  const body={input,instructions:'Inspection only.'};
+  const invoke=(q:any)=>relayDesktopComputerResponse(q,undefined,{cacheToolHistory:true});
+  const first=await invoke(body);
+  assert.equal(sent[0].model,'gpt-6.3-astra');
+  assert.deepEqual(sent[0].reasoning,{effort:'medium'});
+  assert.deepEqual(sent[0].include,['reasoning.encrypted_content']);
+  assert.equal(sent[0].instructions,undefined);
+  assert.equal(sent[0].input[0].role,'developer');
+  assert.match(sent[0].input[0].content[0].text,/^Inspection only\./);
+  assert.deepEqual(sent[0].input.slice(1),input);
+  assert.equal(first.output_text,'Two need a change.');
+  assert.deepEqual(first.output,[progress,final]);
+  const second=await invoke({...body,reasoning_effort:'max',input:[...input,progress]});
+  assert.deepEqual(sent[1].reasoning,{effort:'max'});
+  assert.deepEqual(sent[1].input.at(-1),progress);
+  assert.equal(second.output_text,'');
+  await invoke({...body,previous_response_id:'resp_qualified1'});
+  assert.equal(sent[2].input[0].role,'user');
+  assert.match(sent[2].instructions,/^Inspection only\./);
+  for(const effort of ['low','high','xhigh']){
+    await invoke({...body,reasoning_effort:effort});
+    assert.deepEqual(sent.at(-1).reasoning,{effort});
+    assert.equal(sent.at(-1).model,'gpt-6.3-astra');
+  }
+  await assert.rejects(invoke({...body,reasoning_effort:'none'}),/requires reasoning/);
+  assert.equal(sent.length,6);
+ }finally{
+   for(const k of keys)prior[k]===undefined?delete process.env[k]:process.env[k]=prior[k];
+   await new Promise<void>(r=>server.close(()=>r()));
+ }
+});

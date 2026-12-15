@@ -6,6 +6,7 @@ import { CodexAppServer } from "../codex/app_server.js";
 import { prepareCertifiedCodexIsolation, type CertifiedCodexIsolation } from "../codex/config.js";
 import { ensureWorkspaceLayout } from "../workspace.js";
 import { createOpenAiClient, resolveOpenAiApiKey } from "../openai_client.js";
+import { finalResponseText } from "../openai_response_text.js";
 import {openAiConnection,resolveOpenAiDataPolicy} from '../openai_data_policy.js';
 import { assertModelReasoningEffort, normalizeModelId, normalizeReasoningEffort } from "../speed_config.js";
 import { INTAKE_INSTRUCTIONS, INTAKE_SCHEMA, type ConversationIntakeInterpreter, type IntakeInput, type IntakeCorrection, type IntakePhaseObserver, type IntakeHostPhase } from "../conversation_intake.js";
@@ -169,9 +170,10 @@ export class ModelConversationIntake implements ConversationIntakeInterpreter {
         text:{format:{type:"json_schema",name:"operator_conversation_intake",strict:true,schema:outputSchema}}} as any,
         {signal,maxRetries:0});
       phase("response_received");
-      if (response.status!=="completed" || !response.output_text)throw Error("Conversation intake returned no complete decision");
+      const answer=finalResponseText(response);
+      if (response.status!=="completed" || !answer)throw Error("Conversation intake returned no complete decision");
       phase("decoding_decision");
-      const value=resolveConversationIntakeSourceQuotes(JSON.parse(response.output_text),input);phase("decision_decoded");
+      const value=resolveConversationIntakeSourceQuotes(JSON.parse(answer),input);phase("decision_decoded");
       return {value,telemetry:{provider:"responses",model,reasoning_effort:effort,source_quote_catalog:sourceQuoteCatalog,usage:response.usage}};
     }
     // No per-user request waits behind another user's classifier. The normal

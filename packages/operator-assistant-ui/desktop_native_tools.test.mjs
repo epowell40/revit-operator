@@ -1,5 +1,20 @@
 import assert from 'node:assert/strict';import test from 'node:test';
 import {installDesktopNativeTools,invokeDesktopNativeTool,desktopNativeBinding,singleExecutionInstructions} from './desktop_native_tools.mjs';
+test("host inspection excludes construction prompts but preserves the current owner and report obligations",()=>{
+ for(const mode of [undefined,'single_actor_review_v1','local_advisory_v1']){
+  const prompt=(effect)=>singleExecutionInstructions('Keep Pause and permissions.','Current canonical guidance.',mode,effect);
+  const inspect=prompt("read");
+  assert.match(inspect,/Keep Pause and permissions/);
+  assert.match(inspect,/Current canonical guidance/);
+  assert.match(inspect,/Preserve the model/);
+  assert.doesNotMatch(inspect,/correction pass|visually guided repairs|drawing reconstruction|drafted.*backchecked/);
+  if(mode==='single_actor_review_v1')assert.match(inspect,/report_work_for_review/);
+  for(const expected of ["apply","preview",undefined]){
+    assert.match(prompt(expected),/drafted.*backchecked/);
+    assert.ok(prompt(expected).length>inspect.length+6000);
+  }
+ }
+});
 const assignment={kernel_version:2,session_id:'s',goal_id:'a',run_id:'r',generation:1};
 test('the unified owner checkpoints a requested separate RVT before opening the family editor for refinement',()=>{
  for(const mode of [undefined,'single_actor_review_v1']){

@@ -19,6 +19,25 @@ export function providerContinuationInput(saved,binding,initialInput,profile){
  return {previous_response_id:saved.previous_response_id,input:[...saved.input,...initialInput]};
 }
 
+/** Validate the whole provider result before the first UI or native call.
+ * Partial batches and commentary cannot authorize work or settle an assignment.
+ * Older test transports omit status. Existing action and settlement gates apply. */
+export function requireFinishedProviderTurn(response) {
+ if(response?.error!=null || response?.incomplete_details!=null || (response?.status!=null && response.status!=='completed'))throw Error('Provider returned an unfinished turn. No actions from this turn were dispatched.');
+ if(Array.isArray(response?.output)&&response.output.some(item=>
+    ['computer_call','function_call','message'].includes(item?.type)&&item.status!=null&&item.status!=='completed'))
+   throw Error('Provider returned an incomplete action or message. No actions from this turn were dispatched.');
+}
+export function providerFinalText(response){
+ const messages=(Array.isArray(response?.output)?response.output:[]).filter(m=>m?.type==='message'&&(!m.role||m.role==='assistant'));
+ const phased=messages.some(m=>m.phase!=null);
+ const hasFinal=messages.some(m=>m.phase==='final_answer');
+ const text=phased?messages.filter(m=>hasFinal?m.phase==='final_answer':m.phase==null)
+   .flatMap(m=>Array.isArray(m.content)?m.content:[]).filter(q=>q?.type==='output_text'&&typeof q.text==='string')
+   .map(q=>q.text).join(''):response?.output_text;
+ if(typeof text!=='string'||!text.trim())throw Error('The provider stopped without a final answer. The requested result remains unconfirmed.');
+ return text.trim();
+}
 export function providerCompletedToolOutputs(outputs){
  return outputs.filter(i=>['function_call_output','computer_call_output'].includes(i?.type));
 }

@@ -17,7 +17,7 @@ test('instruction prefix preserves exact transient guidance, opaque history and 
  assert.equal(a.instructions,undefined);assert.notEqual(a.diagnostic.guidance_sha256,b.diagnostic.guidance_sha256);
 });
 
-test('only host-enabled 6.2 durable arrays acquire the prefix; arbitrary markers and unsupported models do not',()=>{
+test('only qualified host-enabled durable arrays acquire the prefix; arbitrary markers and unsupported models do not',()=>{
  for(const [model,enabled,input,instructions] of [
   ['gpt-6.1-sol',true,[],'keep'],['gpt-6.2-sol',false,[{cacheToolHistory:true}],'keep'],
   ['gpt-6.2-sol',true,'legacy input','keep'],['future-model',true,[],'keep'],['gpt-6.2-sol',true,[],undefined],
@@ -65,4 +65,24 @@ test('provider diagnostics retain bounded observations, never prompt content or 
  assert.deepEqual(boundedPromptCacheDiagnostic({type:'cache_miss',reason:'tools_changed',cache_missed_tokens:123,prompt:'private',complete:true}),{type:'cache_miss',reason:'tools_changed',cache_missed_tokens:123});
  assert.deepEqual(boundedPromptCacheDiagnostic({type:'unavailable',reason:'private words',cache_missed_tokens:-1}),{type:'unavailable'});
  assert.equal(boundedPromptCacheDiagnostic({type:'task_complete'}),undefined);
+});
+
+test("a stateless Astra owner reuses the exact current guidance and keeps privileged history in place",()=>{
+  const input=[{role:"user",content:"Check these outlets"},{type:"reasoning",encrypted_content:"opaque"},
+    {role:"assistant",type:"message",phase:"commentary",content:[{type:"output_text",text:"Checked one room"}]},
+    {type:"function_call",call_id:"c",name:"review",arguments:"{}"},result("c")];
+  for(const model of ["gpt-6.3-astra","gpt-6.3-astra-2026-12-11"]){
+    const before=structuredClone(input);
+    const wire=desktopInstructionPrefix(input,"Review only",model,true);
+    assert.deepEqual(input,before);
+    assert.equal(wire.instructions,undefined);
+    assert.deepEqual(wire.input,[{role:"developer",content:[{type:"input_text",text:"Review only"}]},...before]);
+    assert.equal(desktopToolHistoryCache(input,model,true).options,undefined);
+    assert.equal(desktopInstructionPrefix(input,"keep",model,false).instructions,"keep");
+    for(const role of ["developer","system"]) {
+      const privileged=[...input,{role,content:"Hold"}];
+      assert.equal(desktopInstructionPrefix(privileged,"keep",model,true).input,privileged);
+    }
+  }
+  assert.equal(desktopInstructionPrefix(input,"keep","gpt-6.3-astra-preview",true).instructions,"keep");
 });
