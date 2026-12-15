@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
 import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_program_result_presentation_v2.js";
-import { spaceInventory } from "../design/space_input.js";
+import { catalogFromRooms, spaceInventory } from "../design/space_input.js";
 import { analyzeDesignStudy } from "../design/study.js";
 
 const missing = "Use a current completed C# read in this task returning a matching operator.design-input.v1 batch. Do not mix measured items and operation IDs.";
@@ -78,6 +78,19 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   const {method, readOperationId, readOperationIds}=args;
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
+  if(method==="data_catalog" && Object.hasOwn(args,"schedule")){
+    const many=Object.hasOwn(args,"readOperationIds");
+    if(Object.hasOwn(args,"readOperationId")===many || Object.keys(args).length!==(paging?4:3) ||
+       paging && (typeof offset!=="number"||!Number.isSafeInteger(offset)||offset<0||offset>511))throw Error(missing);
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    const raw=many ? Array.isArray(readOperationIds)&&readOperationIds.length>=2&&readOperationIds.length<=8&&
+      readOperationIds.every(validId) ? retainedNativeReadBatchV2(snapshot,readOperationIds) : null
+      : validId(readOperationId) ? [retainedNativeReadTextV2(snapshot,readOperationId)] : null;
+    if(!raw)throw Error(missing);
+    const {input,context}=catalogFromRooms(raw.map(parseRead),args.schedule,paging?offset as number:undefined);
+    return {...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})};
+  }
   if (Object.keys(args).length!==(paging?3:2) || typeof method!=="string" ||
       paging && ((method!=="zone_layout" && method!=="zone_trace") || typeof offset!=="number" ||
                  !Number.isSafeInteger(offset) || offset<0 || offset>(method==="zone_layout"?255:4095))) throw Error(missing);

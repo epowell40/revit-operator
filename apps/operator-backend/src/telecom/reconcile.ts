@@ -60,5 +60,5 @@ function calculate({ scope, maxIn, tieIn, expected, observed }: z.infer<typeof i
 export const reconcile = {
   input,
   calculate,
-  note: "Compare two inventories one-to-one, including duplicates and gaps. Plan XY in feet, distances and optional AFF in inches. Match within the same room, role and serving side. Omit side on both lists only for plan-only hints. Include all competing observations in the same item. Ambiguous assignments need inspection. No pair establishes service or authorizes reuse or deletion."
+  note: "Compare two inventories one-to-one, including duplicates and gaps. Plan XY in feet, distances and optional AFF in inches. Require registered scale at the measured crop, never an estimated pixel scale. Check the actual work position before using a distance match. Match within the same room, role and serving side. Omit side on both lists only for plan-only hints. Include all competing observations in the same item. Ambiguous assignments need inspection. No pair establishes service or authorizes reuse or deletion."
 };

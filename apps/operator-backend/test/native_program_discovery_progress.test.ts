@@ -339,6 +339,30 @@ test("retained room context can inform only a matching inventory through a valid
   assert.equal(a.context.screened,6);
   assert.throws(()=>analyzeDesignInput({...q,resultOffset:0},()=>survey));
   assert.equal(a.readOperationId,"space");
+  const schedule={scope:"Level L",revision:"C",rows:[{ref:"S1:80",description:"Terminal",service:"wired"}]};
+  const cat={method:"data_catalog",schedule,readOperationId:"device"};
+  const device={...packet,instances:[{...packet.instances[0],description:"Terminal"}]};
+  const step=read(initial(),"device",[apiB],{output:JSON.stringify(device)});
+  const r:any=analyzeDesignInput(cat,()=>step);
+  assert.equal(r.rows[0].totals.requested,1);
+  assert.equal(r.rows[0].groups[0].ref,"S1:80");
+  const list={method:cat.method,schedule,readOperationIds:["device","other"]};
+  const two=(patch:object={})=>read(step,"other",[apiB],{output:JSON.stringify({...device,...patch})});
+  const result:any=analyzeDesignInput({...list,resultOffset:0},()=>two());
+  assert.equal(result.rows[0].unique,1);
+  assert.equal(result.rows[0].repeated,1);
+  assert.deepEqual(result.rows[0].groups[0].endpoints,["14:71"]);
+  for(const variant of [{level:22},{phase:10},{focus:"call"},{source:15},{floorFt:2},
+      {instances:[{...device.instances[0],description:"Other"}]}]){
+    assert.throws(()=>analyzeDesignInput(list,()=>two(variant)));
+  }
+  for(const bad of [{...list,readOperationId:"device"},{...list,items:[{}]},
+      {...list,readOperationIds:["device","device"]},{...list,readOperationIds:["other"]},
+      {...list,schedule:{...schedule,equipment:[]}},{...list,schedule:{...schedule,offset:0}},
+      {...list,resultOffset:undefined},{...list,resultOffset:-1},{...list,resultOffset:"0"},
+      {...list,method:"data_inventory"}, {...cat,shared:{}},{...cat,items:[]}])
+    assert.throws(()=>analyzeDesignInput(bad,()=>two()));
+  assert.throws(()=>analyzeDesignInput(list,()=>null));
   for(const method of ["call_inventory","zone_layout","data_rough_in"])assert.throws(()=>analyzeDesignInput({...q,method},()=>survey));
   assert.throws(()=>analyzeDesignInput({...q,items:[]},()=>survey));
   const stale=structuredClone(survey);

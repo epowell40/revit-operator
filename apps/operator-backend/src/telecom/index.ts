@@ -1,3 +1,4 @@
+import { catalog } from "./catalog.js";
 import { inventory } from "./inventory.js";
 import { reconcile } from "./reconcile.js";
 import { roughIn } from "./rough_in.js";
@@ -6,6 +7,7 @@ import { transfer } from "./transfer.js";
 
 export const studies = {
   data_inventory: inventory,
+  data_catalog: catalog,
   data_reconcile: reconcile,
   data_station: station,
   data_transfer: transfer,
@@ -21,8 +23,8 @@ export function guidance(request: string): string {
   if (/\b(one|single|this|that|selected)\s+(?:existing\s+)?(?:data|network|telecom|low voltage|ethernet)\s+(?:jack|box|outlet|point|drop)\b/.test(text)) return "";
   return [
     "For data rough-in, confirm the requested scope. Inspect the active model, links, owner technology information, equipment schedules, legends and cropped plan/elevation examples. For attachments use operator_read_attachment. Verify actual sheet identity, one-based PDF page, responsibility matrix and future-work keynotes. Pair equipment leaders with room-book rows, including grouped room quantities and notes about host links and upgrades. Check phase, type switches and nested components.",
-    "Use operator_design_study with data_inventory per physical endpoint. Keep hardwired/wireless capability separate from a project service order. Use data_reconcile to find competing or missing locations for TVs, phones, computers with screens, printers, dispensing cabinets and specialist equipment. Power alone does not prove data. Confirm cameras, Wi-Fi and access control with owner evidence.",
-    "Use data_station per physical work position. Compare against actual knee spaces when labels drift across a long counter. For a desk phone and computer, check competing pairs with data_reconcile. Use seatedRoughIn only with local policy or examples, verified access, a common worktop and one unique task chair per position. Track port assignments separately. Check unscheduled generic models like pneumatic tube stations and distinguish signage from ordinary computer screens. Verify separate monitoring at refrigerated equipment. Compare phone and display heights to plan-specific symbols.",
+    "Use operator_design_study with data_inventory per physical endpoint. For an equipment schedule use data_catalog with the complete applicable rows and source-qualified equipment. Reconcile notes, duplicate endpoints and revisions before counting. Keep hardwired/wireless capability separate from a project service order. Use data_reconcile to find competing or missing locations for TVs, phones, computers with screens, printers, dispensing cabinets and specialist equipment. Power alone does not prove data. Confirm cameras, Wi-Fi and access control with owner evidence.",
+    "Use data_station per physical work position. Use the knee space or seat boundary to assign devices across a long counter. Verify scale in the actual crop before converting pixels into feet. Without calibration keep visual associations provisional and omit distances. For a desk phone and computer, check competing pairs with data_reconcile. Use seatedRoughIn only with local policy or examples, verified access, a common worktop and one unique task chair per position. Track port assignments separately. Check unscheduled generic models like pneumatic tube stations and distinguish signage from ordinary computer screens. Verify separate monitoring at refrigerated equipment. Compare phone and display heights to plan-specific symbols.",
     "Before data_transfer check typical exceptions, including items limited to one station. Test actual room-side surfaces. Use data_rough_in by face for existing service and power alignment at the same height or an authorized stack. Check pathway intent independently with pathwayCheck. Verify actual endpoint, clearance, route and edits visually. Compare detail and legend heights against physical model insertion and custom labels. Report grouped exceptions. Leave port counts, racks and full cabling outside rough-in unless specified."
   ].join(" ");
 }

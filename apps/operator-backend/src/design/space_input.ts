@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { catalog } from "../telecom/catalog.js";
 
 // Parse a retained read, never a filename or executable argument. The caller
 // resolves the operation in the current assignment at the current revision.
@@ -36,6 +37,50 @@ const spec=z.strictObject({
     (v.focus==="all" ? v.screened===0 && v.outside===0 : !v.restricted);
 });
 
+function asset(e:z.infer<typeof instance>,ref:string){
+  const plate=/^data devices$/i.test(e.category) ||
+    /\b(plate|wall jack|data outlet|communications? outlet|receptacle|junction box|rough in)\b/i.test(e.label.replace(/[-_]/g," "));
+  const source=plate?"plate":"equipment";
+  return {endpoint:ref,observations:[{
+    ref, source, label:e.label, ...(e.description && {notes:e.description}),
+    ...(e.parent>0 ? {state:"component"} : {})
+  }]};
+}
+
+// Reuse the original, source-bound descriptions and nested state. Several
+// neighboring room sweeps can legitimately encounter the same instance.
+export function catalogFromRooms(packets:unknown[],schedule:unknown,offset?:number){
+  const invalid=()=>Error("Use matching complete data room records and one explicit equipment schedule.");
+  if(packets.length<1||packets.length>8)throw invalid();
+  const data=packets.map(raw=>{
+    const parsed=spec.safeParse(raw);
+    if(!parsed.success||parsed.data.focus==="call")throw invalid();
+    return parsed.data;
+  });
+  const first=data[0];
+  if(data.some(q=>q.source!==first.source||q.level!==first.level||q.phase!==first.phase||
+      q.floorFt!==first.floorFt||q.focus!==first.focus||q.restricted!==first.restricted))throw invalid();
+  const parsed=catalog.input.pick({scope:true,revision:true,rows:true}).safeParse(schedule);
+  if(!parsed.success)throw invalid();
+  const seen=new Map<number,string>();
+  const equipment=data.flatMap(q=>q.instances.map(e=>{
+    const value=JSON.stringify(e);
+    if(seen.has(e.id)&&seen.get(e.id)!==value)throw Error("Conflicting instance identity or geometry in adjacent surveys.");
+    seen.set(e.id,value);
+    return {...asset(e,q.source+":"+e.id),description:e.description};
+  }));
+  if(!equipment.length)throw Error("No endpoints returned. Check schedule, equipment and source coverage.");
+  const input={method:"data_catalog",items:[{...parsed.data,equipment,...(offset!==undefined?{offset}:{})}]};
+  const context={
+    source:first.source,level:first.level,phase:first.phase,focus:first.focus,restricted:first.restricted,
+    rooms:new Set(data.flatMap(q=>q.rooms.map(r=>r.id))).size,
+    screened:data.reduce((n,q)=>n+q.screened,0),outside:data.reduce((n,q)=>n+q.outside,0),
+    excluded:data.reduce((n,q)=>n+q.excluded,0),
+    limits:"Screen counts include repeated encounters. Review missing sources, selected types, notes, location and actual duty. A row does not locate a box."
+  };
+  return {input,context};
+}
+
 export function spaceInventory(method:string, value:unknown) {
   const result=spec.safeParse(value);
   if (!result.success) throw Error("Incomplete space survey. Check room edges, joins, phase and unique source IDs.");
@@ -63,16 +108,7 @@ export function spaceInventory(method:string, value:unknown) {
   }
   if (method==="data_inventory" && s.focus!=="call") {
     if (!s.instances.length) throw Error("No endpoints returned. Check equipment and other sources before concluding the room needs no service.");
-    const items=s.instances.map(e=>{
-      const ref=id(e.id);
-      const plate=/^data devices$/i.test(e.category) ||
-        /\b(plate|wall jack|data outlet|communications? outlet|receptacle|junction box|rough in)\b/i.test(e.label.replace(/[-_]/g," "));
-      const source=plate?"plate":"equipment";
-      return {endpoint:ref,observations:[{
-        ref, source, label:e.label, ...(e.description && {notes:e.description}),
-        ...(e.parent>0 ? {state:"component"} : {})
-      }]};
-    });
+    const items=s.instances.map(e=>asset(e,id(e.id)));
     return {context,input:{method,items}};
   }
   throw Error("Use call_inventory or data_inventory matching the space survey focus.");
