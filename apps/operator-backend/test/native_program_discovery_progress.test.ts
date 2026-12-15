@@ -596,6 +596,34 @@ test("call_entry uses a restricted corridor outline only with a complete current
   assert.equal(result.rows[0].entries[0].state,"candidate");
   assert.deepEqual(result.rows[0].entries[0].proposal.pointFt,[5,-2.5]);
   assert.equal(result.rows[0].entries[0].proposal.to,"21:22");
+  const other={id:28,name:"Observation"};
+  const additional={...door,id:409,joins:[22,28],position:[8,-.25,0]};
+  const sweep={adjacent:[...side.adjacent,other],instances:[additional,door]};
+  const shared=run(next(sweep));
+  assert.deepEqual(shared.rows,result.rows);
+  assert.equal(shared.context.ignoredCorridorDoors,1);
+  assert.equal(result.context.ignoredCorridorDoors,0);
+  const bed={...door,id:501,label:"Patient bed",category:"Equipment",joins:null,position:[6,6,0]};
+  const double=(item:typeof bed|typeof door)=>{
+    const pair=read(initial(),"bedroom",[apiA],{output:JSON.stringify({...inRoom,
+      instances:[door,...(item===bed?[bed]:[]),{...item,id:502}]})});
+    return run(read(pair,"hall",[apiB],{output:JSON.stringify(side)}));
+  };
+  const twoBeds=double(bed);
+  assert.deepEqual(twoBeds.rows,result.rows);
+  assert.equal(twoBeds.context.checks[0].duplicates.length,1);
+  assert.notEqual(double(door).rows[0].entries[0].state,"candidate");
+  assert.deepEqual(run(next(sweep),{...args,readOperationIds:["hall","bedroom"]}).rows,result.rows);
+  // An unmeasured room cannot supply patient evidence or contradict a
+  // complete survey. Each outline still needs an exact connecting door.
+  for(const changed of [
+    [additional],[additional,{...door,position:[3,-.25,0]}],[door,{...additional,joins:[20,22]}],
+    [door,{...additional,joins:[22,22]}],[door,{...additional,joins:[28,20]}],
+    [door,{...additional,category:"Equipment"}],[door,{...additional,joins:null}]
+  ])assert.throws(()=>run(next({...sweep,instances:changed})));
+  assert.throws(()=>run(next({...sweep,excluded:1})));
+  assert.throws(()=>run(next({...sweep,rooms:[b,room(29,"Hall",20,30)]})));
+  assert.throws(()=>run(next({...sweep,adjacent:[...sweep.adjacent,{id:406,name:"Other"}]})));
   const only=(id:string)=>({method:args.method,readOperationId:id});
   assert.equal(run(head,only("bedroom")).rows[0].entries[0].state,"hold");
   assert.throws(()=>run(next(),only("hall")));

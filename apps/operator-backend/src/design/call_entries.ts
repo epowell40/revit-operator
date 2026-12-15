@@ -23,6 +23,7 @@ export function callEntryFromRooms(values:unknown[]){
   const names=new Map<number,string>(),rooms=new Map<number,Room>(),seen=new Map<number,Instance>();
   const doors:Instance[]=[],targets:{roomId:string,entryIds:string[]}[]=[];
   const checks=[];
+  const nonEntryAnchors=new Set<string>();
   for(const p of packets){
     if(p.source!==source||p.level!==level||p.phase!==phase||p.floorFt!==floorFt)throw fail();
     for(const {id,name} of [...p.rooms,...p.adjacent]){
@@ -38,6 +39,9 @@ export function callEntryFromRooms(values:unknown[]){
     checks.push({rooms:context.rooms.map(r=>r.room),review:context.review,duplicates:context.duplicates,
       excluded:p.excluded,screened:p.screened,outside:p.outside});
     for(const r of context.rooms){
+      // Inventory preserves exact duplicate pairs. A duplicate of an
+      // identified fixture still needs review, but it cannot add a door.
+      for(const a of r.anchors)if(a.at!=="entry")nonEntryAnchors.add(a.id);
       const ids=r.anchors.filter(a=>a.at==="entry").map(a=>a.id);
       if(ids.length||["inpatient","critical_care","care_bay"].includes(r.use))
         targets.push({roomId:r.room,entryIds:ids});
@@ -51,11 +55,29 @@ export function callEntryFromRooms(values:unknown[]){
   }
   if(!targets.length||[...names.keys()].some(id=>seen.has(id)))throw fail();
   const outlines:number[]=[];
+  const ignored=new Set<number>();
   for(const p of packets)if(p.restricted){
-    if(!p.instances.length||p.instances.some(e=>!doors.includes(seen.get(e.id)!)||
-        !isDeepStrictEqual(e,seen.get(e.id))||!e.joins?.some(id=>p.rooms.some(r=>r.id===id))))throw fail();
+    if(!p.instances.length||p.excluded)throw fail();
+    const matched=new Set<number>();
+    const scoped=new Set(p.rooms.map(r=>r.id));
+    for(const e of p.instances){
+      if(e.category.toLowerCase()!=="doors"||!e.joins||e.joins[0]===e.joins[1]||names.has(e.id))throw fail();
+      const adjoining=e.joins.filter(id=>scoped.has(id));
+      if(!adjoining.length)throw fail();
+      const previous=seen.get(e.id);
+      if(previous){
+        if(!doors.includes(previous)||!isDeepStrictEqual(previous,e))throw fail();
+        for(const id of adjoining)matched.add(id);
+        continue;
+      }
+      // Reuse a corridor measured for several batches. Extra doors to
+      // rooms outside this batch never supply a path, change a known
+      // join, or count as evidence that a patient's survey is complete.
+      if(adjoining.length!==1||e.joins.some(id=>!scoped.has(id)&&rooms.has(id))||ignored.has(e.id))throw fail();
+      ignored.add(e.id);
+    }
     for(const r of p.rooms){
-      if(!circulation(r.name)||!p.instances.some(e=>e.joins?.includes(r.id)))throw fail();
+      if(!circulation(r.name)||!matched.has(r.id))throw fail();
       outlines.push(r.id);
     }
   }
@@ -74,10 +96,10 @@ export function callEntryFromRooms(values:unknown[]){
     rooms:[...needed].map(id=>({id:key(id),name:names.get(id),ringsFt:rooms.get(id)?.ringsFt??[]})),
     doors:selected.map(e=>({id:key(e.id),xyFt:(e.position??e.center!).slice(0,2),joins:e.joins!.map(key),
       ...(e.position?{doorNormal:e.facing}:{})})),
-    targets,complete:missing.length===0&&checks.every(c=>c.excluded===0&&!c.duplicates.length&&
+    targets,complete:missing.length===0&&checks.every(c=>c.excluded===0&&c.duplicates.every(d=>nonEntryAnchors.has(d.keep))&&
       !c.review.some(v=>v.reason==="door_adjacency"))
   };
   return {input:{method:"call_entry",items:[item]},
-    context:{source,level,phase,floorFt,checks,missing,outlineOnly:outlines.map(key),
+    context:{source,level,phase,floorFt,checks,missing,ignoredCorridorDoors:ignored.size,outlineOnly:outlines.map(key),
       basis:"Named corridors and joined model doors in the supplied scopes only. Missing contains rooms needing outlines. Check access, side, phase, closed doors and omitted links."}};
 }
