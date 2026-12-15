@@ -8,7 +8,7 @@ const axis=z.number().min(-1e7).max(1e7);
 
 const spec=z.strictObject({
   target_revit_year:z.enum(["2023","2024","2025","2026","2027"]),
-  step:z.enum(["sources","rooms","room_context","ceiling_context","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options"]),
+  step:z.enum(["sources","rooms","room_context","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options"]),
   source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   level:id.optional(),phase:id.optional(),
   focus:z.enum(["call","data","all"]).optional(),
@@ -22,6 +22,9 @@ const spec=z.strictObject({
   floor_number:z.int().min(-20).max(999).optional(),
   series:id.optional(),page:z.int().min(1).max(8).optional(),pages:z.int().min(2).max(8).optional(),
   anchor_id:id.optional(),
+  walk_ft:z.array(z.tuple([axis,axis])).min(2).max(16).optional(),
+  targets_ft:z.array(z.tuple([axis,axis,axis])).min(1).max(4).optional(),
+  spacing_in:z.number().min(3).max(24).optional(),
   origin_ft:z.tuple([axis,axis,axis]).optional(),
   inward:z.tuple([axis,axis]).optional(),
   width_in:z.number().min(0.25).max(180).optional(),
@@ -36,6 +39,7 @@ export const DESIGN_SURVEY_TOOL={
     "Read-only native Revit room survey. Use step sources for link instances, levels and phase IDs. Check nesting and repeated placements. Host=0. For other steps specify source, level and phase from that document. IDs are integers, never sequence guesses.",
     "rooms lists room IDs, names and areas (optional offset, limit, exact room_numbers for a short list including suffixes). room_context takes 1–12 room_ids. It returns room outlines, edge owners and nearby model instances including doors, equipment and accessories in host feet. Use focus call or data to screen likely families (up to 64). Check omissions with focus all (default) on a smaller scope, or element_ids to isolate measured items. A closed_shell outline uses the base face when finish segments are incomplete. Owner -1 is unknown. Verify host, exposure and service separately. Use the returned operation_id with operator_design_study readOperationId for call_inventory or data_inventory.",
     "ceiling_context measures flat ceiling undersides and cutouts near 1–4 room_ids in the selected source. Set height_in for the search above level (72–240, default 144). Partial, curved or sloping faces do not establish support. Check other links and conflicts.",
+    "sightlines samples actual model surfaces from walk_ft (2–16 ordered host XY points) at eye height_in above level to targets_ft (1–4 host XYZ lens positions). Up to 120 feet per walk and 192 samples, spacing_in 3–24 (default 12). Optional element_ids limits the check to those obstacles. Check other links, glazing, materials and openings separately. Complement call_route with these samples.",
     "zone_rooms takes up to 48 room_ids and integer floor_number for zone_layout. For a split floor supply the same positive integer series, pages, and 1-based page per disjoint part. Missing exposure stays unknown.",
     "zone_envelope adds measured facade evidence to a zone_rooms series. Use the SAME source, level, phase, floor_number, series and pages. Reserve the LAST envelope_parts (1–4, default one) pages for this step. If a separate shell is loaded, include shell_source. Omit shell_phase to use a unique Revit phase mapping. Specify a verified phase from the shell document only when needed. Never copy an ID across documents. Use envelope_complete true only after confirming all enclosing sources, level, phases and adjacent occupancy. For a smaller assignment pass the exact same set of room_ids to zone_envelope to include conservative bounds for all other occupied rooms. A partial room set alone cannot establish interior. Send ordered operation IDs together to zone_layout via readOperationIds.",
     "zone_controls takes 1–4 room_ids. Study internal wall spans, connected doors, heat sources and obstructions at provisional control_height_in above level (default 48). Reuse its operation_id with zone_sensor for a preliminary TT position and door or equipment evidence. Check actual approach and plan before placement.",
@@ -60,6 +64,7 @@ export function expandDesignSurvey(args:unknown) {
     sources:["offset","limit"],rooms:["offset","limit","room_numbers"],
     room_context:["room_ids","element_ids","focus"],
     zone_rooms:["room_ids","floor_number","series","page","pages"],
+    sightlines:["walk_ft","targets_ft","spacing_in","height_in","element_ids"],
     ceiling_context:["room_ids","height_in"],
     zone_controls:["room_ids","control_height_in"],
     zone_envelope:["room_ids","floor_number","series","page","pages","shell_source","shell_phase","envelope_parts","envelope_complete"],
@@ -79,6 +84,14 @@ export function expandDesignSurvey(args:unknown) {
     throw invalid();
   if(q.room_numbers&&new Set(q.room_numbers.map(s=>s.toUpperCase())).size!==q.room_numbers.length)throw invalid();
   if(q.step==="room_context"&&(!q.room_ids||q.room_ids.length>12||q.element_ids&&q.focus))throw invalid();
+  if(q.step==="sightlines"){
+    if(!q.walk_ft||!q.targets_ft||!q.height_in||q.height_in<12||q.height_in>120||
+      (q.element_ids?.length??0)>32||new Set(q.targets_ft.map(v=>v.join())).size!==q.targets_ft.length)throw invalid();
+    const walk=q.walk_ft;
+    const legs=walk.slice(1).map(([x,y],i)=>Math.hypot(x-walk[i][0],y-walk[i][1]));
+    if(legs.some(n=>n<.001)||legs.reduce((a,v)=>a+v,0)>120||
+      legs.reduce((a,v)=>a+Math.ceil(12*v/(q.spacing_in??12)),1)>192)throw invalid();
+  }
   if(q.step==="ceiling_context"&&(!q.room_ids||q.room_ids.length>4||(q.height_in??144)<72))throw invalid();
   if(q.step==="zone_controls"&&(!q.room_ids||q.room_ids.length>4))throw invalid();
   if(q.step==="zone_rooms"&&(!q.room_ids||q.floor_number===undefined||

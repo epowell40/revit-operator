@@ -1,3 +1,4 @@
+import { sightBody } from "./sight_survey.js";
 import { ceilingBody } from "./ceiling_survey.js";
 import { controlBody } from "./control_survey.js";
 import { facadeBody } from "./facade.js";
@@ -165,6 +166,7 @@ function roomGeometry(q:DesignSurveyQuery){
 }
 
 export function roomProgram(q:DesignSurveyQuery){
+  if(q.step==="sightlines")return preamble(q)+sightBody(q);
   if(q.step==="ceiling_context")return roomGeometry(q)+ceilingBody(q);
   if(q.step==="zone_controls")return roomGeometry({...q,step:"zone_rooms"})+controlBody(q);
   return roomGeometry(q)+String.raw`

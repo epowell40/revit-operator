@@ -657,3 +657,46 @@ test("call_entry uses a restricted corridor outline only with a complete current
   for(const patch of [{readOperationId:"hall"},{items:[]},{shared:{complete:true}},{resultOffset:0}])
     assert.throws(()=>run(next(),{...args,...patch}));
 }));
+
+test("call_route screens retained walks at the actual observed points, including glass and guide limits",()=>workspace(()=>{
+  const fields={schema:"operator.sightlines.v1",source:31,level:42,phase:4,floorFt:100,eyeFt:105,
+    walkFt:[[0,0],[0,2],[3,2]],stationsFt:[0,1,2,3,4,5],spacingIn:12,
+    measured:7,excluded:1,triangles:60,geometryGaps:[34],selectedOnly:false,limits:"geometry"};
+  const panel={id:66,category:"Doors",materialId:16,material:"glass",hits:[[[0,2]]]};
+  const target={...fields,targetsFt:[[3,2,109]],intersections:[panel]};
+  const guide={...fields,targetsFt:[[0,2,108.5]],intersections:[]};
+  const settings={group:"wing",source:"drawings",pathBasis:"estimated",rangeFt:25,barriers:[],
+    indicators:[{id:"D",kind:"door",state:"existing"}]};
+  const shared={...settings,indicators:[...settings.indicators,{id:"G",kind:"guide",state:"candidate"}]};
+  const head=read(initial(),"D",[apiA],{output:JSON.stringify(target)});
+  const both=(patch={})=>read(head,"G",[apiB],{output:JSON.stringify({...guide,...patch})});
+  const method="call_route",query={method,readOperationIds:["D","G"],shared};
+  const run=(s=both(),q:any=query):any=>analyzeDesignInput(q,()=>s);
+  const screen=run(head,{method,readOperationId:"D",shared:settings});
+  assert.equal(screen.result,"sampled_gap");
+  assert.deepEqual(screen.existing.firstRunsFt,[[0,2]]);
+  assert.equal(screen.indicators[0].heightFt,9);
+  assert.deepEqual(screen.surveys[0].geometryGaps,[34]);
+  assert.deepEqual(screen.surveys[0].intersected,[66]);
+  assert.equal(run().result,"no_gap_sampled");
+  assert.equal(run().withCandidates.missed,0);
+  assert.equal(run().withCandidates.destinationAtEnd,true);
+  const change=(patch:any)=>({...query,shared:{...shared,indicators:[settings.indicators[0],{...shared.indicators[1],...patch}]}});
+  assert.equal(run(both(),change({throughFt:1})).withCandidates.missed,1);
+  assert.equal(run(both(),change({state:"unconfirmed"})).withCandidates.missed,3);
+  assert.equal(run(both(),change({facing:[0,1]})).withCandidates.missed,3);
+  assert.equal(run(both(),{...query,shared:{...shared,pathBasis:"unknown"}}).result,"hold");
+  assert.equal(run(both(),{...query,shared:{...shared,rangeFt:1}}).result,"sampled_gap");
+  for(const patch of [{source:0},{phase:6},{eyeFt:104},{floorFt:98},{level:44},{spacingIn:13},
+    {targetsFt:target.targetsFt},{targetsFt:[[1,2,99]]},{walkFt:[[0,0],[1,2],[3,2]]},
+    {stationsFt:[0,1,3,4,5]},{intersections:[{...panel,hits:[[[4,6]]]}]}])
+    assert.throws(()=>run(both(patch)));
+  for(const change of [{shared:settings},{shared:{...shared,eyeFt:9}},{readOperationId:"D"},{readOperationIds:["D","D"]}])
+    assert.throws(()=>run(both(),{...query,...change}));
+  assert.throws(()=>run(both(),change({heightFt:11})));
+  const stale=structuredClone(both());
+  stale.input_invalidated_operation_ids=["D"];
+  assert.throws(()=>run(stale));
+  const bad={...target,walkFt:[[0,0],[0,2],[3,2]],stationsFt:[0,2,3,4,5]};
+  assert.throws(()=>run(read(initial(),"D",[apiA],{output:JSON.stringify(bad)}),{method,readOperationId:"D",shared:settings}));
+}));

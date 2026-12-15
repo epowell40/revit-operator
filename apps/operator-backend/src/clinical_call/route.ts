@@ -233,6 +233,46 @@ function route(r: Route) {
   };
 }
 
+// A triangle survey can disprove a simplified path at a specific point.
+// Samples must not be interpolated into a continuous pass or obstruction.
+export function screenWalk(r:Route,stations:number[],contact:number[]){
+  const {sequence,walked}=legs(r.pathFt);
+  const limits=r.indicators.map(i=>i.kind==="door"?walked:i.throughFt??project(i.xyFt,sequence));
+  if(limits.some(t=>t!==null&&t>walked+eps)||r.pathBasis==="unknown")
+    return {result:"hold",reason:"verify_path_group_and_extent"};
+  const crossed=r.barriers.filter(w=>sequence.some(l=>blocks(l.a,r.eyeFt,l.b,r.eyeFt,w)));
+  if(crossed.some(w=>w.kind==="wall"))return {result:"hold",reason:"walk_intersects_wall"};
+  const views=sequence.map(leg=>r.indicators.map((light,i)=>{
+    const stop=limits[i];
+    return stop===null||light.state==="unconfirmed"?null:partitions(r,leg,light,stop).visible;
+  }));
+  const mask=(test:(v:Indicator)=>boolean)=>r.indicators.reduce((bits,v,i)=>test(v)?bits|(1<<i):bits,0);
+  const end=mask(v=>v.kind==="door");
+  const eligible=stations.map((at,k)=>{
+    const index=sequence.findIndex(l=>at<=l.start+l.length+1e-5);
+    if(index<0)throw Error("Sample outside walk.");
+    const leg=sequence[index],t=Math.max(0,Math.min(1,(at-leg.start)/leg.length));
+    const visible=views[index].reduce((bits,f,i)=>f?.(t)?bits|(1<<i):bits,0);
+    return visible&~contact[k];
+  });
+  function assess(selected:number){
+    const missed=eligible.map(m=>(m&selected)===0);
+    const runs:number[][]=[];
+    for(let k=0;k<missed.length;k++)if(missed[k]){
+      const first=k;
+      while(missed[k+1])k++;
+      runs.push([stations[first],stations[k]]);
+    }
+    return {missed:missed.filter(Boolean).length,firstRunsFt:runs.slice(0,8),runs:runs.length,
+      destinationAtEnd:!!(selected&end&eligible.at(-1)!)};
+  }
+  const existing=assess(mask(v=>v.state==="existing"));
+  const withCandidates=assess(mask(v=>v.state!=="unconfirmed"));
+  return {result:withCandidates.missed||!withCandidates.destinationAtEnd?"sampled_gap":"no_gap_sampled",
+    existing,withCandidates,crossingReview:crossed.map(w=>w.id),
+    unresolved:r.indicators.filter((v,i)=>v.state==="unconfirmed"||limits[i]===null).map(v=>v.id)};
+}
+
 export const callRoute = {
   note: "One flat walk per item from staffed receiver to patient door. Check continuous geometric visibility including turns, jambs and partial-height screens. Results use distance along the walk in feet. Test closed and open doors separately. Verify group, direction, access, lighting and actual lens visibility independently. Evaluate alternate paths separately.",
   input: routeInput,

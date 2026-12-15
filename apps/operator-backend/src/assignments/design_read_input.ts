@@ -1,3 +1,4 @@
+import {routeFromReads} from "../design/sight_input.js";
 import { isDeepStrictEqual } from "node:util";
 import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
 import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_program_result_presentation_v2.js";
@@ -105,6 +106,16 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   if(control&&(!controlId||method!=="zone_layout"||!Object.hasOwn(args,"readOperationIds")))throw Error(incomplete);
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
+  if(method==="call_route"&&Object.hasOwn(args,"shared")){
+    if(!record(args.shared)||Object.keys(args).length!==3||
+      Object.hasOwn(args,"readOperationId")===Object.hasOwn(args,"readOperationIds"))throw Error(missing);
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    const raw=validId(readOperationId)?[retainedNativeReadTextV2(snapshot,readOperationId)]:
+      Array.isArray(readOperationIds)&&readOperationIds.every(validId)?retainedNativeReadBatchV2(snapshot,readOperationIds):null;
+    if(!raw)throw Error(missing);
+    return boundedStudy({...routeFromReads(raw.map(parseRead),args.shared),...(readOperationIds?{readOperationIds}:{readOperationId})});
+  }
   if(method==="call_entry"){
     const many=Object.hasOwn(args,"readOperationIds");
     const overhead=Object.hasOwn(args,"shared");
