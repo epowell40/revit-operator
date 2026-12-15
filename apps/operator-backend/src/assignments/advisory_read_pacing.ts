@@ -75,9 +75,45 @@ function inspectionTail(s: AssignmentSnapshotV2) {
   return tail;
 }
 
+// Ordinary reads on a read-only task have purpose=work. They deliberately
+// stay outside the discovery refusal above. Only *advise* after three
+// identical cycles of settled, independently retained native results.
+function repeatedNativeReadAdvice(s:AssignmentSnapshotV2):string|undefined {
+  if(!advisoryVerificationV2(s) || !['read','apply'].includes(s.spec.requested_effect)
+    || s.outcome!=='active' || s.terminal || s.execution_control?.state==='paused'
+    || s.completion_proposal || s.progress_blocker || s.provider_usage_hold || s.provider_budget_exhausted
+    || s.unresolved_unknown_operation_ids?.length || s.in_flight_operation_ids?.length
+    || s.pending_input_variable_ids?.length || s.pending_review_ids?.length || !s.current_binding)return;
+  const recent=Object.values(s.operations).sort((a,b)=>(b.admitted_assignment_version??0)-(a.admitted_assignment_version??0)).slice(0,12);
+  const keys:string[]=[];
+  for(const op of recent){
+    const result=op.result,signature=op.request_identity?.request_signature;
+    if(op.requested_effect!=='read' || !['work','discovery'].includes(op.purpose)
+      || op.parent_operation_id || op.retry_of_operation_id || op.verification_of_operation_id
+      || op.reconciliation_of_operation_id || op.settlement_state!=='settled' || op.persistent_effect!=='none'
+      || !op.admitted_assignment_version || !op.settled_assignment_version || !sinceResume(s,op)
+      || s.input_invalidated_operation_ids?.includes(op.operation_id)
+      || !op.binding || !sameAssignmentBindingV2(op.binding,s.current_binding)
+      || result?.status!=='succeeded' || result.authority!=='native-host' || result.dispatch_state!=='dispatched'
+      || result.persistent_effect!=='none' || !result.binding || !sameAssignmentBindingV2(result.binding,s.current_binding)
+      || !signature || signature!==result.request_identity?.request_signature || !/^[a-f0-9]{64}$/.test(signature)
+      || !/^[a-f0-9]{64}$/.test(result.raw_payload_hash??'')
+      || !op.observation_ids.some(id=>{
+        const o=s.observations?.[id];
+        return o?.authority==='native-host' && o.operation_id===op.operation_id && o.binding
+          && sameAssignmentBindingV2(o.binding,s.current_binding) && o.raw_payload_hash===result.raw_payload_hash;
+      }))break;
+    keys.push(canonicalJsonV2([op.capability_id,signature,op.target,result.raw_payload_hash]));
+  }
+  for(let period=1;period*3<=keys.length;period++){
+    if(keys.slice(period,period*3).every((key,i)=>key===keys[i%period]))
+      return 'The same native read sequence returned identical results three times. Reuse current answers. Preserve required checks, monitoring, new pages, changed scope and requested saves. Before another optional read, identify the missing fact that could change the result. Deliver if the requested work and checks are done. Repetition proves neither freshness nor completion.';
+  }
+}
+
 export function advisoryTailAdvice(s:AssignmentSnapshotV2):string|undefined {
   const tail=inspectionTail(s);
-  if(!tail)return;
+  if(!tail)return repeatedNativeReadAdvice(s);
   const failed=tail.filter(op=>op.result?.status!=='succeeded').length;
   return 'There have been '+tail.length+' operations since the last applied change, including '+failed+' unsuccessful results. '
     +'Stop optional checks. Identify one missing requested outcome that the next action can change. If there is one, do that work now. '

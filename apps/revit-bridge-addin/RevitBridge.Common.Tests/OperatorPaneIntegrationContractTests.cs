@@ -11,6 +11,26 @@ namespace RevitBridge.Common.Tests
     public sealed class OperatorPaneIntegrationContractTests
     {
         [Fact]
+        public void ProjectSessionEventsRequireSuccessBeforeReadingTheDocument()
+        {
+            var app = ReadRepoFile("apps", "revit-bridge-addin", "RevitBridge", "App.cs");
+            foreach (var phase in new[] { "Created", "Opened" })
+            {
+                var offset = app.IndexOf("private static void OnDocument" + phase + "(", StringComparison.Ordinal);
+                Assert.True(offset >= 0);
+                var end = app.IndexOf("private static void", offset + 1, StringComparison.Ordinal);
+                var handler = app.Substring(offset, end - offset);
+                var firstRead = handler.IndexOf("args.Document", StringComparison.Ordinal);
+                Assert.True(firstRead > 0);
+                Assert.Contains("if (args.Status != RevitAPIEventStatus.Succeeded) return;", handler.Substring(0, firstRead));
+                AssertOrdered(handler, "args.Document", "!document.IsValidObject", "document.IsLinked",
+                    "OperatorNativeDocumentSessionAuthority.Register" + phase + "Document(document)");
+                Assert.Contains("RevitUiContextSnapshot.Invalidate", handler);
+                Assert.DoesNotContain("ex.Message", handler);
+            }
+        }
+
+        [Fact]
         public void HostBrowserCompatibilityIsEstablishedBeforePaneRegistration()
         {
             var app = ReadRepoFile("apps", "revit-bridge-addin", "RevitBridge", "App.cs");

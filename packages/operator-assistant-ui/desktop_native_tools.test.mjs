@@ -60,6 +60,21 @@ test('successful attachment images carry a usable host call selector without cha
  assert.deepEqual(JSON.parse(output.output).content,raw.contentItems);
 });
 
+test('a read over the review limit requests a smaller region and preserves valid sibling selectors',async()=>{
+ const summary={attachment_id:'attachment',sha256:'a'.repeat(64),pages_returned:[1,2],
+  coverage:[{page:2,image_bytes:5*1024*1024+1},{page:1,image_bytes:5*1024*1024}]};
+ const raw={success:true,contentItems:[{type:'inputText',text:JSON.stringify(summary)},
+  {type:'inputImage',imageUrl:'data:image/png;base64,AAAA'},{type:'inputImage',imageUrl:'data:image/png;base64,BBBB'}]};
+ const output=await invokeDesktopNativeTool({assignment,messageId:'m',responseId:'r',context:{},
+  call:{name:'native__operator_read_attachment',call_id:'call_mixed',arguments:JSON.stringify({attachment_id:'attachment',pages:[1,2]})},
+  request:async()=>({schema:'operator.desktop-native-result.v1',result:raw,stop_reason:null})});
+ const selector=output.native_model_output.output.filter(c=>c.type==='input_text').map(c=>JSON.parse(c.text)).find(c=>c.schema==='operator.attachment-review-selector.v1');
+ assert.deepEqual(selector?.reference_attachment_read_options,[{call_id:'call_mixed',page:1}]);
+ assert.deepEqual(selector.requires_smaller_read,[2]);assert.match(selector.usage,/smaller normalized region/);
+ assert.equal(selector.native_postcondition_verified,false);assert.equal(selector.whole_task_verified,false);
+ assert.deepEqual(JSON.parse(output.output).content,raw.contentItems);
+});
+
 for(const variant of ['failed','stopped','wrong_tool','wrong_attachment','missing_page','duplicate_page','no_image','ambiguous_summary','malformed_arguments'])test('attachment selector is omitted for '+variant,async()=>{
  const summary={attachment_id:'attachment',sha256:'a'.repeat(64),pages_returned:[1],coverage:[{page:1}]};
  const raw={success:variant!=='failed',contentItems:[]};

@@ -1,3 +1,6 @@
+import { reviewCoordinateReads } from "../project/retained_project_coordinates.js";
+import { retainedFixtureInput } from "../distribution/retained_fixture_inventory.js";
+import { reviewSheetReads } from "../project/retained_sheet_inventory.js";
 import { reviewRead } from "../air_layout/runout_read.js";
 import { layoutFromReads } from "../air_layout/reads.js";
 import { floorFromReads } from "../balancing/floor.js";
@@ -120,6 +123,30 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   const control=Object.hasOwn(args,"controlReadOperationId");
   const controlId=validId(args.controlReadOperationId)?args.controlReadOperationId:undefined;
   if(control&&(!controlId||method!=="zone_layout"||!Object.hasOwn(args,"readOperationIds")))throw Error(incomplete);
+  if(method==="project_intake"||method==="fixture_schedule"){
+    const single=Object.hasOwn(args,"readOperationId"),many=Object.hasOwn(args,"readOperationIds");
+    const coordinates=method==="project_intake";
+    const ids=single&&validId(readOperationId)?[readOperationId]:
+      many&&Array.isArray(readOperationIds)&&readOperationIds.length>=2&&
+        readOperationIds.length<=(coordinates?2:8)&&readOperationIds.every(validId)?readOperationIds:null;
+    const allowed=coordinates?["method","readOperationId","readOperationIds"]:["method","readOperationId","readOperationIds","shared"];
+    if(single===many||!ids||Object.keys(args).some(k=>!allowed.includes(k))||
+       (Object.hasOwn(args,"shared")&&!record(args.shared)))
+      throw Error(coordinates?"Supply only a host project_coordinates read or the ordered host and link reads.":
+        "Supply the ordered fixture_inventory read IDs and optionally shared.schedule or shared.page.");
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    if(coordinates)return boundedStudy(reviewCoordinateReads(snapshot,ids));
+    const {input,context}=retainedFixtureInput(snapshot,ids,args.shared??{});
+    return boundedStudy({...analyzeDesignStudy(input),context});
+  }
+  if(method==="project_sheets"){
+    if(Object.keys(args).length!==2||!Array.isArray(readOperationIds)||!readOperationIds.every(validId))
+      throw Error("Use only method and five to eight ordered sheet_inventory readOperationIds for the active host.");
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    return boundedStudy(reviewSheetReads(snapshot,readOperationIds));
+  }
   if(method==="air_runout"){
     if(!validId(readOperationId)||Object.keys(args).length!==2)throw Error(missing);
     const snapshot=active();

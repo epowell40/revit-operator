@@ -67,6 +67,8 @@ export function hasAuthoritativeLeadingNoWriteFraming(text: string): boolean {
 }
 
 function hasPreviewOrGlobalNoWriteFraming(text: string): boolean {
+  text = text.replace(/[‘’]/g, "'");
+  if (/\b(?:do not|don't|dont|never)\s+(?:make|perform|apply|commit)\s+(?:any\s+)?(?:changes?|edits?|modifications?)\s*(?:[.!?;]|$)/i.test(text)) return true;
   if (hasDeferredProposalOnlyFraming(text)) return true;
   if (hasAuthoritativeLeadingNoWriteFraming(text)) return true;
   if (MODEL_CHANGE_PROHIBITION.test(text)) return true;
@@ -81,7 +83,7 @@ function hasPreviewOrGlobalNoWriteFraming(text: string): boolean {
   if (/\bleave\s+(?:it|them|(?:the|this|current|selected)\s+(?:model|project|document|element|device|branch|accessory|pipe|duct))\s+(?:unchanged|in place)\b/i.test(text)) return true;
   if (/\bread[ -]?only\b[^.!?\n]{0,60}\b(?:plan|preview|analysis|inspection|report)\b/i.test(text)
       || /\b(?:plan|preview|analysis|inspection|report)\b[^.!?\n]{0,60}\bread[ -]?only\b/i.test(text)
-      || /\b(?:preview|analysis)\s+only\b/i.test(text)) return true;
+      || /\b(?:preview|analysis|dry[ -]?run)\s+only\b/i.test(text)) return true;
   if (/\b(?:preview|preflight|dry[ -]?run)\b/i.test(text)
       && /\b(?:do not|don't|dont|never)\s+(?:(?:actually|ever)\s+)?(?:apply|commit|write|modify|change|edit|save|execute|make)\b|\bwithout\s+(?:applying|committing|writing|modifying|changing|editing|saving|executing|making)\b/i.test(text)) return true;
   if (/\b(?:preview|preflight|dry[ -]?run)\b/i.test(text)

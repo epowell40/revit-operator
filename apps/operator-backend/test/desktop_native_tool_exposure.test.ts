@@ -5,6 +5,37 @@ import {desktopNativeModelTools,desktopNativeToolContract,desktopNativeResponseC
 function fixture(name:string){const file=[path.join(import.meta.dirname,'fixtures',name),path.resolve(import.meta.dirname,'../../test/fixtures',name)].find(p=>fs.existsSync(p));assert(file);return JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));}
 const program=fixture('desktop-native-program-contract293.json').tool;
 const supplemental=fixture('desktop-owner-supplemental-tools298.json').tools;
+test('deferred design and source helpers remain discoverable on unrelated or mixed prompts',()=>{
+ const row=(name:string)=>({name,description:'existing schema',inputSchema:{type:'object'},deferLoading:true});
+ const design=row('operator_design_study'),power=row('operator_survey_power'),word=row('read_word');
+ const catalog=[program,design,power,word,row('arbitrary_alias')];
+ const visible=desktopNativeModelTools(catalog,'Review this drawing set against our standard.');
+ const description=visible.find(t=>t.name==='native__describe_tool')!.description;
+ for(const item of [design,power,word]){
+  assert.ok(description.includes(item.name));
+  assert.ok(!visible.some(t=>t.name==='native__'+item.name));
+  assert.equal(desktopNativeToolContract(catalog,{tool:item.name}).tool,item);
+ }
+ assert.doesNotMatch(description,/arbitrary_alias|operator_survey_design|web_fetch_evidence/);
+ const duplicate=desktopNativeModelTools([...catalog,word]).find(t=>t.name==='native__describe_tool')!.description;
+ assert.doesNotMatch(duplicate,/read_word/);
+ assert.throws(()=>desktopNativeToolContract([...catalog,word],{tool:'read_word'}),/not_exposed/);
+});
+test('web evidence hint requires both a catalog entry and an enabled policy',()=>{
+ const keys=['OPERATOR_WEB_RESEARCH_MODE','OPERATOR_WEB_RESEARCH_ALLOWLIST_DOMAINS'];
+ const before=keys.map(k=>process.env[k]);
+ const web={name:'web_fetch_evidence',description:'known URL',inputSchema:{type:'object'},deferLoading:true};
+ const hint=()=>desktopNativeModelTools([web]).find(t=>t.name==='native__describe_tool')!.description;
+ try{
+  process.env.OPERATOR_WEB_RESEARCH_MODE='off';assert.doesNotMatch(hint(),/web_fetch_evidence/);
+  process.env.OPERATOR_WEB_RESEARCH_MODE='whitelist';process.env.OPERATOR_WEB_RESEARCH_ALLOWLIST_DOMAINS='';
+  assert.doesNotMatch(hint(),/web_fetch_evidence/);
+  process.env.OPERATOR_WEB_RESEARCH_ALLOWLIST_DOMAINS='example.invalid';
+  assert.match(hint(),/known public URL.*web_fetch_evidence/);
+  process.env.OPERATOR_WEB_RESEARCH_MODE='unrestricted';
+  assert.match(hint(),/web_fetch_evidence/);
+ }finally{keys.forEach((k,i)=>{if(before[i]===undefined)delete process.env[k];else process.env[k]=before[i];});}
+});
 test('primary owner has the exact frequently-used work ledger schema without evidence lookup round trips',()=>{
  const plan=supplemental.find((t:any)=>t.name==='operator_manage_work_plan');assert(plan);
  const direct=desktopNativeModelTools([program,...supplemental]).find(t=>t.name==='native__operator_manage_work_plan');assert(direct);

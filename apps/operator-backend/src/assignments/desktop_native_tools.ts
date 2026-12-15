@@ -30,6 +30,7 @@ import {DESKTOP_EXECUTION_EFFICIENCY_GUIDANCE,DESKTOP_READ_GUIDANCE,desktopNativ
 import {nativeInteractiveInputOwnership,withNativeInteractiveInvocation,afterNativeInteractiveReadback} from './native_interactive_input.js';
 import {buildAssignmentKernelPublicationV2} from './assignment_kernel_v2_publication.js';
 import {externalDesktopProvider} from '../external_desktop_models.js';
+import {getWebResearchPolicyFromEnv} from '../web_research/policy.js';
 
 const PREFIX='native__';
 type Tool = {name:string;description:string;inputSchema:Record<string,unknown>;deferLoading?:boolean};
@@ -116,8 +117,18 @@ export function desktopNativeModelTools(tools:Tool[],request="") {
   result.push({type:'function',name:PREFIX+'invoke',strict:false,
     description:'Call an existing deferred Revit Operator MCP tool by its documented name and exact arguments. Use native__describe_tool to read its current request schema and instructions first; native HTTP tool search does not describe MCP executors. The backend validates the current catalog, assignment, arguments and native authority. This is a direct tool call in your current context, not a helper agent.',
     parameters:{type:'object',properties:{tool:{type:'string'},arguments:{type:'object'}},required:['tool','arguments'],additionalProperties:false}});
+  // Native route search does not index deferred MCP-only helpers. Name the
+  // available helpers without embedding schemas or promoting new actions.
+  const policy=getWebResearchPolicyFromEnv();
+  const web=policy.mode==='unrestricted'||(policy.mode==='whitelist'&&policy.allowlistDomains.length>0);
+  const deferred=['operator_survey_design','operator_design_study','operator_survey_power','operator_analyze_power',
+    'read_excel','read_word','read_pdf_text',...(web?['web_fetch_evidence']:[])]
+    .filter(name=>!result.some(tool=>tool.name===PREFIX+name)&&tools.filter(tool=>tool.name===name).length===1);
+  const hints=deferred.length?' Current deferred MCP helpers include '+deferred.join(', ')+'.':'';
+  const evidence=deferred.includes('web_fetch_evidence')
+    ?' For a known public URL, web_fetch_evidence can retain a source under host policy. Cite only checked content. Never send project data.':'';
   result.push({type:'function',name:PREFIX+'describe_tool',strict:false,
-    description:'Read the exact current description and input schema of one exposed MCP tool by its unprefixed name, including operator_run_dynamic_revit_program for custom C# reads or writes. This is documentation only: it runs no program, grants no authority and proves no model facts. Use the returned contract with native__invoke. Oversized documentation is retained for bounded evidence retrieval.',
+    description:'Read the exact current description and input schema of one exposed MCP tool by its unprefixed name. This documentation lookup runs no program, grants no authority and proves no model facts. Use the returned contract with native__invoke. Oversized documentation is retained for bounded evidence retrieval.'+hints+evidence,
     parameters:{type:'object',properties:{tool:{type:'string',minLength:1,maxLength:256}},required:['tool'],additionalProperties:false}});
   return result;
 }
@@ -170,7 +181,7 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
       ...[powerStudyGuidance(current.snapshot.spec.source_user_request,true),
           designStudyGuidance(current.snapshot.spec.source_user_request,true)].filter(Boolean),
       ...(current.snapshot.spec.document_parent_binding?['The requested new project has already been created and the host has continued this chat in it. Do not create another project. Continue the remaining original work, using fresh native IDs from this document.']
-        :requestsNewProject(current.snapshot.spec)?['Create the requested new project through the Revit UI, then immediately call native__continue_in_new_revit_model alone before native inspection or geometry in it. Do not attempt to edit the original model for a new-project request.']:[]),
+        :requestsNewProject(current.snapshot.spec)?['Create the requested new project through the Revit UI, then immediately call native__continue_in_new_revit_model alone before native inspection or geometry in it. Do not attempt to edit the original model for a new-project request. Confirm the selected template and version before creation. Stop on ambiguous or archival templates, cancellation, or uncertain creation. Never repeat an uncertain creation. Handoff identifies the new document only and cannot verify its template.']:[]),
       'The native compiler does not reference Newtonsoft.Json or System.Text.Json. For custom readbacks, return focused text using ordinary strings or string.Join. If a tool contract requires structured JSON, return only the needed fields and encode values safely with the available framework types.',
       ...(requested_effect==='read'?[
         'Use native__operator_run_dynamic_revit_program for a bounded custom read when its schema is exposed. Use native__describe_tool and native__invoke for deferred tools. A fixed-tool answer cannot prove code execution. Retain original source, indices and partial flags when retrieving evidence. Verify completeness against the requested scope.',
@@ -377,7 +388,8 @@ async function executeDesktopNativeCallSettled(binding:AssignmentKernelBindingIn
           arguments:selected.arguments,snapshot:getAssignmentKernelSnapshotV2(binding.assignment_id),
           beforeVersion:current.snapshot.assignment_version,scope:outputScope,callId});
         return {schema:'operator.desktop-native-result.v1',result:boundDesktopNativeOutput(presentation??result as any,
-          outputScope,callId),stop_reason:stopReason};
+          outputScope,callId,!stopReason && !presentation && selected.tool===DESIGN_STUDY_TOOL.name
+            ? 'operator_design_study' : undefined),stop_reason:stopReason};
       }finally{
         endRevitCourierTurnContext(courier);
         runtime.clearAssignmentKernelV2TurnStop(turnId);

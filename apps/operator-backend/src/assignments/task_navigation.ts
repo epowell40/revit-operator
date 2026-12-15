@@ -1,4 +1,4 @@
-import { getGoalStoragePath, listGoalCandidatesForSessions } from "../goals/service.js";
+import { getGoalStoragePath, goalCandidateStepsForSessions, listGoalCandidatesForSessions } from "../goals/service.js";
 import { getSessionOwner, listConversationNavigation, archivedConversationIds, setConversationsArchived, navigationConversationIds } from "../memory/sqlite_store.js";
 import { getRequestAssignmentPrincipalId, getRequestContext, isSessionIdBoundToPrincipal, requestMatchesAssignmentPrincipalId } from "../request_context.js";
 import { assignmentKernelTerminalSettlementDeferredV2 } from "./assignment_kernel_v2_terminal_barrier.js";
@@ -53,7 +53,10 @@ function* navigationSteps(limit = 100, archived = false): Generator<NavigationPa
   };
   yield page(true);
   let processed = 0;
-  for (const goal of listGoalCandidatesForSessions(owns)) {
+  // The asynchronous driver already schedules setImmediate for undefined.
+  // Yield while discovering cold records as well as between projections.
+  const candidates = yield* goalCandidateStepsForSessions(owns);
+  for (const goal of candidates) {
     yield ++processed % 10 === 0 ? page(true) : undefined;
     const filePath = getGoalStoragePath(goal.id);
     const projection = filePath ? yield { projection_path: filePath } : null;

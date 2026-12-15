@@ -2470,6 +2470,12 @@ async function submitSidecarSignIn() {
     if (elements.authPasswordInput) elements.authPasswordInput.value = "";
     closeAuthDialog();
     appendActivityEvent("Signed in to BIMTools.", "", { tone: "tone-positive" });
+    if (state.backendConfigStatus !== "ready") {
+      // Health alone cannot restore a missing runtime profile or environment.
+      await retryBackendBootstrap();
+      elements.promptInput?.focus();
+      return;
+    }
     try {
       await fetchJson("/api/backend/health");
       setStatus("Sidecar ready.");
@@ -5780,21 +5786,29 @@ async function loadConfig() {
   const config = await fetchJsonWithTimeout("/api/config");
   applySidecarConfig(config);
   const bootstrap = renderBackendBootstrapState(config);
-  if (bootstrap.degraded) return config;
+  // A new account cannot fetch a profile until the first sign-in. Check the
+  // local credential snapshot even if the remote configuration is unavailable.
+  if (bootstrap.degraded && state.backendAuthMode !== "clashpilot") return config;
 
   try {
     const authStatus = await fetchJsonWithTimeout("/api/auth/status");
+    if (bootstrap.degraded && !(authStatus?.authMode === "clashpilot"
+      && authStatus?.signInRequired === true && authStatus?.accessTokenCached === false
+      && authStatus?.refreshTokenCached === false)) return config;
     state.authStatus = authStatus;
     updateAuthBadge(authStatus);
     syncAuthDialogContent(authStatus);
     if (authNeedsSidecarSignIn(authStatus)) {
+      if (state.backendBootstrapRetryTimer) clearTimeout(state.backendBootstrapRetryTimer);
+      state.backendBootstrapRetryTimer = null;
       setStatus("Sign in needed.");
-      openAuthDialog();
+      if (!elements.authDialog?.open) openAuthDialog();
       return { ...config, frontendAuthBlocked: true };
     }
   } catch {
     updateAuthBadge({ authMode: state.backendAuthMode });
   }
+  if (bootstrap.degraded) return config;
 
   try {
     await fetchJsonWithTimeout("/api/backend/health");

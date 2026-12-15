@@ -24,9 +24,9 @@ export function requestsNewProject(spec:AssignmentSpecV2):boolean {
     &&spec.interpreted_scope?.scope.model_effect==='apply'
     &&!spec.interpreted_scope.scope.prerequisites.length
     &&!spec.target_binding && !spec.document_parent_binding
-    &&! /\b(?:before I approve|after I approve|preview|explain|how to)\b/i.test(text)
-    &&! /\b(?:do not|don't|never|without)\s+(?:\w+\s+){0,3}(?:make|making|create|creating|start|starting)\b/i.test(text)
-    &&/(?:^|[.!?;,]\s*|\bthen\s+)(?:now\s+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:make|create|start)\s+(?:(?:a|an|the)\s+)?new\s+(?:revit\s+)?(?:architectural\s+)?(?:model|project)\b/i.test(text);
+    &&! /\b(?:(?:before|after|once|when|if|until)\s+(?:(?:I|we|you)\s+)?(?:approve|approved|confirm|confirmed|approval|confirmation|authorize|authorized)|preview|explain|how to)\b/i.test(text)
+    &&! /\b(?:do not|don['\u2019]t|never|without)\s+(?:\w+\s+){0,3}(?:make|making|create|creating|start|starting)\b/i.test(text)
+    &&/(?:^|[.!?;,]\s*|\bthen\s+)(?:now\s+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:make|create|start)\s+(?:(?:a|an|the)\s+)?new\s+(?:(?:revit\s+)?(?:architectural\s+|mep\s+)?|mep\s+revit\s+)(?:model|project)\b(?:\s+file\b)?(?=\s*(?:$|[.!?;,])|\s+(?:and|then|from|for|using|with|in|named|called|based\s+on|to|as|without|now|please)\b)/i.test(text);
 }
 
 export function assertNewDocumentHandoffReady(s:AssignmentSnapshotV2):void {

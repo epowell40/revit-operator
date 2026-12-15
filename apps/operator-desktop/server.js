@@ -30,7 +30,7 @@ import { savedComputerBinding, savedAssignmentExecutor, assertComputerDispatchSn
   assertComputerResumeControl, savedComputerConversation, selectComputerConversationForInput,
   acknowledgedComputerPause, isSavedComputerPaused, browserComputerMessages } from "./saved_computer_assignment.mjs";
 import { providerContinuationInput, providerCompletedToolOutputs, COMPACTED_VISUAL_CONTINUATION, requireFinishedProviderTurn, providerFinalText } from "./provider_continuation.mjs";
-import { readRuntimeProfileWithTransportRetry, runtimeProfileForAccess, isLocalGeneralAgentHandshake } from "./runtime_profile_read.mjs";
+import { readRuntimeProfileWithTransportRetry, readSidecarConfigAndProfile, runtimeProfileForAccess, isLocalGeneralAgentHandshake } from "./runtime_profile_read.mjs";
 import {sidecarFeedbackDiagnostic} from './feedback_context.mjs';
 import {safeProviderFailureDiagnostic} from './provider_failure_diagnostic.mjs';
 import {AssignmentVerificationPending, computerCompletionPresentation} from './computer_completion_presentation.mjs';
@@ -110,7 +110,7 @@ import {
 import {desktopNativeBinding,installDesktopNativeTools,invokeDesktopNativeTool,singleExecutionInstructions,desktopComputerTurnAllowed} from './desktop_native_tools.mjs';
 import {retainNativeInteractivePlacement,assertNativeInteractiveAction,assertNativeInteractiveFunction,cancelNativeInteractivePlacement,assertNativeInteractiveIdleRelease,describeComputerRunFailure} from './native_interactive_placement.mjs';
 import { readCanonicalAssignmentRequestedEffect } from "./assignment_request_effect.js";
-import { confirmedWriteStatus, activeSessionTokenForRenewal, decideWriteGrantRefresh, renewForegroundSessionLease } from "./write_grant_policy.js";
+import { confirmedWriteStatus, activeSessionTokenForRenewal, createWriteGrantPreference, renewForegroundSessionLease } from "./write_grant_policy.js";
 import { readAssignmentWorkspaceV2, assignmentWorkspaceGoalV2 } from "./assignment_workspace_v2.js";
 import { acknowledgeAssignmentMutationV2, acknowledgeAssignmentControlV2 } from "./assignment_mutation.mjs";
 import { createProviderUsageLedgerV1 } from "@revitoperator/assignment-kernel-v2-contracts/provider-turn-usage";
@@ -1618,6 +1618,11 @@ function readLocalWriteGrantStatus() {
     }
     const expiresAt = Date.parse(`${grant.expires_at_utc || ""}`);
     if (!Number.isFinite(expiresAt)) return { active: false, mode: "off", write_ready: false, error: "Write grant expiry invalid." };
+    // Preserve a signed bounded grant from an older Sidecar, even on its first expired read.
+    if (grant.mode === "once" || grant.mode === "yolo") {
+      try { writeGrantPreference.suppressAutomaticSession(); }
+      catch { /* Keep the in-process restriction, but report the signed grant truthfully. */ }
+    }
     if (Date.now() >= expiresAt) return { active: false, mode: "off", write_ready: false, error: "Write grant expired." };
     return {
       active: true,
@@ -1673,23 +1678,10 @@ function setLocalWriteGrant(mode, { renewSession = false } = {}) {
   return readLocalWriteGrantStatus();
 }
 
-const DEFAULT_GENERAL_AGENT_WRITE_GRANT_MODE = "session";
-const DEFAULT_WRITE_GRANT_REFRESH_THRESHOLD_MS = 2 * 60 * 1000;
-// Preserve the user's actual authorization posture. `session` is a renewable
-// lease for this Sidecar process; `once`, `yolo`, and `off` remain bounded by
-// the exact grant the user selected and must never be silently broadened.
-let writeGrantUserOverrideMode = null;
+const writeGrantPreference = createWriteGrantPreference({ workspaceRoot, setGrant: setLocalWriteGrant });
 
 function ensureDefaultWriteGrantForRuntime(profile = operatorRuntimeProfile()) {
-  const status = readLocalWriteGrantStatus();
-  const decision = decideWriteGrantRefresh({
-    generalAgent: profile?.general_agent === true,
-    userOverrideMode: writeGrantUserOverrideMode,
-    status,
-    refreshThresholdMs: DEFAULT_WRITE_GRANT_REFRESH_THRESHOLD_MS
-  });
-  if (!decision.refresh) return status;
-  return setLocalWriteGrant(decision.mode || DEFAULT_GENERAL_AGENT_WRITE_GRANT_MODE, { renewSession: true });
+  return writeGrantPreference.ensureDefault(readLocalWriteGrantStatus(), profile);
 }
 
 export async function maintainForegroundWriteGrant(hooks = {}) {
@@ -1699,7 +1691,7 @@ export async function maintainForegroundWriteGrant(hooks = {}) {
       backendProfile: await readBackendRuntimeProfile({ signal: AbortSignal.timeout(10_000) })
     })),
     readStatus: hooks.readStatus || readLocalWriteGrantStatus,
-    readOverrideMode: hooks.readOverrideMode || (() => writeGrantUserOverrideMode),
+    readOverrideMode: hooks.readOverrideMode || writeGrantPreference.readOverrideMode,
     renew: hooks.renew || (() => setLocalWriteGrant("session", { renewSession: true })),
     now: hooks.now || Date.now
   });
@@ -2291,17 +2283,26 @@ async function backendFetch(pathname, options = {}) {
     headers.set("content-type", "application/json");
   }
 
-  const makeRequest = async (requestHeaders) =>
-    fetch(`${resolveBackendUrl()}${pathname}`, {
+  // The bounded readiness read shares its two GETs with account refresh.
+  const pass = pathname === "/desktop/computer/config" && options.method === "GET" ? options.sharedConfigPass : null;
+  const makeRequest = async (requestHeaders) => {
+    if (pass) {
+      options.signal?.throwIfAborted();
+      if (pass.remaining <= 0) throw new Error("Configuration request budget exhausted.");
+      pass.remaining--;
+    }
+    return fetch(`${resolveBackendUrl()}${pathname}`, {
       method: options.method || "GET",
       headers: requestHeaders,
       body: options.body,
       signal: options.signal
     });
+  };
 
   let response = await makeRequest(headers);
   if (!explicitBearer && !backendLocal && authProvider.isAccountMode(authMode) && response.status === 401) {
     clearOperatorAuthTokenCache();
+    if (pass && pass.remaining <= 0) return response;
     const refreshed = await authProvider.ensureTokens({ forceRefresh: true });
     const retryHeaders = new Headers(options.headers || {});
     retryHeaders.set("Authorization", `Bearer ${refreshed.AccessToken}`);
@@ -2357,6 +2358,8 @@ async function parseBackendJsonResponse(response, pathname, options = {}) {
     error.status = response.status;
     error.pathname = pathname;
     error.method = options.method || "GET";
+    // Never copy the header or guess at a delay inside the shared deadline.
+    if (options.sharedConfigPass && response.headers?.has?.("retry-after") === false) error.configRetryAfterAbsent = true;
     const receipts = normalizeModelCallReceiptsEnvelope(payload);
     if (receipts.length > 0) error.model_call_receipts = receipts;
     const diagnostic = safeProviderFailureDiagnostic(payload?.provider_diagnostic);
@@ -2702,6 +2705,10 @@ async function recordTeachSkillUsage({ sessionId, messageId = "", body = {}, mat
 
 async function readBackendComputerConfig(options = {}) {
   const data = await readBackendJson("/desktop/computer/config", { method: "GET", signal: options.signal });
+  return projectBackendComputerConfig(data);
+}
+
+function projectBackendComputerConfig(data) {
   return {
     available: !!data?.available,
     optional_models: Array.isArray(data?.optional_models) ? data.optional_models : [],
@@ -2766,11 +2773,14 @@ async function readSidecarConfigBackendState() {
   const deadline = new Promise((_, reject) => {
     timeout.signal.addEventListener("abort", () => reject(timeoutError), { once: true });
   });
-  const reads = Promise.allSettled([
-    readBackendComputerConfig({ signal: timeout.signal }),
-    readEnvironmentProfileCached({ signal: timeout.signal }),
-    readBackendRuntimeProfile({ signal: timeout.signal })
-  ]);
+  const pass = { remaining: 2 };
+  const readConfig = (route, options) => readBackendJson(route, { ...options, sharedConfigPass: pass });
+  const { computer, profile } = readSidecarConfigAndProfile(readConfig, projectBackendComputerConfig, {
+    signal: timeout.signal,
+    canRetry: () => pass.remaining > 0,
+    onFailure: recordBackendProfileFailure
+  });
+  const reads = Promise.allSettled([computer, readEnvironmentProfileCached({ signal: timeout.signal }), profile]);
 
   try {
     const [computerResult, environmentResult, runtimeProfileResult] = await Promise.race([reads, deadline]);
@@ -6907,11 +6917,15 @@ function reassertCertifiedDirectContext(context) {
   };
 }
 
+function recordBackendProfileFailure({ attempt, code, status, retry }) {
+  addComputerEvent(
+    `Backend profile read failed (${code}${status ? ` HTTP ${status}` : ""}), attempt ${attempt}/2; ${retry ? "retrying only the profile GET" : "authorization remains unavailable"}.`);
+}
+
 async function readBackendRuntimeProfile(options = {}) {
   return readRuntimeProfileWithTransportRetry(readBackendJson, {
     signal: options.signal,
-    onFailure: ({ attempt, code, status, retry }) => addComputerEvent(
-      `Backend profile read failed (${code}${status ? ` HTTP ${status}` : ""}), attempt ${attempt}/2; ${retry ? "retrying only the profile GET" : "authorization remains unavailable"}.`)
+    onFailure: recordBackendProfileFailure
   });
 }
 
@@ -15120,8 +15134,7 @@ app.get("/api/revit/write-grant", async (_req, res) => {
 
 app.post("/api/revit/write-grant", async (req, res) => {
   try {
-    const status = setLocalWriteGrant(req.body?.mode);
-    writeGrantUserOverrideMode = `${status.mode || "off"}`.trim().toLowerCase() || "off";
+    const status = writeGrantPreference.select(req.body?.mode);
     res.json({ ok: true, ...await confirmDesktopWriteStatus(status) });
   } catch (error) {
     sendJsonError(res, error, 400);

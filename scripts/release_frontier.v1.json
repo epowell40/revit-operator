@@ -1,6 +1,21 @@
 {
   "schema": "revit-operator.release-frontier/v1",
   "backend_tests": [
+    "project_intake.test.ts",
+    "project_sequence.test.ts",
+    "project_sheets.test.ts",
+    "project_inventory.test.ts",
+    "project_office.test.ts",
+    "project_register.test.ts",
+    "distribution_route_review.test.ts",
+    "water_distribution.test.ts",
+    "project_coordinates.test.ts",
+    "project_readback.test.ts",
+    "fixture_datum.test.ts",
+    "project_intake_desk.test.ts",
+    "desktop_study_presentation.test.ts",
+    "goal_listing_cooperative.test.ts",
+    "advisory_native_read_pacing.test.ts",
     "native_program_effect_postcondition_v2.test.ts",
     "desktop_compaction.test.ts",
     "desktop_durable_window.test.ts",
@@ -504,6 +519,7 @@
     "lib/connectorWorkGuidance.test.ts"
   ],
   "desktop_tests": [
+    "test/write_grant_preference.test.js",
     "test/completion_polling.test.js",
     "test/computer_task_observation.test.js",
     "test/attachment_admission.test.js",
@@ -727,6 +743,66 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "project_intake_revision_identity_compatibility_or_dependency_confusion",
+      "coverage": [
+        "backend:project_intake.test.ts",
+        "backend:project_intake_desk.test.ts",
+        "backend:project_sequence.test.ts"
+      ]
+    },
+    {
+      "id": "unverified_transform_level_binding_and_incomplete_sheet_readback",
+      "coverage": [
+        "backend:project_coordinates.test.ts",
+        "backend:project_inventory.test.ts",
+        "backend:project_readback.test.ts",
+        "backend:design_survey.test.ts"
+      ]
+    },
+    {
+      "id": "starter_sheet_fit_index_orientation_and_office_scope_loss",
+      "coverage": [
+        "backend:project_sheets.test.ts",
+        "backend:project_register.test.ts",
+        "backend:project_office.test.ts",
+        "backend:design_study.test.ts"
+      ]
+    },
+    {
+      "id": "fixture_identity_datum_or_branch_reach_misclassification",
+      "coverage": [
+        "backend:fixture_datum.test.ts",
+        "backend:water_distribution.test.ts",
+        "backend:distribution_route_review.test.ts"
+      ]
+    },
+    {
+      "id": "incomplete_document_transition_advisory_read_or_study_projection",
+      "coverage": [
+        "backend:new_document_handoff.test.ts",
+        "backend:advisory_native_read_pacing.test.ts",
+        "backend:desktop_study_presentation.test.ts",
+        "backend:desktop_native_tool_exposure.test.ts",
+        "dotnet:OperatorPaneIntegrationContractTests"
+      ]
+    },
+    {
+      "id": "cooperative_goal_listing_or_prompt_intent_regression",
+      "coverage": [
+        "backend:goal_listing_cooperative.test.ts",
+        "backend:assignment_auto_goal_admission.test.ts",
+        "backend:semantic_operation_scope.test.ts"
+      ]
+    },
+    {
+      "id": "first_sign_in_profile_read_or_stale_write_preference",
+      "coverage": [
+        "desktop:test/write_grant_preference.test.js",
+        "javascript:app/operator-desktop/test/profile_first_signin.test.mjs",
+        "javascript:package/operator-assistant-ui/runtime_profile_read.test.mjs"
+      ]
+    },
     {
       "id": "provider_transport_cause_diagnostic_loss_20261127",
       "coverage": [
@@ -6215,6 +6291,8 @@
     "NativeInstanceSelectionTests"
   ],
   "javascript_tests": [
+    "app/operator-desktop/test/profile_first_signin.test.mjs",
+    "package/operator-assistant-ui/runtime_profile_read.test.mjs",
     "app/operator-desktop/test/computer_text.test.mjs",
     "app/operator-desktop/test/computer_text_key_stream.test.mjs",
     "app/operator-desktop/test/computer_pause_input.test.mjs",

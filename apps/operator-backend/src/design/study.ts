@@ -1,3 +1,13 @@
+import { projectIntakeStudy } from "../project/project_intake.js";
+import { waterLayout } from "../distribution/index.js";
+import { fixtureStudy } from "../distribution/fixtures.js";
+import { fixtureScheduleStudy } from "../distribution/fixture_schedule.js";
+import { distributionGuidance, registerGuidance } from "../distribution/guidance.js";
+import { projectRegisterStudy } from "../project/project_register.js";
+import { officeStudy } from "../project/office_study.js";
+import { projectSheetsStudy } from "../project/project_sheets.js";
+import { projectSequenceStudy } from "../project/sequence.js";
+import { projectGuidance, coordinatedLayoutGuidance } from "../project/guidance.js";
 import { airBatch,airLayoutStudy,airLayoutGuidance } from "../air_layout/index.js";
 import { runoutStudy,runoutGuidance } from "../air_layout/runout.js";
 import { airFloorStudy } from "../balancing/floor.js";
@@ -18,7 +28,10 @@ const maxItems = 64;
 const maxBytes = 256 * 1024;
 const maxReply = 24 * 1024;
 const maxFields = 64;
-const methods = { ...call, ...data, ...zones, air_layout:airLayoutStudy, air_runout:runoutStudy, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
+const methods = {
+  project_register:projectRegisterStudy, fixture_schedule:fixtureScheduleStudy,
+  water_fixtures:fixtureStudy, water_layout:waterLayout,
+  office_concept:officeStudy, project_intake:projectIntakeStudy, project_sheets:projectSheetsStudy, project_sequence:projectSequenceStudy, ...call, ...data, ...zones, air_layout:airLayoutStudy, air_runout:runoutStudy, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
 type Method = keyof typeof methods;
 type Row = Record<string, unknown>;
 
@@ -26,7 +39,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), air-device layout (air_layout), low-pressure round branches and necks (air_runout), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. For air_layout send one air_context, optional matching ceiling_context, then optional complete host air_catalog pages in readOperationIds. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary project sources and levels (project_intake), plotted sheet registers (project_register), plumbing tags and schedule evidence (fixture_schedule), linked fixtures and host markers (water_fixtures), cold-water floor trees (water_layout), page fit and drawing order (project_sheets), milestone dependencies (project_sequence), dry office reservations (office_concept), nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), air-device layout (air_layout), low-pressure round branches and necks (air_runout), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. For air_layout send one air_context, optional matching ceiling_context, then optional complete host air_catalog pages in readOperationIds. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -46,8 +59,24 @@ export const DESIGN_STUDY_TOOL = {
   }
 } as const;
 
+// When the valve is a supplied source, avoid the full survey of existing
+// isolation valves unless the user also asks for it. Likewise an office
+// concept already covers co-located plates, not a full telecom inventory.
+function isolationFocus(request:string){
+  const source=/\bfrom\s+(?:(?:our|a|an|the|this|existing|known|floor|verified|confirmed|cold|water|dcw|main)\s+){0,6}valve\b/i.test(request);
+  const isolation=/\b(?:valves|isolat\w*|sectionaliz\w*|shut[ -]?off|serviceability|access\w*|audit|missing|add|insert)\b/i.test(request);
+  if(source&&!isolation&&distributionGuidance(request).includes("water_layout"))return "";
+  return isolationGuidance(request);
+}
+function telecomFocus(request:string){
+  if(/\boffices?\b/i.test(request)&&/\b(?:mechanical|mep|hvac|diffusers?|lights?|lighting)\b/i.test(request)&&
+    /\bpower and data\b/i.test(request)&&coordinatedLayoutGuidance(request)&&
+    !/\b(?:telecom\w*|inventory|survey|network|rough[ -]?in|catalog|jacks?|schedule|compare|audit|drops?|cabl\w*|data (?:points?|outlets?|devices?))\b/i.test(request))return "";
+  return dataGuidance(request);
+}
+
 export function designScope(request:string) {
-  return [callGuidance(request), dataGuidance(request), zoneGuidance(request), airLayoutGuidance(request), runoutGuidance(request), balancingGuidance(request), lightGuidance(request), isolationGuidance(request), endpointGuidance(request), accessGuidance(request)].filter(Boolean).join(" ");
+  return [projectGuidance(request), registerGuidance(request), coordinatedLayoutGuidance(request), distributionGuidance(request), callGuidance(request), telecomFocus(request), zoneGuidance(request), airLayoutGuidance(request), runoutGuidance(request), balancingGuidance(request), lightGuidance(request), isolationFocus(request), endpointGuidance(request), accessGuidance(request)].filter(Boolean).join(" ");
 }
 
 export function designStudyGuidance(request:string, desktop:boolean) {
@@ -57,9 +86,9 @@ export function designStudyGuidance(request:string, desktop:boolean) {
     focus,
     desktop ? "Use native__operator_design_study when available or describe and invoke operator_design_study." :
       "Discover operator_design_study with tool search.",
-    ...((lightGuidance(request) || isolationGuidance(request) || endpointGuidance(request) || accessGuidance(request)) && !balancingGuidance(request) && !zoneGuidance(request) && !callGuidance(request) && !dataGuidance(request)?
+    ...(projectGuidance(request) || registerGuidance(request) || distributionGuidance(request) ? ["Use method only first for the current schema. Base conclusions on supplied scope and actual observations."] : (lightGuidance(request) || isolationFocus(request) || endpointGuidance(request) || accessGuidance(request)) && !balancingGuidance(request) && !zoneGuidance(request) && !callGuidance(request) && !telecomFocus(request)?
       ["Use operator_survey_design sources first to confirm model, phase and plan extent. Use a checked elevation band where levels are unreliable."]:
-      balancingGuidance(request) && !callGuidance(request) && !zoneGuidance(request) && !dataGuidance(request)?
+      balancingGuidance(request) && !callGuidance(request) && !zoneGuidance(request) && !telecomFocus(request)?
       ["Check operator_survey_design sources for link, level and phase. Use source 0 in the host. Compare terminal count and unresolved service with the active plan."]:
       ["For model work use operator_survey_design sources, rooms then room_context with the relevant focus, or zone_rooms for zoning. Reuse the full operation_id with operator_design_study readOperationId to avoid copying coordinates. Use section for obstacles and mount_face at the plate center for a local finish check. Verify actual faces in 3D, family offsets can add to insertion height. For custom work get the method schema first and return operator.design-input.v1 from a current C# read."]),
     "Never infer absence or clearance from a capped query. For custom reads report total hits before Take, then page or narrow to the location in question. Check linked transforms, phase, enclosure, duplicates and service side. If rooms are open, check for an unloaded shell. A closed_shell footprint cannot identify supporting walls. Keep project instructions, observed examples and verified requirements distinct.",
@@ -106,6 +135,14 @@ function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>u
 }
 
 const bound = {
+  project_register:bindStudy(projectRegisterStudy),
+  fixture_schedule:bindStudy(fixtureScheduleStudy),
+  water_fixtures:bindStudy(fixtureStudy),
+  water_layout:bindStudy(waterLayout),
+  office_concept:bindStudy(officeStudy),
+  project_intake:bindStudy(projectIntakeStudy),
+  project_sheets:bindStudy(projectSheetsStudy),
+  project_sequence:bindStudy(projectSequenceStudy),
   service_access:bindStudy(accessStudy),
   pipe_isolation:bindStudy(isolationStudy), pipe_endpoints:bindStudy(pipeEndpointsStudy), pipe_drops:bindStudy(dropStudy),
   lighting_grid:bindStudy(lightingStudy),
@@ -132,7 +169,13 @@ export function analyzeDesignStudy(input:unknown) {
   const method=input.method as Method;
   const study=bound[method];
   if (!Object.hasOwn(input,"items") && !Object.hasOwn(input,"shared"))
-    return {method,...study.describe(), ...(method==="air_layout" ? {
+    return {method,...study.describe(), ...(method==="project_intake" ? {
+      retainedSurvey:"For host coordinate observations send a single project_coordinates host readOperationId, or ordered host then loaded instance readOperationIds. No shared fields. Use items separately for preliminary metadata checks. File identity and independent grid controls require separate confirmation."
+    } : method==="fixture_schedule" ? {
+      retainedSurvey:"Use one fixture_inventory readOperationId or two to eight complete ordered readOperationIds from one revision. Use the source level where reliable, checking inserts below the datum. Supply host first then direct links with mapped phases and matching datum or common host band_ft. shared.schedule and shared.page are optional. Compare inventory independently of service."
+    } : method==="project_sheets" ? {
+      retainedSurvey:"To review the active model only, supply five to eight sheet_inventory readOperationIds in section order (all sheets, titleblock_types, titleblocks, views and placements). Use items separately to study candidate paper boxes. Check actual geometry and rendered output independently."
+    } : method==="air_layout" ? {
       retainedSurvey:"First air_context for 1–4 rooms and selected overlays, optional matching ceiling_context, optional air_catalog from offset zero through next=null. Use readOperationId for one, readOperationIds for 2–8. Optional shared:{host:{level,phase},catalog,policy,roomSettings:[{id,loads?,service?,policy?,openRef?,supports?}],finishes:[{id,kind,ref,grid?}]}. Use numeric source room or ceiling IDs here. For a linked room and catalog, supply verified host IDs. If giving an explicit catalog it replaces all automatic choices. Use null typeId without measured type evidence. Get actual duties by service with a source. Supply zeros only when explicit. For an unresolved preliminary service without a balance set service:{use,basis:'inferred',ref} with a brief reason and outstanding check. Never treat inference as measured evidence. Confirm an open ceiling by openRef. Check existing terminals and earlier placements before designing anew."
     } : method==="lighting_grid" ? {
       retainedSurvey:"Pass all current light_web pages in order with shared fixtures and pointsFt only. For each fixture use the exact source key source/typeId/field such as 0/123/cache. Treat both cache and project data as unverified until a separate optical review. Run scenes independently."

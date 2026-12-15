@@ -27,6 +27,11 @@ $revitDir = Join-Path $env:ProgramFiles "Autodesk/Revit $RevitYear"
 if (!(Test-Path -LiteralPath "$revitDir/RevitAPI.dll")) { throw "Revit $RevitYear was not found. Run Setup-OpenCore.cmd -RevitYear 2023 (or your installed year)." }
 $manifestDir = Join-Path $env:APPDATA "Autodesk/Revit/Addins/$RevitYear"
 $manifest = Join-Path $manifestDir 'RevitBridge.addin'
+$receiptPath = Join-Path $OpenCoreState 'install.json'
+$previous = if (Test-Path -LiteralPath $receiptPath) { Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json } else { $null }
+# A refused switch must leave the installed year's runtime and dependencies usable.
+if ($previous -and $previous.revitYear -ne $RevitYear) { throw 'Restore the prior Open Core registration before selecting another Revit year.' }
+if ($previous -and (!(Test-Path -LiteralPath $manifest) -or (Get-FileHash -LiteralPath $manifest).Hash -ne $previous.manifestSha256)) { throw 'The registration changed outside this setup. Restore/review it before reinstalling.' }
 foreach ($root in @($manifestDir,(Join-Path $env:ProgramData "Autodesk/Revit/Addins/$RevitYear"))) {
     if (Test-Path -LiteralPath $root) {
         foreach ($file in Get-ChildItem -LiteralPath $root -Filter '*.addin' -File) {
@@ -86,8 +91,9 @@ try {
     $runtimeFiles=@(Get-ChildItem -LiteralPath $dynamicRoot -File -Recurse | ForEach-Object {
         @{relative=$_.FullName.Substring($dynamicRoot.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}
     })
-    Write-OpenCoreText (Join-Path $OpenCoreState 'dynamic-runtime.json') (@{root=$dynamicRoot;files=$runtimeFiles} | ConvertTo-Json -Depth 5)
-    $receiptPath = Join-Path $OpenCoreState 'install.json'
+    $runtimeReceipt = @{root=$dynamicRoot;files=$runtimeFiles}
+    Assert-OpenCoreRuntime $runtimeReceipt $dynamicRoot
+    # Re-check after the build in case the registration changed during setup.
     $previous = if (Test-Path -LiteralPath $receiptPath) { Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json } else { $null }
     if ($previous -and $previous.revitYear -ne $RevitYear) { throw 'Restore the prior Open Core registration before selecting another Revit year.' }
     Assert-ClosedRevit
@@ -95,6 +101,7 @@ if(Get-NetTCPConnection -State Listen -LocalPort 7007,3907 -ErrorAction Silently
     New-Item -ItemType Directory -Force $manifestDir | Out-Null
     $before = if (Test-Path -LiteralPath $manifest) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($manifest)) } else { $null }
     if ($previous -and (Get-FileHash -LiteralPath $manifest).Hash -ne $previous.manifestSha256) { throw 'The registration changed outside this setup. Restore/review it before reinstalling.' }
+    Write-OpenCoreText (Join-Path $OpenCoreState 'dynamic-runtime.json') ($runtimeReceipt | ConvertTo-Json -Depth 5)
     $backup = if ($previous) { $previous.previousManifestBase64 } else { $before }
     # Retain recovery bytes before replacing a registration, including if receipt writing fails.
     if (!$previous) { Write-OpenCoreText (Join-Path $OpenCoreState 'previous-registration.json') (@{manifest=$manifest;previousManifestBase64=$backup} | ConvertTo-Json) }

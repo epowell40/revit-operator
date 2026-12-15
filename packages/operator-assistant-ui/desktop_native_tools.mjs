@@ -98,10 +98,16 @@ function attachmentReviewSelector(call,result) {
     ||new Set(pages).size!==pages.length||pages.some(p=>!Number.isSafeInteger(p)||p<1||!args.pages.includes(p)
       ||s.coverage.filter(c=>c?.page===p).length!==1)
     ||result.result.contentItems.filter(i=>i.type==='inputImage'&&typeof i.imageUrl==='string'&&i.imageUrl.startsWith('data:image/png;base64,')).length<pages.length)return null;
+  // resolveAttachmentReviewImage and retained evidence cap each PNG at 5 MiB.
+  // A larger image is readable, but it cannot be used as a review reference.
+  const oversized=pages.filter(page=>s.coverage.find(c=>c?.page===page).image_bytes>5*1024*1024);
   return {schema:'operator.attachment-review-selector.v1',
-    reference_attachment_read_options:pages.map(page=>({call_id:call.call_id,page})),
+    reference_attachment_read_options:pages.filter(page=>!oversized.includes(page)).map(page=>({call_id:call.call_id,page})),
+    ...(oversized.length?{requires_smaller_read:oversized}:{}),
     native_postcondition_verified:false,whole_task_verified:false,
-    usage:'For review_current_work, copy the matching page selector into reference_attachment_read. Reuse these delivered source pixels; read again only for a different page or crop. The host still checks source ownership and scope.'};
+    usage:oversized.length
+      ?'For review_current_work, use only the listed selectors in reference_attachment_read. Pages in requires_smaller_read exceed the 5 MiB review limit. Use native__operator_read_attachment on the same attachment, one affected page at a time in detail mode with a smaller normalized region. Each new selector covers only its returned crop. The host still checks source ownership and scope.'
+      :'For review_current_work, copy the matching page selector into reference_attachment_read. Reuse these delivered source pixels; read again only for a different page or crop. The host still checks source ownership and scope.'};
 }
 
 // A native program and its automatic get-element-summary readback share one

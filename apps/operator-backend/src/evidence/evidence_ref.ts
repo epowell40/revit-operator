@@ -72,6 +72,12 @@ export type EvidenceProjectionV1 = {
   // Exact small native JSON payload, retained with the same evidence identity.
   // Its presence does not change observation class or prove inventory coverage.
   inline_payload?: unknown;
+  /** Exact supporting calculation or schema. Never a native observation. */
+  supporting_study?: {
+    schema: 'operator.supporting-study.v1';
+    usage: string;
+    value: Record<string, unknown>;
+  };
   /** Existing paged work records, not native evidence or completion authority. */
   work_plan_status?: Record<string, unknown>;
   /** Host documentation only: not eligible for task completion or verification. */

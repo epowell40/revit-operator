@@ -60,6 +60,18 @@ export function listCachedGoals<RecordType extends ListedRecord>(
   root: string,
   readRecord: (id: string) => RecordType | null
 ): RecordType[] {
+  const steps = listCachedGoalSteps(root, readRecord);
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
+/** The asynchronous navigator can yield its request thread between cold
+ * journal reads. Synchronous control callers still finish the entire list. */
+export function* listCachedGoalSteps<RecordType extends ListedRecord>(
+  root: string,
+  readRecord: (id: string) => RecordType | null
+): Generator<undefined, RecordType[], unknown> {
   const cache = getCache<RecordType>(root);
   const version = directoryVersion(root);
   if (version !== cache.rootVersion) {
@@ -83,12 +95,18 @@ export function listCachedGoals<RecordType extends ListedRecord>(
     cache.rootVersion = version;
   }
   for (const id of [...cache.pendingIds]) {
+    // A concurrent navigation, deletion or observed write can resolve an
+    // entry while this iterator is suspended. Never overwrite that update.
+    if (!cache.pendingIds.has(id)) continue;
     const record = readRecord(id);
-    if (!record) continue;
-    cache.pendingIds.delete(id);
-    cache.knownIds.add(id);
-    cache.records.set(id, record);
-    cache.ordered = null;
+    if (record) {
+      cache.pendingIds.delete(id);
+      cache.knownIds.add(id);
+      cache.records.set(id, record);
+      cache.ordered = null;
+    }
+    // Unreadable records remain pending for a future listing.
+    yield undefined;
   }
   if (!cache.ordered) {
     cache.ordered = [...cache.records.values()]

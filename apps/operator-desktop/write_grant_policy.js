@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 const USER_OVERRIDE_MODES = new Set(["off", "once", "session", "yolo"]);
 
 export function activeSessionTokenForRenewal({ grant, signatureValid, nowMs = Date.now() } = {}) {
@@ -46,6 +49,87 @@ export function decideWriteGrantRefresh({
     mode: "session",
     reason: explicitSessionModeMismatch ? "explicit_session_mode_mismatch" : "session_lease_expiring"
   });
+}
+
+// This marker only suppresses automatic Session issuance. Grant validity,
+// lifetime and consumption still belong to the signed grant and native bridge.
+// No marker preserves the existing first-run General Agent default.
+export function createWriteGrantPreference({ workspaceRoot, setGrant }) {
+  const marker = () => path.join(workspaceRoot(), "disable_automatic_write_grant");
+  let override = null;
+
+  function hasMarker(file) {
+    const entry = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (entry && (!entry.isFile() || entry.size !== 0)) throw new Error("Unexpected preference file.");
+    return Boolean(entry);
+  }
+
+  function readOverrideMode() {
+    try {
+      // Recheck after a backend wait and after other Sidecars change the choice.
+      if (hasMarker(marker())) return "off";
+    } catch { return "off"; }
+    return override;
+  }
+
+  function suppressAutomaticSession() {
+    override = "off";
+    const file = marker();
+    try {
+      if (hasMarker(file)) return;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      // Presence is the entire preference. Never follow or overwrite an existing path.
+      fs.writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+    } catch {
+      throw new Error("Could not save Read only for future starts. Check the Operator workspace before restarting.");
+    }
+  }
+
+  function select(rawMode) {
+    if (typeof rawMode !== "string") throw new Error("Select a write permission.");
+    const value = rawMode.trim().toLowerCase();
+    const mode = ["", "none", "safe"].includes(value) ? "off" : value;
+    if (!USER_OVERRIDE_MODES.has(mode)) throw new Error("Select a write permission.");
+    if (mode !== "session") {
+      try {
+        // Save the restriction first. A consumed or expired Once grant leaves
+        // no signed file from which a later process could infer the choice.
+        suppressAutomaticSession();
+        if (mode !== "off") return setGrant(mode);
+      } catch (error) {
+        // A failed preference write must not silently retain a broader grant.
+        setGrant("off");
+        throw error;
+      }
+      return setGrant("off");
+    }
+    const file = marker();
+    let prior;
+    try { prior = hasMarker(file); }
+    catch { throw new Error("Could not read the write preference. Check the Operator workspace."); }
+    const status = setGrant("session");
+    if (status?.active !== true || status.mode !== "session") return status;
+    try {
+      if (prior && hasMarker(file)) fs.unlinkSync(file);
+    } catch {
+      override = "off";
+      setGrant("off");
+      throw new Error("Could not restore automatic writes. Check the Operator workspace and select Session again.");
+    }
+    override = "session";
+    return status;
+  }
+
+  function ensureDefault(status, profile) {
+    const decision = decideWriteGrantRefresh({
+      generalAgent: profile?.general_agent === true,
+      userOverrideMode: readOverrideMode(),
+      status
+    });
+    return decision.refresh ? setGrant(decision.mode, { renewSession: true }) : status;
+  }
+
+  return { readOverrideMode, select, suppressAutomaticSession, ensureDefault };
 }
 
 // A long backend delegation must not depend on a visible browser polling the

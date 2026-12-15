@@ -3,6 +3,108 @@ import assert from 'node:assert/strict';
 import { readRuntimeProfileWithTransportRetry as read } from './runtime_profile_read.mjs';
 import * as profileReads from './runtime_profile_read.mjs';
 const lost = code => new TypeError('fetch failed', { cause: { code } });
+const gateway = (status, fields = {}) => Object.assign(new Error('gateway'), {
+  status, method:'GET', pathname:'/desktop/computer/config', configRetryAfterAbsent:true, ...fields
+});
+test('the second config GET recovers only the profile after a transient gateway failure', async () => {
+  for (const status of [502,503,504]) {
+    const calls = [], failures = [], signal = new AbortController().signal;
+    const pair = profileReads.readSidecarConfigAndProfile(async (route, options) => {
+      calls.push({route, ...options});
+      if(calls.length===1) throw gateway(status);
+      return {sidecar_agent_profile:{sample:2}};
+    }, data => data, {signal,onFailure:f=>failures.push(f)});
+    const [a,b] = await Promise.allSettled([pair.computer, pair.profile]);
+    assert.equal(a.status,'rejected');
+    assert.deepEqual(b,{status:'fulfilled',value:{sample:2}});
+    assert.equal(calls.length,2);
+    assert.deepEqual(calls[0],calls[1]);
+    assert.deepEqual(failures,[{attempt:1,code:'profile_read_failed',status,retry:true}]);
+  }
+});
+test('respect the deadline, refresh budget, Retry-After and standalone access reads',async()=>{
+  for(const fault of [gateway(401),gateway(403),gateway(429),gateway(500),gateway(501),
+      gateway(503,{configRetryAfterAbsent:false}),gateway(503,{configRetryAfterAbsent:undefined}),
+      gateway(503,{method:'POST'}),gateway(503,{pathname:'/other'}),gateway(503,{name:'AbortError'})]){
+    let calls=0;
+    const pair=profileReads.readSidecarConfigAndProfile(async()=>{calls++;throw fault;},data=>data);
+    const results=await Promise.allSettled([pair.computer,pair.profile]);
+    assert.ok(results.every(r=>r.status==='rejected'));
+    assert.equal(calls,1);
+  }
+  let direct=0;
+  await assert.rejects(read(async()=>{direct++;throw gateway(503);}));
+  assert.equal(direct,1);
+  for(const mode of ['abort','consumed','exhausted']){
+    const controller=new AbortController();
+    let calls=0;
+    const pair=profileReads.readSidecarConfigAndProfile(async()=>{calls++;throw gateway(503);},data=>data,{
+      signal:controller.signal,canRetry:()=>mode!=='consumed',
+      onFailure:()=>{if(mode==='abort')controller.abort();}
+    });
+    const results=await Promise.allSettled([pair.computer,pair.profile]);
+    assert.ok(results.every(r=>r.status==='rejected'));
+    assert.equal(calls,mode==='exhausted'?2:1);
+  }
+});
+test('config and profile share one GET per config pass, never an access check', async () => {
+  const calls = [], signal = new AbortController().signal;
+  const get = async (route, options) => {
+    calls.push({route, ...options});
+    return {model: calls.length, sidecar_agent_profile: {sample: calls.length}};
+  };
+  const results = await Promise.all([1,2].map(async n => {
+    const {computer, profile} = profileReads.readSidecarConfigAndProfile(get, data => data.model, {signal});
+    assert.equal(await computer, n);
+    return profile;
+  }));
+  assert.deepEqual(results, [{sample:1}, {sample:2}]);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(await read(get, {signal}), {sample:3});
+  assert.equal(calls.length, 3);
+  for (const call of calls) assert.deepEqual(call, {route:'/desktop/computer/config', method:'GET', signal});
+});
+test('only the profile retries a lost config response and the computer result stays rejected', async () => {
+  for (const code of ['ECONNRESET','UND_ERR_SOCKET']) {
+    const calls = [], failures = [], signal = new AbortController().signal;
+    const {computer, profile} = profileReads.readSidecarConfigAndProfile(async (route, options) => {
+      calls.push({route, ...options});
+      if (calls.length === 1) throw lost(code);
+      return {sidecar_agent_profile: {sample:2}};
+    }, data => data, {signal, onFailure: f => failures.push(f)});
+    const [a,b] = await Promise.allSettled([computer, profile]);
+    assert.equal(a.status, 'rejected');
+    assert.deepEqual(b, {status:'fulfilled', value:{sample:2}});
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0], calls[1]);
+    assert.deepEqual(failures, [{attempt:1,code,status:null,retry:true}]);
+  }
+});
+test('abort, HTTP status and malformed config do not authorize another request', async () => {
+  for (const aborted of [false,true]) {
+    const controller = new AbortController(), failures = [];
+    if (aborted) controller.abort();
+    let calls = 0;
+    const {computer, profile} = profileReads.readSidecarConfigAndProfile(async () => {
+      calls++;
+      throw Object.assign(lost('ECONNRESET'), {status:503});
+    }, data => data, {signal:controller.signal, onFailure:f => failures.push(f)});
+    const settled = await Promise.allSettled([computer, profile]);
+    assert.ok(settled.every(x => x.status === 'rejected'));
+    assert.equal(calls, aborted ? 0 : 1);
+    assert.equal(failures.length, 1);
+    assert.equal(failures[0].retry, false);
+    assert.equal(failures[0].status, aborted ? null : 503);
+  }
+  let calls = 0;
+  const {computer, profile} = profileReads.readSidecarConfigAndProfile(async () => {
+    calls++;
+    return {sidecar_agent_profile:'bad'};
+  }, () => { throw new Error('projection failed'); });
+  await assert.rejects(computer, /projection failed/);
+  assert.equal(await profile, null);
+  assert.equal(calls, 1);
+});
 test('exact connection reset retries identical profile GET and retains first failure', async () => {
  for (const code of ['ECONNRESET','UND_ERR_SOCKET']) {
   const calls=[], failures=[], profile={general_agent_ready:true};
