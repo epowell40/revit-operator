@@ -428,3 +428,74 @@ test("only a current room-side control read can supply placement evidence",()=>w
   stale.input_invalidated_operation_ids=["finish"];
   assert.throws(()=>analyzeDesignInput(query,()=>stale));
 }));
+
+test("one authorized room read can start the nurse call service list before any placement",()=>workspace(()=>{
+  const instance={id:401,type:101,label:"Hospital Bed",category:"Furniture",parent:-1,
+    position:[6,3,2],center:[6,3,2],description:"",facing:[0,1],joins:null};
+  const rooms=[
+    {id:10,name:"Patient Room",department:"Unit",number:"A",areaSqFt:100,
+      ringsFt:[[[0,0],[10,0],[10,10],[0,10]]],edgeOwners:[[501,502,503,504]]},
+    {id:20,name:"TLT",department:"Unit",number:"B",areaSqFt:50,
+      ringsFt:[[[10,0],[15,0],[15,10],[10,10]]],edgeOwners:[[-1,-1,-1,-1]],footprintSource:"closed_shell"}];
+  const packet={schema:"operator.space-survey.v1",source:71,level:51,phase:12,floorFt:0,rooms,
+    adjacent:[{id:30,name:"Corridor"}],focus:"call",screened:7,excluded:2,outside:4,restricted:false,
+    instances:[instance,
+      {...instance,id:402,category:"Doors",label:"Door",position:[0,5,0],joins:[10,30]},
+      {...instance,id:403,category:"Doors",label:"Door",position:[10,5,0],joins:[10,20]},
+      {...instance,id:404,label:"Wall TV",position:[2,2,5]},
+      {...instance,id:405,label:"Water Closet",position:[12,2,0]},
+      {...instance,id:406,label:"Shower base",position:[12,7,0]},
+      {...instance,id:407,label:"Shower Head",position:[12,8,6]}]};
+  const make=(change:object={})=>read(initial(),"suite",[apiB],{output:JSON.stringify({...packet,...change})});
+  const suite=make();
+  const shared={setting:"hospital",rows:[
+    {uses:["inpatient"],at:"bed",needs:["patient_call","bed_connector"],basis:"example",source:"Example room"},
+    {uses:["patient_bath"],at:"shower",needs:["emergency_pull","wet_location"],basis:"project",source:"Bath detail"}],
+    legend:[
+      {type:"station",at:["bed"],provides:["patient_call"],source:"Legend"},
+      {type:"link",at:["bed"],provides:["bed_connector"],source:"Legend"},
+      {type:"pull",at:["shower"],provides:["emergency_pull"],source:"Legend"}]};
+  const q={method:"call_plan",readOperationId:"suite",shared};
+  const before=JSON.stringify(suite);
+  const response:any=analyzeDesignInput(q,()=>suite);
+  assert.equal(before,JSON.stringify(suite));
+  assert.equal(response.readOperationId,"suite");
+  assert.equal(response.context.phase,12);
+  assert.equal(response.context.excluded,2);
+  assert.deepEqual(response.context.withoutEdgeOwners,["71:20"]);
+  assert.deepEqual(response.context.rooms.map((r:any)=>r.number),["A","B"]);
+  assert.equal(response.context.rooms[1].connectedPatientRoom,"71:10");
+  const [bed,bath]=response.rows;
+  assert.equal(bed.use,"inpatient");
+  assert.equal(bath.use,"patient_bath");
+  assert.equal(bed.stations.length,3);
+  assert.equal(bath.stations.length,2);
+  const patient=bed.stations.find((s:any)=>s.at==="bed");
+  assert.equal(patient.anchor,"71:401");
+  assert.equal(patient.basis,"example");
+  assert.deepEqual(patient.propose,["station","link"]);
+  assert.ok(bed.open.some((x:string)=>x.includes("edition")));
+  const shower=bath.stations.find((s:any)=>s.at==="shower");
+  assert.deepEqual(shower.propose,[]);
+  assert.deepEqual(shower.unresolved,["emergency_pull","wet_location"]);
+  assert.deepEqual(shower.partialLegend,[{type:"pull",provides:["emergency_pull"]}]);
+  assert.ok(bath.stations.every((s:any)=>s.existing.length===0&&s.covered.length===0));
+  const draft:any=analyzeDesignInput({...q,shared:{setting:"hospital"}},()=>suite);
+  assert.ok(draft.rows[0].stations.every((s:any)=>s.basis==="sketch"));
+  const flat:any=analyzeDesignInput({...q,shared:{setting:"outpatient"}},()=>suite);
+  assert.ok(flat.rows.every((r:any)=>!r.stations.length));
+  const empty:any=analyzeDesignInput(q,()=>make({instances:[]}));
+  assert.deepEqual(empty.rows[0].missing,["bed","entry"]);
+  assert.ok(empty.rows[1].open.length);
+  const stale=structuredClone(suite);
+  stale.input_invalidated_operation_ids=["suite"];
+  for(const bad of [stale,null,make({focus:"data"}),make({instances:[instance,instance]}),
+      make({focus:"all",screened:0,outside:0,restricted:true})]){
+    assert.throws(()=>analyzeDesignInput(q,()=>bad));
+  }
+  for(const wrong of [{shared:{}},{shared:{setting:"hospital",existing:[]}},{shared:{...shared,anchors:[]}},
+    {shared:{...shared,use:"receiving"}},{shared:{...shared,rows:[{...shared.rows[0],source:""}]}},
+    {items:[{}]},{readOperationIds:["suite","extra"]},{resultOffset:0},{readOperationId:"other"}]){
+    assert.throws(()=>analyzeDesignInput({...q,...wrong},()=>suite));
+  }
+}));

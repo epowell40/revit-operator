@@ -447,3 +447,92 @@ test("a specified above-bar housing gap is independent of the hanging cord and l
   const beyond = { ...rail, alongIn: [0, 33] };
   assert.equal(pull({ ...example, obstacles: [beyond] }).result, "retain_candidate");
 });
+
+test("preserve precedent and partial legend evidence without turning either into an instruction",()=>{
+  const adopted={...bed,needs:["patient_call"]};
+  const precedent={...bed,basis:"example",source:"Comparable room",needs:["patient_call","bed_connector"]};
+  const other={type:"connector",source:"legend",at:["bed"],provides:["bed_connector"]};
+  const legend=[simple,other];
+  const study:any=plan({...room,rows:[precedent,adopted],legend});
+  assert.deepEqual(study.stations[0].needs,["patient_call"]);
+  assert.deepEqual(study.stations[0].propose,["plain"]);
+  assert.deepEqual(study.exampleOnly,[{at:"bed",rows:[0],functions:["bed_connector"]}]);
+  assert.ok(study.open.some((m:string)=>/example/i.test(m)));
+  const excluded:any=plan({...room,rows:[precedent,{...adopted,needs:[]}],legend});
+  assert.ok(!excluded.stations.some((s:any)=>s.at==="bed"));
+  assert.deepEqual(excluded.exceptions,[{at:"bed",rows:[1]}]);
+  assert.equal(excluded.exampleOnly,undefined);
+  const partial:any=plan({...room,rows:[bed],legend:[simple,other]});
+  assert.deepEqual(partial.stations[0].unresolved,bed.needs);
+  assert.deepEqual(partial.stations[0].propose,[]);
+  assert.deepEqual(partial.stations[0].partialLegend,[{type:"plain",provides:["patient_call"]}]);
+  assert.equal(partial.stations[1].covered.length,0);
+  const duplicate:any=plan({...room,rows:[bed],legend,existing:[{...device,type:"plain",evidence:"symbol"}]});
+  assert.equal(duplicate.stations[0].hold,true);
+  assert.equal(duplicate.stations[0].partialLegend,undefined);
+  const alternatives:any=plan({...room,rows:[adopted],legend:[simple,{...simple,type:"unresolved"}]});
+  assert.equal(alternatives.stations[0].alternative,true);
+  assert.equal(alternatives.stations[0].partialLegend,undefined);
+  const conflicting:any=plan({...room,rows:[adopted,{...adopted,needs:[]}],legend});
+  assert.ok(conflicting.stations[0].hold);
+  assert.equal(conflicting.exceptions,undefined);
+});
+
+test("a project typical preserves shared outlets, future work, accessories and undecoded service marks",()=>{
+  const common={uses:["critical_care"],source:"Typical bay"};
+  const marks=[
+    {...common,symbol:"A",at:"bed",form:"station"},
+    {...common,symbol:"J",at:"bed",form:"accessory"},
+    {...common,symbol:"F",at:"bed",form:"future"},
+    {...common,symbol:"L",at:"entry",form:"station"},
+    {...common,symbol:"V",at:"television",form:"common_box"}
+  ];
+  const type=(symbol:string,provides:string[],at="bed")=>({type:symbol,at:[at],provides,source:"Applicable legend"});
+  const sources=[type("A",["patient_call","staff_assist","code_blue"]),type("J",["bed_connector"]),
+    type("F",["auxiliary_jack"]),type("L",["door_light"],"entry"),
+    type("V",["tv_control"],"television"),type("notShown",["staff_assist","code_blue"])];
+  const q={...room,anchors:[...room.anchors,{at:"television",id:"screen"}],marks,legend:sources};
+  const result:any=plan(q);
+  const list=result.serviceList;
+  assert.equal(list.length,8);
+  assert.equal(list.filter((x:any)=>x.state==="future").length,2);
+  assert.equal(list.find((x:any)=>x.symbol==="V").state,"coordinate");
+  assert.equal(list.find((x:any)=>x.symbol==="J").form,"accessory");
+  assert.equal(list.find((x:any)=>x.symbol==="J").anchor,"patient1");
+  assert.equal(list.find((x:any)=>x.symbol==="A").anchor,"patient1");
+  const first=result.stations.find((a:any)=>a.anchor==="patient1");
+  assert.deepEqual(first.propose,["A","J"]);
+  assert.deepEqual(first.needs,["patient_call","staff_assist","code_blue","bed_connector"]);
+  assert.equal(first.basis,"example");
+  const only=(q:unknown,symbol:string)=> (plan(q) as any).serviceList.find((r:any)=>r.symbol===symbol);
+  assert.equal(only({...q,legend:[]},"A").state,"decode_symbol");
+  assert.equal(only({...q,legend:[type("A",["voice"],"shower")]},"A").state,"decode_symbol");
+  assert.equal(only({...q,rows:[bed]},"J").state,"confirm_scope");
+  assert.equal(only({...q,rows:[{...bed,needs:[]}]},"J").state,"exception");
+  assert.equal(only({...q,anchors:room.anchors},"V").state,"locate_anchor");
+  const variants=[...sources,{...type("A1",["patient_call"]),symbol:"A"}];
+  assert.equal(only({...q,legend:variants},"A").state,"confirm_type");
+  assert.ok(!plan({...q,legend:variants}).stations.find(a=>a.at==="bed")!.propose.length);
+  const shower={...room,name:"Patient bath",anchors:[{at:"shower",id:"wet"}],
+    marks:[{...common,uses:["patient_bath"],at:"shower",symbol:"E",form:"station"}],
+    legend:[type("E",["emergency_pull"],"shower")]};
+  assert.equal(only(shower,"E").state,"confirm_capability");
+  assert.ok(!plan(shower).stations[0].propose.length);
+  assert.equal((plan({...q,name:"Special care NICU"}) as any).serviceList,undefined);
+  assert.equal((plan({...room,legend:sources}) as any).serviceList,undefined);
+  assert.throws(()=>plan({...q,marks:[...marks,marks[0]]}));
+  assert.throws(()=>plan({...q,marks:[{...marks[0],source:""}]}));
+  assert.throws(()=>plan({...q,marks:[{...marks[0],needs:["voice"]}]}));
+});
+
+test("legend alternatives cannot silently replace an observed accessory or activate a future provision",()=>{
+  const role=(type:string,provides:string[])=>({at:["bed"],type,provides,source:"legend"});
+  const seen=(symbol:string,form:string)=>({symbol,form,uses:bed.uses,at:"bed",source:"applicable example"});
+  const input={...room,legend:[role("S",["patient_call"]),role("C",["bed_connector"]),
+    role("SC",["patient_call","bed_connector"]),role("A",["auxiliary_jack"])],
+    marks:[seen("S","station"),seen("C","accessory"),seen("A","future")]};
+  assert.deepEqual(plan(input).stations[0].propose,["S","C"]);
+  const conflict=plan({...input,rows:[{...bed,needs:["auxiliary_jack"]}]}).stations[0];
+  assert.deepEqual(conflict.unresolved,["auxiliary_jack"]);
+  assert.deepEqual(conflict.propose,[]);
+});

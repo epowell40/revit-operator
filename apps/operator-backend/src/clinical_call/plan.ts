@@ -21,7 +21,15 @@ const row = z.strictObject({
   ifPresent: z.boolean().optional().describe("For conditional fixtures only. Never suppress a required but missing anchor."),
   source: source.describe("Edition, table row and note, owner directive or project detail. No copyrighted table text."),
 });
+const mark = z.strictObject({
+  uses: z.array(purpose).min(1).max(purpose.options.length).refine(distinct),
+  at: role,
+  symbol: id.describe("Printed key in the applicable example. Match only legend entries at the same role."),
+  form: z.enum(["station","accessory","common_box","future"]),
+  source: source.describe("Drawing, detail or owner example and applicability. Never infer a mark from the legend alone."),
+});
 const device = z.strictObject({
+  symbol: id.optional().describe("Printed mark if different from the unique type key, including symbol variants."),
   type: id.describe("Unique legend key, including variant if symbols look alike"),
   at: z.array(role).min(1).max(role.options.length),
   provides: functions,
@@ -44,8 +52,11 @@ const planInput = z.strictObject({
   })).max(20).describe("One record per real service position, e.g. one bed and its headwall share one ID. Entry means unit-side patient room door."),
   rows: z.array(row).max(64).optional(),
   legend: z.array(device).max(32).optional(),
+  marks: z.array(mark).max(32).optional().describe("One example per mark, role and use. Repeat at each applicable anchor. A future provision is never a present function."),
   existing: z.array(inventory).max(48).optional(),
 }).refine(p => distinct([p.room, ...p.anchors.map(a => a.id)]), "Use unique anchor IDs, distinct from room")
+  .refine(p => distinct((p.marks ?? []).flatMap(m=>m.uses.map(use=>JSON.stringify([use,m.at,m.symbol])))),
+    "Consolidate duplicate marks for the same use and role")
   .refine(p => distinct((p.legend ?? []).map(d => d.type)), "Disambiguate symbol variants in this project's legend");
 
 type Plan = z.infer<typeof planInput>;
@@ -128,6 +139,52 @@ function selectTypes(at: Role, needed: FunctionName[], types: Type[]) {
   return { propose: complete.types, unresolved: [], alternative: false };
 }
 
+// Keep a printed service separate from a possible catalog selection. The
+// same symbol can have variants that disagree about capabilities.
+function exampleMarks(p: Plan, use: Use) {
+  return (p.marks ?? []).flatMap((m,index) => {
+    if (!m.uses.includes(use)) return [];
+    const types = (p.legend ?? []).filter(t => (t.symbol ?? t.type)===m.symbol && t.at.includes(m.at));
+    const known = (types[0]?.provides ?? []).filter(f => types.every(t => t.provides.includes(f)));
+    return [{...m,index,types,known}];
+  });
+}
+
+type Mark = ReturnType<typeof exampleMarks>[number];
+type MarkStation = {
+  at: Role; anchor:string; needs:FunctionName[]; hold:boolean;
+  covered:FunctionName[]; propose:string[]; unresolved:FunctionName[]; alternative:boolean;
+};
+
+function markState(m: Mark, anchor: string|null, s: MarkStation|undefined, except: Set<Role>) {
+  if (m.form==="future") return "future";
+  if (except.has(m.at)) return "exception";
+  if (!m.types.length) return "decode_symbol";
+  if (!anchor) return "locate_anchor";
+  if (m.types.length>1) return "confirm_type";
+  if (!m.known.length) return "confirm_capability";
+  if (!s || m.known.some(f=>!s.needs.includes(f))) return "confirm_scope";
+  if (s.hold) return "reconcile";
+  if (m.known.every(f=>s.covered.includes(f))) return "covered";
+  if (s.alternative) return "confirm_type";
+  if (s.unresolved.length) return "confirm_capability";
+  if (!s.propose.includes(m.types[0].type)) return "confirm_type";
+  return m.form==="common_box" ? "coordinate" : "candidate";
+}
+
+function serviceEvidence(p:Plan, marks:Mark[], stations:MarkStation[], except:Set<Role>) {
+  return marks.flatMap(m => {
+    const sites = m.at==="room" ? [p.room] : p.anchors.filter(a=>a.at===m.at).map(a=>a.id);
+    return (sites.length ? sites : [null]).map(anchor => {
+      const s=stations.find(q=>q.at===m.at && q.anchor===anchor);
+      const variants=m.types.map(t=>t.type);
+      const state=markState(m,anchor,s,except);
+      return {index:m.index,at:m.at,anchor,symbol:m.symbol,form:m.form,variants,
+        functions:m.form==="future" ? [] : m.known,state};
+    });
+  });
+}
+
 function plan(p: Plan) {
   const use = p.use ?? infer(p);
   const rows = (p.rows ?? []).map((r, i) => ({ ...r, index: i })).filter(r => r.uses.includes(use));
@@ -159,18 +216,46 @@ function plan(p: Plan) {
       records.some(v => v.evidence === "device");
     return { physical, serves, provides: confirmed && type ? type.provides : [] };
   });
+  const marks=exampleMarks(p,use);
+  const active=marks.filter(m=>m.form!=="future");
   const fallback = specialist ? {} : sketch(p, use);
-  const roles = unique([...rows.map(r => r.at), ...Object.keys(fallback) as Role[]]);
+  const roles = unique([...rows.map(r => r.at), ...active.map(m=>m.at), ...Object.keys(fallback) as Role[]]);
   const missing: Role[] = [];
-  const stations = [];
+  const stations: (MarkStation & {
+    basis: "example"|"sketch"|"criteria"; rows:number[]; existing:string[];
+    partialLegend?: {type:string;provides:FunctionName[]}[]
+  })[] = [];
+  const exceptions: { at: Role; rows: number[] }[] = [];
+  const exampleOnly: { at: Role; rows: number[]; functions: FunctionName[] }[] = [];
   const used = new Set<string>();
   for (const at of roles) {
     const specified = rows.filter(r => r.at === at);
     const binding = specified.filter(r => r.basis !== "example");
     const selected = binding.length ? binding : specified;
-    const needs = selected.length ? unique(selected.flatMap(r => r.needs)) : fallback[at] ?? [];
-    if (!needs.length) continue;
+    const local=active.filter(m=>m.at===at);
+    const deferred=marks.filter(m=>m.form==="future" && m.at===at);
+    // Do not silently replace two observed services with an unrelated
+    // combination station from the same legend for a better count.
+    const available=legend.filter(t=>!deferred.some(m=>m.types.includes(t)) &&
+      (binding.length || !local.length || local.some(m=>m.types.includes(t))));
+    const needs = selected.length ? unique(selected.flatMap(r => r.needs))
+      : unique([...(fallback[at] ?? []),...local.flatMap(m=>m.known)]);
+    const undecided=local.some(m=>m.types.length!==1||!m.known.length);
+    if (!needs.length) {
+      if (selected.length) exceptions.push({ at, rows: selected.map(r => r.index) });
+      continue;
+    }
     const conflict = selected.some(r => !r.needs.length);
+    // A more authoritative row can address only part of what a typical shows.
+    // Preserve the difference for a decision, never add it to the demand.
+    if (binding.length && !conflict) {
+      const notes = specified.filter(r => r.basis === "example" && r.needs.some(f => !needs.includes(f)));
+      if (notes.length) {
+        exampleOnly.push({ at, rows: notes.map(r => r.index),
+          functions: unique(notes.flatMap(r => r.needs)).filter(f => !needs.includes(f)) });
+        open.add("Confirm example-only functions separately from the selected criteria");
+      }
+    }
     if (conflict) open.add("Resolve contradictory criteria");
     const anchors = at === "room" ? [{ id: p.room, at }] : p.anchors.filter(a => a.at === at);
     if (!anchors.length && (!selected.length || selected.some(r => !r.ifPresent) || fallback[at])) missing.push(at);
@@ -179,15 +264,25 @@ function plan(p: Plan) {
       records.forEach(v => used.add(v.physical));
       const covered = unique(records.flatMap(v => v.provides));
       const absent = needs.filter(f => !covered.includes(f));
-      const hold = conflict || records.some(v => !v.provides.length);
-      const choice = hold ? { propose: [], unresolved: absent, alternative: false } : selectTypes(at, absent, legend);
+      const hold = conflict || undecided || records.some(v => !v.provides.length);
+      const choice = hold ? { propose: [], unresolved: absent, alternative: false } : selectTypes(at, absent, available);
+      // For example, a legend may identify an emergency station but not a
+      // wet rating. Keep the relevant mark visible while the bundle stays open.
+      const partialLegend = !hold && !choice.alternative && choice.unresolved.length ? available
+        .filter(t => t.at.includes(at) && t.provides.length > 0 && t.provides.length < absent.length &&
+          t.provides.every(f => absent.includes(f)))
+        .map(({ type, provides }) => ({ type, provides })) : [];
       stations.push({
         anchor: a.id, at, needs, rows: selected.map(r => r.index),
-        basis: binding.length ? "criteria" : specified.length ? "example" : "sketch",
+        basis: binding.length ? "criteria" : specified.length || local.length ? "example" : "sketch",
         existing: records.map(v => v.physical), covered, ...choice, hold,
+        ...(partialLegend.length ? { partialLegend } : {}),
       });
     }
   }
+  const serviceList=serviceEvidence(p,marks,stations,new Set(exceptions.map(e=>e.at)));
+  if (serviceList.some(m=>!["candidate","future","exception","covered"].includes(m.state)))
+    open.add("Resolve undecoded, shared or conflicting example marks. Count service positions separately from boxes");
   if (!stations.length && !missing.length && !rows.length) open.add("No applicable row or supported sketch");
   if (missing.length) open.add("Locate missing or conditional service positions");
   if (stations.some(s => s.hold)) open.add("Reconcile provisions, symbols, assignments and conflicts before adding devices");
@@ -195,11 +290,13 @@ function plan(p: Plan) {
   if (stations.some(s => s.basis !== "criteria")) open.add("Confirm provisional functions including staff assist and code blue");
   const unassigned = observed.filter(v => !used.has(v.physical)).map(v => v.physical);
   if (unassigned.length) open.add("Reconcile unmatched inventory");
-  return { room: p.room, use, stations, missing, unassigned, open: [...open] };
+  return { room: p.room, use, stations, missing, unassigned, open: [...open],
+    ...(serviceList.length ? { serviceList } : {}),
+    ...(exampleOnly.length ? { exampleOnly } : {}), ...(exceptions.length ? { exceptions } : {}) };
 }
 
 export const callPlan = {
-  note: "One room per item. Apply verified room-use rows before mapping functions to unique legend types. Supply actual anchors and inventory after checking phase and side. Row indices are zero-based. Omit rows for a provisional hospital sketch only. A provision or symbol alone does not confirm service. Check physical layout and call routing separately.",
+  note: "One room per item. Apply verified room-use rows before mapping functions to unique legend types. Supply actual anchors and inventory after checking phase and side. Indices refer to zero-based input rows or marks. Use marks for actual project examples and legend for decoded variants. serviceList records example decisions, never a box count or full scope. partialLegend and exampleOnly are evidence to investigate, never selections. Exceptions retain the source row. Omit rows for a provisional hospital sketch only. A provision or symbol alone does not confirm service. Check physical layout and call routing separately.",
   input: planInput,
   calculate: plan,
 };

@@ -3,7 +3,7 @@ import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js"
 import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_program_result_presentation_v2.js";
 import { controlInput } from "../design/control_input.js";
 import { joinEnvelope } from "../design/envelope_input.js";
-import { catalogFromRooms, spaceInventory } from "../design/space_input.js";
+import { callPlanFromRooms, catalogFromRooms, spaceInventory } from "../design/space_input.js";
 import { analyzeDesignStudy, boundedStudy } from "../design/study.js";
 
 const missing = "Use a current completed C# read in this task returning a matching operator.design-input.v1 batch. Do not mix measured items and operation IDs.";
@@ -94,6 +94,14 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   const {method, readOperationId, readOperationIds}=args;
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
+  if(method==="call_plan" && Object.hasOwn(args,"shared")){
+    if(!validId(readOperationId)||!record(args.shared)||Object.keys(args).length!==3)throw Error(missing);
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
+    const {input,context}=callPlanFromRooms(data,args.shared);
+    return boundedStudy({...analyzeDesignStudy(input),context,readOperationId});
+  }
   if(method==="call_aperture" && Object.hasOwn(args,"hardware")){
     if(!validId(readOperationId)||Object.hasOwn(args,"readOperationIds")||!record(args.hardware)||
        Object.keys(args).length!==3||Object.hasOwn(args.hardware,"survey"))throw Error(missing);

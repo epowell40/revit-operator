@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { callInventory } from "../clinical_call/inventory.js";
+import { infer } from "../clinical_call/plan.js";
 import { catalog } from "../telecom/catalog.js";
 
 // Parse a retained read, never a filename or executable argument. The caller
@@ -84,7 +86,10 @@ export function catalogFromRooms(packets:unknown[],schedule:unknown,offset?:numb
 export function spaceInventory(method:string, value:unknown) {
   const result=spec.safeParse(value);
   if (!result.success) throw Error("Incomplete space survey. Check room edges, joins, phase and unique source IDs.");
-  const s=result.data;
+  return inventoryFromSurvey(method,result.data);
+}
+
+function inventoryFromSurvey(method:string,s:z.infer<typeof spec>) {
   const id=(key:number)=>s.source+":"+key;
   const context={
     source:s.source, level:s.level, phase:s.phase, floorFt:s.floorFt, focus:s.focus, restricted:s.restricted,
@@ -112,4 +117,31 @@ export function spaceInventory(method:string, value:unknown) {
     return {context,input:{method,items}};
   }
   throw Error("Use call_inventory or data_inventory matching the space survey focus.");
+}
+
+// Let an agent start a service list directly from one retained architectural
+// survey. No joined packets, room overrides, or claims about existing devices.
+// Use explicit call_plan items to reconcile verified inventory and revisions.
+export function callPlanFromRooms(value:unknown, shared:Record<string,unknown>) {
+  if (!Object.hasOwn(shared,"setting") || Object.keys(shared).some(k=>!["setting","rows","legend","marks"].includes(k)))
+    throw Error("Supply shared.setting and optionally shared.rows, shared.legend and shared.marks. Use explicit items for overrides.");
+  const survey=spec.safeParse(value);
+  if (!survey.success || survey.data.restricted || survey.data.focus==="data")
+    throw Error("Use a complete call or unrestricted all room_context survey.");
+  const {context,input}=inventoryFromSurvey("call_inventory",survey.data);
+  const batch=callInventory.input.parse(input.items[0]);
+  const {rooms,...checks}=callInventory.calculate(batch);
+  const items=rooms.map(({room,anchors,use,connectedPatientRoom},i)=>{
+    const {name}=batch.rooms[i];
+    const linked=connectedPatientRoom ? {connectedPatientRoom} : {};
+    // Only the waiting-room access cue can refine the name/door inference.
+    // Its explicit confirm_public_access finding stays in the same response.
+    return {room,name,anchors,...linked,...(use!==infer({name,...linked})?{use}:{})};
+  });
+  return {
+    input:{method:"call_plan",items,shared},
+    context:{...context,...checks,rooms:rooms.map((r,i)=>({...r,
+      name:survey.data.rooms[i].name,number:survey.data.rooms[i].number})),
+      decision:"Inferred positions only. Check room use, exclusions, access and existing services before placement. Functions and accessories may share boxes. Confirm legend, receiving group, visibility and applicable criteria."}
+  };
 }
