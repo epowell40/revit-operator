@@ -1,4 +1,5 @@
 import {sameAssignmentBindingV2,type AssignmentSnapshotV2} from './domain/assignment-kernel/index.js';
+import {handoffPacing} from './brains/assignment_budget_prompt.js';
 import {codexAssignmentEvidenceContextV2} from './brains/codex_assignment_evidence.js';
 import {assignmentWorkBudgetStatusV2} from './assignments/assignment_work_allowance_v2.js';
 import {DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2} from './assignments/assignment_kernel_v2_progress.js';
@@ -9,8 +10,9 @@ import {projectDraftingFrontier,DRAFTING_COVERAGE_SWEEP_ADVICE,DRAFTING_PASS_HAN
  * the bound outer desktop worker. Caller prose cannot supply or certify it. */
 export function desktopAssignmentFeedbackInputV2(input:unknown,snapshot:AssignmentSnapshotV2,previousResponseId?:string):unknown[]{
  if(!Array.isArray(input)&&typeof input!=='string')throw new Error('desktop_assignment_input_invalid');
- const feedback=codexAssignmentEvidenceContextV2(snapshot,undefined,
-   assignmentWorkBudgetStatusV2(snapshot,DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2,new Date().toISOString()));
+ const status=assignmentWorkBudgetStatusV2(snapshot,DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2,new Date().toISOString());
+ const feedback=codexAssignmentEvidenceContextV2(snapshot,undefined,status);
+ const pace=handoffPacing(status);
  const construction=draftingConstructionProgressV2(snapshot,DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2.max_no_progress_epochs);
  const frontier=projectDraftingFrontier(snapshot);
  const sweepDue=frontier?.state==='coverage_sweep_due';
@@ -27,7 +29,9 @@ export function desktopAssignmentFeedbackInputV2(input:unknown,snapshot:Assignme
  return [...previous,{role:'user',content:[{type:'input_text',text:'HOST CURRENT CHECK FEEDBACK. '
    +'Inspect supported discrepancies and correct/recheck against current user intent. Unavailable proof is not a reason to replay an uncertain change. '
    +'These records and images do not by themselves certify whole-task or visual success. '
-   +(frontier&&frontier.state!=='hold'&&frontier.recent_focus.stage==='checked'?DRAFTING_PASS_HANDOFF_ADVICE+' ':'')
+   +(pace==='handoff'||pace==='verify'
+     ?'Prioritize the current host budget guidance. Preserve safety and check requirements. Report any coverage gaps honestly and avoid starting another pass. '
+     : (frontier&&frontier.state!=='hold'&&frontier.recent_focus.stage==='checked'?DRAFTING_PASS_HANDOFF_ADVICE+' ':'')
    +(sweepDue?DRAFTING_COVERAGE_SWEEP_ADVICE+' ':construction&&construction.state!=='working'
      ?'You have used '+construction.calls_since_construction+' calls without new construction or independently checked target progress. Change approach now: '
        +(snapshot.spec.execution_policy?.progress_allowance?.mode==='observed_native_work_v1'
@@ -36,7 +40,7 @@ export function desktopAssignmentFeedbackInputV2(input:unknown,snapshot:Assignme
          ?'finish the focused independent check of existing edits before constructing more. '
          :'use the gathered reference/model facts to resolve one useful discrepancy, then read back and check it. ')
        +'If a specific fact is still missing, obtain that bounded fact or state the exact blocker; do not repeat whole-sheet discovery, unchanged visual review or archive retrieval. Saving the unchanged model earns no construction credit. '
-     :'')+'\n'+text}]}];
+     :''))+'\n'+text}]}];
 }
 
 /** Discovery pointers are a partial index, not currentness/verification facts.
