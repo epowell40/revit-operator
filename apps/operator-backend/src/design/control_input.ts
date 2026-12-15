@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from "node:util";
+import { purpose, words } from "../thermal/use.js";
 import { z } from "zod";
 import { at, boxNear, contains, dist, rounded, shape, type Segment } from "../thermal/geometry.js";
 import { wallInspection, type LocalBlock } from "../thermal/components.js";
-import { key, loops, point } from "../thermal/schema.js";
+import { key, loops, point, type RoomInput } from "../thermal/schema.js";
 
 const coord=z.number().min(-1e7).max(1e7);
 const id=z.int().positive();
@@ -22,6 +24,23 @@ const packet=z.strictObject({
 
 const sameLabel=(value:string,n:number)=>value.length>n?value.slice(0,n-1)+"…":value;
 const fail=()=>new Error("Use a complete current zone_controls survey. Check unique identities, orientation and active door joins.");
+
+// Count evidence of work positions, never all seating or the entire room's
+// equipment. Family insertion points may be absent or offset. An insertion
+// point outside the room conflicts with assigning an interior box center.
+function taskChairs(obstacles:z.output<typeof body>[],s:ReturnType<typeof shape>,qualify:(id:number)=>string){
+  const found:{id:string,center:[number,number]}[]=[];
+  for(const [id,role,tag,x,y,u,v,lo,hi,xy] of [...obstacles].sort((a,b)=>a[0]-b[0])){
+    if(role!=="furniture"||lo<-.5||lo>1||hi<1.5||hi>6||x===u||y===v)continue;
+    const text=words(tag);
+    if(!/\b((TASK|DESK|WORKSTATION|OPERATOR) CHAIR|CHAIR (TASK|DESK|WORKSTATION|OPERATOR))\b/.test(text)||
+       /\b(GUEST|VISITOR|SPARE|STACK|STACKING|WAIT|WAITING|FUTURE)\b/.test(text))continue;
+    const center:[number,number]=[(x+u)/2,(y+v)/2];
+    if(!contains(s,center)||xy&&!contains(s,xy)||found.some(f=>dist(f.center,center)<.5))continue;
+    found.push({id:qualify(id),center});
+  }
+  return found.map(x=>x.id);
+}
 
 /** Translate a measured finish section into candidates only where the
  * finished room polygon and room-facing normal agree. A height-plane section
@@ -86,11 +105,34 @@ export function controlInput(value:unknown){
     const item={room:room.id,loops:room.loops,walls,entries,blocked:bodies.map(b=>b.box),widthFt:2.5,depthFt:4};
     if(walls.length>192||entries.length>48)throw fail();
     const section=wallInspection(item,heightFt,bodies,floorFt);
+    const taskSeats=purpose(room.name)==="office"?taskChairs(obstacles,s,qualify):[];
     notes.push({room:room.id,number,use:room.name,department:room.department,sqFt:Math.round(s.area),
-      center:rounded(s.center),spans:walls.length,obstructions:bodies.length,heatCount:heat.length,heat,...(section?{section}:{})});
+      ...(taskSeats.length?{taskSeats}:{}),center:rounded(s.center),spans:walls.length,obstructions:bodies.length,heatCount:heat.length,heat,...(section?{section}:{})});
     items.push(item);
   }
   return {input:{method:"zone_sensor",items},context:{source,level,phase,floorFt,heightFt,rooms:notes,
     doorCount:doors.length,doors,skipped,surveyedObstacles:obstacles.length,
     limits:"One source. Door sides are [local ID,number,name]. A cased opening can suggest a common area. Check large open separators and other links. Heat names and centers are clues, not verified equipment. Skipped walls or families and other sources may need inspection. Rectangle screen 30 by 48 in with 3 in buffer, 24 in at likely heat sources. Section origins use host XYZ at the floor. For mount_face add the study height to Z. Verify actual swings, access, heat, glazing and opaque support before modeling."}};
+}
+
+/** Only enrich rooms measured in this same room + facade series. Caller checks
+ * the retained batch for a shared active document and revision. */
+export function joinOfficeControls(value:unknown,series:string,floorFt:unknown,records:Record<string,unknown>[],rooms:RoomInput[]){
+  const {context}=controlInput(value);
+  const {source,level,phase,skipped}=context;
+  const raw=packet.parse(value);
+  const measured=new Map(records.map(r=>[r.id,r]));
+  if(!series.startsWith([source,level,phase,""].join(":"))||floorFt!==context.floorFt||
+     raw.rooms.some(({room})=>!isDeepStrictEqual(room,measured.get(room.id))))throw fail();
+  const offices=context.rooms.filter(r=>purpose(r.use)==="office").map(r=>({room:r.room,taskSeats:r.taskSeats??null}));
+  if(!offices.length)throw Error("Include the offices being compared in the zone_controls read");
+  const matched=new Map(offices.map(o=>[o.room,o.taskSeats]));
+  return {
+    rooms:rooms.map(r=>{
+      const taskSeats=matched.get(r.id);
+      return taskSeats?{...r,taskSeats}:r;
+    }),
+    officeEvidence:{source,level,phase,rooms:offices,skipped,
+      basis:"Distinct named task chair positions in one source. Null means unknown. Confirm use, equipment, priorities and loads before sharing controls."}
+  };
 }

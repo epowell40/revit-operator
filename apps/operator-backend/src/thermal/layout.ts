@@ -2,7 +2,7 @@ import { at, boxNear, clearance, commonWall, directions, dist, exposure, interio
   shape, similarExposure, type Edge, type Point, type Shape } from "./geometry.js";
 import { compare, page, requireUnique } from "./output.js";
 import type { LayoutInput, RoomInput, Use } from "./schema.js";
-import { compatible, disposition, likeUse, patient, purpose, shareLimit, special } from "./use.js";
+import { compatible, disposition, likeUse, officePattern, patient, purpose, shareLimit, special } from "./use.js";
 
 type Room = {
   input: RoomInput;
@@ -219,6 +219,9 @@ function plan(g:Group,x:LayoutInput,mark:()=>string) {
   const total=flows.reduce<number>((n,v)=>n+(v??0),0);
   const needed=x.terminalLimitCfm && supplied?Math.max(requested,Math.ceil(total/x.terminalLimitCfm)):requested;
   const notes:string[]=[];
+  if(g.use==="office" && g.members.some(r=>[...r.neighbors.keys()].some(q=>
+       q.use==="office"&&officePattern(r.input)!==officePattern(q.input))))
+    notes.push("different or unconfirmed task chair patterns next door, compare usage before sharing");
   if(tt.sliver)notes.push("review small boundary overlap");
   if(!tt.known)notes.push(tt.disputed?"check both sides of facade":"verify envelope");
   if(supplied && !x.terminalLimitCfm && total>=2200)notes.push("check terminal capacity");
@@ -270,6 +273,14 @@ export function layout(x:LayoutInput) {
   const ids=x.rooms.map(r=>r.id);
   requireUnique(ids,"room ID");
   const idSet=new Set(ids);
+  const seats=new Set<string>();
+  for(const r of x.rooms)if(r.taskSeats){
+    if((r.use??purpose(r.name))!=="office")throw Error("Task chairs apply to office comparisons only");
+    for(const id of r.taskSeats){
+      if(idSet.has(id)||seats.has(id))throw Error("Use each task chair once with a distinct ID");
+      seats.add(id);
+    }
+  }
   const doors=graph(idSet,x.doors), open=graph(idSet,x.open), forbidden=graph(idSet,x.separate);
   if(x.completeEnvelope && !x.envelope?.length)throw Error("Complete envelope needs measured facade lines");
   const shell=(x.envelope??[]).map(line);

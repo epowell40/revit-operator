@@ -64,9 +64,16 @@ export function shareLimit(r:RoomInput,use:Use) {
   }
 }
 
+// Positive evidence only. A quiet desk office and a staffed workroom can
+// have identical names, areas and department labels. Omission means unknown.
+export function officePattern(r:RoomInput){
+  return !r.taskSeats?"unknown":r.taskSeats.length===1?"single":"multiple";
+}
+
 export function likeUse(a:Use,b:Use,ra:RoomInput,rb:RoomInput){
   if(a!==b)return false;
-  if(["office","exam","infusion","circulation","nursing","waiting"].includes(a)) return true;
+  if(a==="office")return officePattern(ra)===officePattern(rb);
+  if(["exam","infusion","circulation","nursing","waiting"].includes(a)) return true;
   if(ra.loadClass && rb.loadClass)return ra.loadClass===rb.loadClass;
   const descriptive=(name:string)=>words(name).replace(/\s+\d+$/,"");
   return descriptive(ra.name)===descriptive(rb.name);

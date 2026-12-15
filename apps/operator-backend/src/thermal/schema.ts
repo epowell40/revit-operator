@@ -23,6 +23,8 @@ const room = z.strictObject({
   checkedEnvelope:z.boolean().optional().describe("Room-level check when the floor envelope is partial. False forces unknown unless an explicit bearing list is supplied."),
   hours:key.optional(), loadClass:key.optional(),
   pressure:key.optional(), flow:z.enum(["constant","variable"]).optional(),
+  taskSeats:z.array(key).min(1).max(64).optional()
+    .describe("Office task chair IDs from measured work positions only. Omit when unknown. Exclude guest, spare and duplicate seats. A work pattern cue only."),
   dedicated:z.boolean().optional().describe("Additional independent control requirement."),
   priority:z.int().min(0).max(10).optional().describe("Control room priority based on owner or operational input."),
   terminals:z.int().min(1).max(16).optional().describe("Minimum planned terminal count for this control area."),

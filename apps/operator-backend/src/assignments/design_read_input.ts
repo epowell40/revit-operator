@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
 import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_program_result_presentation_v2.js";
-import { controlInput } from "../design/control_input.js";
+import { controlInput, joinOfficeControls } from "../design/control_input.js";
 import { joinEnvelope } from "../design/envelope_input.js";
 import { callPlanFromRooms, catalogFromRooms, spaceInventory } from "../design/space_input.js";
 import { analyzeDesignStudy, boundedStudy } from "../design/study.js";
@@ -35,7 +35,7 @@ function packet(method:string, data:unknown) {
 
 // Preserve adjacency across measurement batches. Only concatenate complete,
 // disjoint room or connector node arrays. The last read cannot amend settings.
-function readParts(snapshot:AssignmentSnapshotV2, method:"zone_layout"|"zone_trace", ids:unknown) {
+function readParts(snapshot:AssignmentSnapshotV2, method:"zone_layout"|"zone_trace", ids:unknown, controlId?:string) {
   const key=method==="zone_layout" ? "rooms" : "nodes";
   if (!Array.isArray(ids) || ids.length < 2 || ids.length > 8 || !ids.every(validId))
     throw Error(incomplete);
@@ -44,8 +44,9 @@ function readParts(snapshot:AssignmentSnapshotV2, method:"zone_layout"|"zone_tra
   const records:Row[]=[];
   const envelope:unknown[]=[];
   let floorFt:unknown;
-  const raw=retainedNativeReadBatchV2(snapshot,ids);
+  const raw=retainedNativeReadBatchV2(snapshot,controlId?[...ids,controlId]:ids);
   if (!raw) throw Error(incomplete);
+  const controls=controlId?raw.pop():undefined;
   for (const [i,text] of raw.entries()) {
     const part=packet(method,parseRead(text));
     const item=Array.isArray(part.items) && part.items.length===1 && record(part.items[0]) &&
@@ -73,8 +74,13 @@ function readParts(snapshot:AssignmentSnapshotV2, method:"zone_layout"|"zone_tra
   }
   if(envelope.length && shared && series) {
     const {rooms,facade}=joinEnvelope(series,floorFt,shared,records,envelope);
+    if(controls!==undefined){
+      const joined=joinOfficeControls(parseRead(controls),series,floorFt,records,rooms);
+      return {input:{method,shared,items:[{rooms:joined.rooms}]},facade,officeEvidence:joined.officeEvidence};
+    }
     return {input:{method,shared,items:[{rooms}]},facade};
   }
+  if(controlId)throw Error(incomplete);
   return {input:{method,shared,items:[{[key]:records}]}};
 }
 
@@ -92,6 +98,9 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   if (!record(args) || !(Object.hasOwn(args,"readOperationId") || Object.hasOwn(args,"readOperationIds")))
     return analyzeDesignStudy(args);
   const {method, readOperationId, readOperationIds}=args;
+  const control=Object.hasOwn(args,"controlReadOperationId");
+  const controlId=validId(args.controlReadOperationId)?args.controlReadOperationId:undefined;
+  if(control&&(!controlId||method!=="zone_layout"||!Object.hasOwn(args,"readOperationIds")))throw Error(incomplete);
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
   if(method==="call_plan" && Object.hasOwn(args,"shared")){
@@ -123,14 +132,15 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
     const {input,context}=catalogFromRooms(raw.map(parseRead),args.schedule,paging?offset as number:undefined);
     return {...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})};
   }
-  if (Object.keys(args).length!==(paging?3:2) || typeof method!=="string" ||
+  if (Object.keys(args).length!==2+Number(paging)+Number(control) || typeof method!=="string" ||
       paging && ((method!=="zone_layout" && method!=="zone_trace") || typeof offset!=="number" ||
                  !Number.isSafeInteger(offset) || offset<0 || offset>(method==="zone_layout"?255:4095))) throw Error(missing);
   const snapshot=active();
   if (!snapshot) throw Error(missing);
   if (Object.hasOwn(args,"readOperationIds")) {
     if (method!=="zone_layout" && method!=="zone_trace") throw Error(incomplete);
-    const {input,facade}=readParts(snapshot,method,readOperationIds);
+    const {input,facade,officeEvidence}=readParts(snapshot,method,readOperationIds,controlId);
+    if(officeEvidence)return boundedStudy({...analyzePage(input,offset),facade,officeEvidence,readOperationIds,controlReadOperationId:controlId});
     return {...analyzePage(input,offset),...(facade?{facade}:{}),readOperationIds};
   }
   if (!validId(readOperationId)) throw Error(missing);

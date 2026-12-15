@@ -499,3 +499,39 @@ test("one authorized room read can start the nurse call service list before any 
     assert.throws(()=>analyzeDesignInput({...q,...wrong},()=>suite));
   }
 }));
+
+test("office control evidence augments only its own live retained room and facade series",()=>workspace(()=>{
+  const method="zone_layout", common={schema:"operator.design-input.v1",method,shared:{floor:"L"},
+    series:"2:3:4:5",pages:2,floorFt:12};
+  const rooms=[{id:"2:8",name:"Office",loops:[[6,6,14,6,14,16,6,16]]},
+    {id:"2:9",name:"Manager office",loops:[[14.5,6,22,6,22,16,14.5,16]]}];
+  const facade={part:1,parts:1,scope:[8,9],count:4,shell:7,shellPhase:2,gaps:0,checked:true,runs:[
+    [1,1,0,1,0,0,28,0,1,12,22,0],[1,2,0,1,28,0,28,22,1,12,22,0],
+    [1,3,0,1,28,22,0,22,1,12,22,0],[1,4,0,1,0,22,0,0,1,12,22,0]
+  ]};
+  const first=read(initial(),"rooms",[apiA],{output:JSON.stringify({...common,page:1,items:[{rooms}]})});
+  const shell=read(first,"shell",[apiB],{output:JSON.stringify({...common,page:2,items:[{facade}]})});
+  const source={schema:"operator.control-survey.v1",source:2,level:3,phase:4,floorFt:12,heightFt:4,skipped:1,faces:[],
+    rooms:rooms.map((room,i)=>({number:String(i),room})),obstacles:[8,12,17].map((x,i)=>
+      [20+i,"furniture","Task Chair",x-1,9,x+1,11,0,3,[x,10],null,null])};
+  const last=(changes={})=>read(shell,"controls",[apiB],{output:JSON.stringify({...source,...changes})});
+  const args={method,readOperationIds:["rooms","shell"]};
+  const augmented={...args,controlReadOperationId:"controls"};
+  const run=(a:any,s=last()):any=>analyzeDesignInput(a,()=>s);
+  assert.equal(run(args).rows[0].stats.zones,1);
+  const proposal=run(augmented);
+  assert.equal(proposal.rows[0].stats.zones,2);
+  assert.equal(proposal.officeEvidence.skipped,1);
+  assert.deepEqual(proposal.officeEvidence.rooms.map((r:any)=>r.taskSeats),[["2:20","2:21"],["2:22"]]);
+  assert.equal(proposal.controlReadOperationId,"controls");
+  assert.equal(run({...augmented,resultOffset:1}).rows[0].rows.length,1);
+  for(const changes of [{phase:5},{source:1},{level:9},{floorFt:0},{rooms:[{number:"1",room:{...rooms[0],name:"Office 2"}}]},
+    {rooms:[{number:"1",room:{...rooms[0],loops:[[6,6,13,6,13,16,6,16]]}}]}])
+    assert.throws(()=>run(augmented,last(changes)));
+  for(const bad of [{...augmented,method:"zone_trace"},{...augmented,readOperationId:"rooms"},
+    {...augmented,controlReadOperationId:"shell"},{...augmented,controlReadOperationId:""},
+    {method,readOperationId:"rooms",controlReadOperationId:"controls"}])assert.throws(()=>run(bad));
+  const stale=structuredClone(last());
+  stale.input_invalidated_operation_ids=["controls"];
+  assert.throws(()=>run(augmented,stale));
+}));

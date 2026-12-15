@@ -28,6 +28,7 @@ export const DESIGN_STUDY_TOOL = {
         properties:{scope:{type:"string"},revision:{type:"string"},rows:{type:"array",maxItems:512,items:{type:"object"}}}},
       resultOffset: {type:"integer", minimum:0, maximum:4095, description:"For zone_layout, zone_trace or data_catalog retained reads only. Use the returned next with unchanged read IDs to view another result page. Omit offset in the original measurement."},
       readOperationId: {type:"string", minLength:1, maxLength:512},
+      controlReadOperationId: {type:"string",minLength:1,maxLength:512,description:"Optional zone_layout office comparison only. Supply one current zone_controls read for the compared offices, alongside zone_rooms and zone_envelope readOperationIds. Eight reads total."},
       readOperationIds: {type:"array", minItems:2, maxItems:8, uniqueItems:true, items:{type:"string", minLength:1, maxLength:512}}
     }
   }
@@ -108,7 +109,7 @@ export function analyzeDesignStudy(input:unknown) {
     return {method,...study.describe(), ...(method==="zone_trace" ? {
       retainedSurvey:"Pass readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_trace',series:'one unique survey ID',page:1,pages:2,shared:{},items:[{nodes:[...]}]}. Keep the same series, page count and shared settings. Measure each node once. Retain all ports across pages."
     } : method==="zone_layout" ? {
-      retainedSurvey:"For a linked facade use zone_rooms followed by zone_envelope in one series. For a subset repeat the same room_ids on zone_envelope. For floors over 32768 characters, pass method with readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_layout',series:'one unique survey ID',page:1,pages:2,shared:{floor,...other common settings},items:[{rooms:[...]}]}. Number pages from 1. Keep the same series, page count and shared settings. Measure each room once. Hold incomplete scopes."
+      retainedSurvey:"For a linked facade use zone_rooms followed by zone_envelope in one series. For a subset repeat the same room_ids on zone_envelope. For offices supply controlReadOperationId from zone_controls on the same rooms and revision to check task chairs (8 reads total). For floors over 32768 characters, pass method with readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_layout',series:'one unique survey ID',page:1,pages:2,shared:{floor,...other common settings},items:[{rooms:[...]}]}. Number pages from 1. Keep the same series, page count and shared settings. Measure each room once. Hold incomplete scopes."
     } : method==="zone_sensor" ? {
       retainedSurvey:"Pass one zone_controls readOperationId for up to four rooms. Returns tentative points or holds, measured internal partitions, entry and heat evidence. Recheck actual movement, heat, height, mounting and access."
     } : method==="call_plan" ? {
