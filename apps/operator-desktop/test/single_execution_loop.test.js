@@ -81,6 +81,43 @@ for(const [executionMode,requested_effect] of [[undefined],['single_actor_review
  assert.match(result,/Checking the canonical task result/);assert.doesNotMatch(result,/complete|success/i);
 });
 
+test("the owner stops a repeated schedule format failure without a third provider turn",async()=>{
+ const task="Return one JSON object. Use this structure. "+JSON.stringify({items:[{key:"room"}],pending:[]});
+ let turns=0, proposals=0;
+ await desktop.beginSidecarComputerAssignment(task,[],{
+  ensureComputerBackendSession:async()=>"format-session",readBackendJson:async(_route,opts)=>{
+   const body=JSON.parse(opts.body);
+   return {goal:{id:"format",work_budget:{requested_effect:"read"}},
+    assignment_run:{assignment_id:"format",run_id:body.assignment_run_id,generation:1,kernel_version:2}};
+  }});
+ await assert.rejects(desktop.executeComputerLoopForTest(task,{
+  inputScopeAdapter:noInputScope,
+  readBackendComputerConfig:async()=>({available:true,model:"gpt-6.3-astra",reasoning_effort:"medium",desktop_native_tools:true}),
+  buildHybridBackendContext:async()=>({revit:{courier_executor_id:"current"}}),captureScreenshot:async()=>"AAAA",
+  tryFastConfirmedScheduleOpen:async()=>null,tryFastEnlargedPlanPlacementFromPrompt:async()=>null,tryFastSheetNameUpdate:async()=>null,
+  tryFastSheetParameterUpdateFromPrompt:async()=>null,tryFastPanelParameterUpdateFromPrompt:async()=>null,
+  retainAndProjectFunctionOutput:async(_call,output)=>({model_output:{type:output.type,call_id:output.call_id,output:output.output},evidence_ref:null}),
+  executeFunctionToolCallSafely:async call=>{
+   assert.equal(call.name,"report_work_for_review");
+   proposals++;
+   return {type:"function_call_output",call_id:call.call_id,schedule_correction_required:true,
+    output:JSON.stringify({ok:false,error:"work_report_incomplete_schedule",recoverable:true})};
+  },
+  readBackendJson:async route=>{
+   if(route.endsWith("/catalog"))return {...catalog,execution_mode:"single_actor_review_v1",requested_effect:"read"};
+   assert(!route.endsWith("/desktop-native/call"));
+   return {ok:true,status:"retained"};
+  },
+  requestComputerResponse:async()=>{
+    assert(++turns<=2);
+    return {id:"format-response-"+turns,desktop_message_id:"format-message-"+turns,output_text:"",
+      output:[{type:"function_call",name:"report_work_for_review",call_id:"report-"+turns,arguments:"{}"}]};
+  }
+ }),/schedule was still incomplete after one correction/);
+ assert.equal(turns,2);
+ assert.equal(proposals,2);
+});
+
 test('one owner response executes independent native calls serially and stops the remaining batch on canonical control',async()=>{
  let providers=0,active=0;const dispatched=[];
  await desktop.beginSidecarComputerAssignment(prompt,[],{

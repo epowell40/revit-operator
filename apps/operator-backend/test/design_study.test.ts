@@ -8,6 +8,39 @@ const station={room:"critical",name:"ICU",setting:"hospital",anchors:[{id:"posit
 const triage={endpoint:"display",observations:[{ref:"owner",source:"owner",label:"wall TV",service:"wired"}]};
 const zones={floor:"1",rooms:[{id:"working",name:"Office",exposure:[],loops:[[0,0,9,0,9,11,0,11]]}]};
 
+test("a measured assembly checks occupied side, returns, span and every sampled opening",()=>{
+  const face=(id:string,y=0)=>({id,normal:[0,1],slices:[18,42,78].map(affIn=>({affIn,spansFt:[[[1,y],[5,y]]]}))});
+  const panel={id:"suite",roomId:"exam",frame:"link B / level 1 / new",ringsFt:[[[0,0],[8,0],[8,8],[0,8]]],
+    facing:[0,-1],insertionFt:[4,0],missingOwners:["unresolved edge"],faces:[face("long"),
+      {id:"return",normal:[1,0],slices:[18,42,78].map(affIn=>({affIn,spansFt:[[[4,-0.25],[4,.25]]]}))}]};
+  const run=(overrides:object={})=>(analyzeDesignStudy({method:"call_backing",items:[{...panel,...overrides}]}) as any).rows[0];
+  const r=run();
+  assert.equal(r.reference.id,"long");
+  assert.equal(r.status,"provisional");
+  assert.deepEqual(r.reference.availableIn,[12,36]);
+  assert.deepEqual(r.missingOwners,panel.missingOwners);
+  assert.equal(r.spanIn,null);
+  assert.equal(r.rejected.angle,1);
+  const recessed=run({insertionFt:[4,-2/12]});
+  assert.equal(recessed.reference.id,"long");
+  assert.deepEqual(recessed.negative,["edge","inside","inside"]);
+  assert.equal(run({insertionFt:[4,-2.1/12]}).status,"hold");
+  assert.equal(run({insertionFt:[4,-2/12],ringsFt:[...panel.ringsFt,[[3,.08],[5,.08],[5,.12],[3,.12]]]}).status,"hold");
+  assert.equal(run({spanIn:[11,35],facing:[0,1]}).reference.id,"long");
+  const opening=face("cut");
+  opening.slices[1].spansFt=[[[1,0],[3,0]],[[4.05,0],[5,0]]];
+  for(const patch of [
+    {spanIn:[14,6]}, {spanIn:[10,36]}, {insertionFt:[.5,0]}, {insertionFt:[4,3]},
+    {faces:[face("a"),face("b",.0003)]},{faces:[face("a",-2)]},{faces:[opening]},{faces:[]},
+    {ringsFt:[...panel.ringsFt,[[3,.3],[5,.3],[5,.4],[3,.4]]]}
+  ]) assert.equal(run(patch).status,"hold",JSON.stringify(patch));
+  const bad=face("bad");bad.slices[1].spansFt[0][1][1]=.04;
+  for(const patch of [{facing:[0,0]}, {faces:[face("a"),face("a")]}, {faces:[bad]},
+    {faces:[face("a"),{...face("b"),slices:face("b").slices.slice(1)}]},
+    {faces:[{...face("b"),slices:face("b").slices.reverse()}]}, {spanIn:[-1,2]}]) assert.throws(()=>run(patch));
+  assert.match(designStudyGuidance("Coordinate nurse call at patient headwalls",true),/call_backing/);
+});
+
 test("registered design methods are self describing and separate demand, endpoint and control studies",()=>{
   for (const method of tool.inputSchema.properties.method.enum) {
     const doc=analyzeDesignStudy({method});
@@ -97,8 +130,14 @@ test("only pertinent assignments get design guidance and direct desktop exposure
     assert.match(prompt,/operator_design_study/);
     assert.match(prompt,/readOperationId/);
     assert.match(prompt,/capped query/);
-    if(only==="zone_layout")assert.match(prompt,/zone_controls.*zone_sensor/);
-    if(only==="data_inventory")assert.match(prompt,/fine alignment.*separately/);
+    if(only==="zone_layout"){
+      assert.match(prompt,/zone_controls.*zone_sensor/);
+      assert.match(prompt,/Preserve actual pressure constraints.*assumed similar duties.*leave pressure unset/);
+    }
+    if(only==="data_inventory"){
+      assert.match(prompt,/fine alignment.*separately/);
+      assert.match(prompt,/data_transfer mode project.*ends, layers and openings.*Projection alone cannot confirm fit/);
+    }
     for (const other of ["call_plan","data_inventory","zone_layout"])
       if (other!==only) assert.ok(!prompt.includes(other));
   }

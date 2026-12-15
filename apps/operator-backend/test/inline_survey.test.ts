@@ -30,7 +30,9 @@ test("fit transforms actual geometry about the directed connector axis and compa
     "ShortCurveTolerance","if(remaining<=0)","if(piece is Mesh)","CategoryType.Model",
     "Run(doc,phase,19L),28L,1,2","{7d,-90d}","height>=5d","sameSystemType","partial","tagProjection","fromCurveStart","curveStart","footprint","lossMethod"])
     assert.ok(q.source.includes(item),item);
-  assert.doesNotMatch(q.source,/Transaction|\.Set\(|BreakCurve|NewFamilyInstance|System\.IO|Regenerate\(|CopyElement/);
+  assert.match(q.source,/CreateTranslation\(point\)\s*\.Multiply\(Transform.CreateRotationAtPoint\(XYZ.BasisZ,yaw,XYZ.Zero\)\)\s*\.Multiply\(Transform.CreateRotationAtPoint\(XYZ.BasisY,tilt,XYZ.Zero\)\)/);
+  assert.match(q.source,/tilt=-Math.Asin\(axis.Z\)/);
+  assert.doesNotMatch(q.source,/Transaction|\.Set\(|BreakCurve|NewFamilyInstance|System\.IO|Regenerate\(|CopyElement|\.(?:Origin|Basis[XYZ])\s*=(?!=)/);
   const v=expandDesignSurvey({...trial,target_revit_year:"2023"});
   assert.match(v.source,/id.IntegerValue/);
   assert.match(v.source,/Trial b=null/);

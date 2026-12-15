@@ -15,6 +15,7 @@ assert(fixture);
 const executor=JSON.parse(fs.readFileSync(fixture,"utf8")).tool;
 const base={step:"rooms",target_revit_year:"2024",source:43,level:12,phase:15};
 const survey={...base,step:"room_context",room_ids:[111,222]};
+const panel={...base,step:"panel_faces",room_ids:[9],element_ids:[11]};
 const rays={...base,step:"sightlines",walk_ft:[[9,11],[19,11],[19,30]],targets_ft:[[10,15,8],[20,30,8.5]],height_in:60};
 const ceiling={...survey,step:"ceiling_context",height_in:150};
 const zone={...survey,step:"zone_rooms",floor_number:2};
@@ -38,7 +39,7 @@ test("bounded design survey compiles to ordinary read requests with no user sour
   const valid=ajv.compile(executor.inputSchema);
   const advertised=ajv.compile(tool.inputSchema);
   for (const target_revit_year of ["2023","2024","2025","2026","2027"])
-    for (const shape of [{step:"sources"},base,survey,ceiling,rays,{...survey,focus:"call"},{...survey,element_ids:[18]},
+    for (const shape of [{step:"sources"},base,survey,panel,ceiling,rays,{...survey,focus:"call"},{...survey,element_ids:[18]},
       {...survey,focus:"data"},openings,{...base,step:"openings",room_ids:[111],element_ids:[7],inward:[1,0]},zone,{...zone,series:33,page:2,pages:2},section,mount,explore,{...mount,clear_below_in:undefined}]) {
       const args={...shape,target_revit_year};
       assert.ok(advertised(args),JSON.stringify(advertised.errors));
@@ -62,6 +63,10 @@ test("bounded design survey compiles to ordinary read requests with no user sour
   const patch=expandDesignSurvey(mount).source;
   for(const term of ["GetInstanceGeometry","Triangulate","mesh.get_Triangle","Drop=46d","PathWidth=2d","PathDepth=3d","candidates","surfaceIn","belowHits","hold"])
     assert.ok(patch.includes(term));
+  const faces=expandDesignSurvey(panel).source;
+  for(const term of ["operator.design-input.v1","call_backing","GetSideFaces","Current(wall,phase)",
+    "InScope(room)","GetEdgesAsCurveLoops","new int[]{24,48,72}","map.OfVector","ShapeFrom(room,map,opt","missingOwners"])
+    assert.ok(faces.includes(term),term);
   const search=expandDesignSurvey(explore).source;
   for (const term of ["OptionsAtHeight","CrossSection","PolygonArea","supports=names.Count","if(owners[i]<supports)",
     "Mark(v[0],v[1],v[2])","Unobstructed","W=4d","Reach=12d","H=4.5d","nearbyFaces","mount_face"])
@@ -82,6 +87,7 @@ test("reject scope and geometry substitutions before native admission",()=>{
     {...zone,floor_number:undefined},{...zone,series:1,page:2},{...zone,series:1,pages:2,page:3},
     {...openings,anchor_id:7},{...openings,anchor_id:undefined},{...openings,anchor_id:undefined,inward:[0,0]},
     {...openings,room_ids:[2,5]},{...openings,element_ids:[7,9]},{...openings,inward:[1,0]},
+    {...panel,room_ids:[9,10]},{...panel,element_ids:[9]},{...panel,element_ids:[]},{...panel,width_in:3},
     {...explore,reach_in:18.1},{...explore,reach_in:.1},{...explore,reach_in:undefined},
     {...explore,width_in:24.01},{...explore,height_in:48.01},{...explore,width_in:undefined},
     {...explore,clear_below_in:[1,1,1]},{...explore,inward:[1,1]},{...explore,offset:0},

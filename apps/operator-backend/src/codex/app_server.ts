@@ -92,6 +92,15 @@ function probeCodexVersionOnce(
     const append = (chunk: Buffer | string) => {
       if (output.length < 16_384) output += chunk.toString();
     };
+    // A Windows launch failure can also surface on either pipe, even
+    // after the child's error/exit event. Keep handlers through close.
+    const onPipeError = (error: Error) => {
+      if (settled) return;
+      finish(timedOut ? timeoutError : error);
+      try { proc.kill(); } catch {}
+    };
+    proc.stdout?.on("error", onPipeError);
+    proc.stderr?.on("error", onPipeError);
     proc.stdout?.on("data", append);
     proc.stderr?.on("data", append);
     proc.on("error", error => finish(timedOut ? timeoutError : error));
@@ -293,9 +302,12 @@ export class CodexAppServer {
     };
     proc.on("error", transportError);
     proc.stdin.on("error", transportError);
+    proc.stdout.on("error", transportError);
+    proc.stderr.on("error", transportError);
 
     const rl = readline.createInterface({ input: proc.stdout });
     this.rl = rl;
+    rl.on("error", transportError);
 
     rl.on("line", line => {
       if (this.proc !== proc) return;

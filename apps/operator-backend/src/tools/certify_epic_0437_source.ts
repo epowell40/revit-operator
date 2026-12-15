@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,9 @@ import { compileArtifactBoundEvidence, parseCertificationProofIndex } from "../c
 import {
   EPIC_0437_L2_GATE_CHECKS,
   EPIC_0437_NATIVE_BUILD_MANIFEST_PATH,
+  EPIC_0437_NATIVE_BINARIES,
+  assertEpic0437BuildTarget,
+  assertEpic0437ReviewedHostDependencies,
   createEpic0437NativeBuildManifest,
   currentEpic0437SourceInputs
 } from "../capabilities/epic_0437_source_provenance.js";
@@ -57,6 +60,14 @@ async function main(): Promise<void> {
   // portable Node. A system-PATH fallback can use a different native-module ABI.
   const gateNode = process.execPath;
   if (process.argv.includes("--gates-already-run")) throw new Error("--gates-already-run is forbidden; source certification must execute its own gates");
+  for (const binary of Object.values(EPIC_0437_NATIVE_BINARIES)) {
+    const name = path.basename(binary, ".dll");
+    const evaluated = execFileSync("dotnet", ["msbuild", `${name}/${name}.csproj`, "-nologo", "-v:q",
+      "-p:Configuration=Release", "-p:TargetFramework=net48", "-getProperty:TargetPath"],
+      { cwd: nativeRoot, windowsHide: true, encoding: "utf8" });
+    assertEpic0437BuildTarget(repoRoot, binary, evaluated);
+  }
+  assertEpic0437ReviewedHostDependencies();
   const builds = [
     await run(gateNode, [path.join(backendRoot, "node_modules", "typescript", "bin", "tsc"), "-p", "tsconfig.json"], backendRoot),
     await run(gateNode, [path.join(mcpRoot, "node_modules", "typescript", "bin", "tsc"), "-p", "tsconfig.json"], mcpRoot),

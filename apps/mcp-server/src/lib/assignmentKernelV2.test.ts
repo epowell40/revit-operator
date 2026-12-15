@@ -241,7 +241,9 @@ test("requested family parameters are verified inside native placement instead o
     ?? new URL("../../../revit-bridge-addin/RevitBridge.Logic/Handlers/PlaceFamiliesHandler.cs", import.meta.url), "utf8");
   assert.ok(source.includes("ApplyRequestedParameters(doc, fi, instData.parameters, instResult, apply: true)"));
   assert.ok(source.includes("VerifyRequestedParameters(fi, parameterExpectations, instResult, afterCommit: false)"));
-  assert.ok(source.includes("public bool success => PlacementParameterValues.ResultSucceeded(status, failedCount, parameterVerificationFailedCount)"));
+  assert.ok(source.includes("VerifyRequestedParameters(committedElement, target.expectations, target.result, afterCommit: true)"));
+  assert.ok(source.includes("VerifyFaceAxes(instance, target.normal, target.data, target.result, committed: true)"));
+  assert.ok(source.includes("public bool success => faceVerificationFailedCount == 0 && PlacementParameterValues.ResultSucceeded(status, failedCount, parameterVerificationFailedCount);"));
 });
 
 test("Save As transport preserves exact nontransactional file proof and document transitions without rebinding", async () => {

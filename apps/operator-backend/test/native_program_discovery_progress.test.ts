@@ -161,7 +161,43 @@ test('power study reuses only the named same-task read and never exposes source 
  }
 }));
 
+test("measured backing consumes one current room survey without retyping or overriding the placement frame",()=>workspace(()=>{
+ const method="call_backing",args={method,readOperationId:"panel"};
+ const packet={schema:"operator.design-input.v1",method,items:[{frame:"host first floor",roomId:"room",id:"unit",
+  insertionFt:[0,3],facing:[1,0],ringsFt:[[[0,0],[9,0],[9,6],[0,6]]],missingOwners:[],
+  faces:[{id:"partition",normal:[1,0],slices:[24,48,72].map(affIn=>({affIn,spansFt:[[[0,0],[0,4]]]}))}]}]};
+ const state=read(initial(),"panel",[apiA],{output:JSON.stringify(packet)});
+ const r:any=analyzeDesignInput(args,()=>state);
+ assert.equal(r.readOperationId,"panel");
+ assert.equal(r.rows[0].reference.id,"partition");
+ assert.deepEqual(r.rows[0].reference.availableIn,[36,12]);
+ for(const patch of [{readOperationId:"elsewhere"},{shared:{frame:"2"}},{method:"call_inventory"},{items:packet.items}])
+  assert.throws(()=>analyzeDesignInput({...args,...patch},()=>state));
+}));
+
 // Exercise the real read resolver with synthetic, source-bound receipts.
+test("data projection uses the exact retained frame, preserves missing heights and never borrows another level",()=>workspace(()=>{
+  const method="data_transfer";
+  const packet={schema:"operator.design-input.v1",method,shared:{mode:"project",frame:"A level 4 / phase 2",plateIn:[3,4]},
+    items:[{room:"lobby",points:[{id:"display",xyFt:[2,1]}],
+      faces:[{id:"outer",normal:[0,1],startFt:[0,0],endFt:[4,0],interruptions:[
+        {ref:"recess",alongIn:[20,30],affIn:[45,60]}]}]}]};
+  const one=read(initial(),"projection",[apiA],{output:JSON.stringify(packet)});
+  const args={method,readOperationId:"projection"};
+  const result:any=analyzeDesignInput(args,()=>one);
+  assert.equal(result.readOperationId,args.readOperationId);
+  assert.equal(result.rows[0].frame,packet.shared.frame);
+  assert.equal(result.rows[0].planOnly,true);
+  const device=result.rows[0].results[0];
+  assert.equal(device.affIn,null);
+  assert.deepEqual(device.candidates[0].projectedFt,[2,0]);
+  assert.ok(device.candidates[0].flags.includes("check_blocked_heights"));
+  for(const patch of [{readOperationId:"different"},{shared:{frame:"B"}},{items:packet.items},{method:"data_rough_in"}])
+    assert.throws(()=>analyzeDesignInput({...args,...patch},()=>one));
+  const second=read(one,"other",[apiA],{output:JSON.stringify({...packet,shared:{...packet.shared,frame:"B"}})});
+  assert.throws(()=>analyzeDesignInput({method,readOperationIds:["projection","other"]},()=>second));
+}));
+
 test("design reads reject substitutions and keep complete split surveys on one revision",()=>workspace(()=>{
   const method="zone_layout";
   const common={schema:"operator.design-input.v1",method,shared:{floor:"1",ahu:"A",smoke:"S"}};

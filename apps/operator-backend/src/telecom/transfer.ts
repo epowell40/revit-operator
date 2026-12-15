@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { id } from "./inventory.js";
+import { along, dot, faceFrame, minus, project, projectionInput, unit } from "./projection.js";
 
 const coordinate = z.number().min(-1e6).max(1e6);
 const xy = z.strictObject({ x: coordinate, y: coordinate });
@@ -8,7 +9,7 @@ const frame = z.strictObject({
   axis: xy.describe("Plan vector along the same functional axis in both rooms. Not a second point."),
   mirrored: z.boolean().describe("True if the second axis is clockwise from the first.")
 });
-const input = z.strictObject({
+const typical = z.strictObject({
   detail: id,
   room: id,
   from: frame,
@@ -27,16 +28,13 @@ const input = z.strictObject({
   tieIn: z.number().min(0).max(24).describe("Hold if the distance advantage of the nearest face is at most this amount.")
 });
 
+// Draft 7 additionalProperties only sees keys declared at the same level.
+// Declare the combined field set here and keep both alternatives independently strict.
+const input = z.union([typical, projectionInput]).meta({
+  type: "object", additionalProperties: false,
+  properties: Object.fromEntries(Object.keys({ ...typical.shape, ...projectionInput.shape }).map(k => [k, {}]))
+});
 type XY = z.infer<typeof xy>;
-const dot = (a: XY, b: XY) => a.x * b.x + a.y * b.y;
-const minus = (a: XY, b: XY) => ({ x: a.x - b.x, y: a.y - b.y });
-const along = (p: XY, a: XY, t: number) => ({ x: p.x + t * a.x, y: p.y + t * a.y });
-
-function unit(v: XY) {
-  const m = Math.hypot(v.x, v.y);
-  if (m < 1e-8) throw new Error("Use distinct segment ends and nonzero basis and normal vectors.");
-  return { x: v.x / m, y: v.y / m };
-}
 
 function basis(f: z.infer<typeof frame>) {
   const x = unit(f.axis);
@@ -45,6 +43,7 @@ function basis(f: z.infer<typeof frame>) {
 }
 
 function calculate(job: z.infer<typeof input>) {
+  if ("mode" in job) return project(job);
   const { room, detail, points, faces } = job;
   if (new Set(points.map(p => p.key)).size !== points.length || new Set(faces.map(f => f.face)).size !== faces.length) {
     throw new Error("Use distinct source keys and distinct target face IDs.");
@@ -57,10 +56,7 @@ function calculate(job: z.infer<typeof input>) {
     if (f.bottomIn !== undefined && f.topIn !== undefined && f.bottomIn >= f.topIn) {
       throw new Error("Use actual vertical support limits.");
     }
-    const v = minus(f.end, f.start);
-    const axis = unit(v), normal = unit(f.inward);
-    if (Math.abs(dot(axis, normal)) > 0.01) throw new Error("A face normal must be perpendicular to its segment.");
-    return { ...f, axis, normal, lengthIn: 12 * Math.hypot(v.x, v.y) };
+    return { ...f, ...faceFrame(f.start, f.end, f.inward) };
   });
   const threshold = Math.cos(job.maxAngleDeg * Math.PI / 180);
   return {
@@ -92,5 +88,5 @@ function calculate(job: z.infer<typeof input>) {
 export const transfer = {
   input,
   calculate,
-  note: "Rotate or mirror one applicable typical from corresponding anchors, without scaling. XY in common plan feet. Heights, stations and distances in inches. Supply actual serving faces, including stacked wall segments with bottom and top AFF when needed. A projected station is a candidate. Recheck use, real height, openings, power and existing boxes with data_rough_in."
+  note: "Rotate or mirror a typical without scaling. Or use mode project for registered equipment and faces in one room. XY feet, AFF and distances inches. Up to three nearest spans per point. xIn and alongIn run from startFt, negative offFaceIn is behind. Check layers, ends, openings and unknown heights. No service or fit decision. Use data_rough_in for a verified face."
 };

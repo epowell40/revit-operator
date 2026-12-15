@@ -88,7 +88,7 @@ function main(): void {
   since.setDate(since.getDate() - days);
   const sinceIso = since.toISOString();
 
-  const db = new Database(dbPath, { readonly: true });
+  const db = new Database(path.toNamespacedPath(dbPath), { readonly: true });
   const rows = db
     .prepare(
       `SELECT created_at, session_id, planned_actions_json, tool_results_json, stop_reason

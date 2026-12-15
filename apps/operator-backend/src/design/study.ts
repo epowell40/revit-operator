@@ -111,7 +111,7 @@ const bound = {
   air_floor:bindStudy(airFloorStudy),
   data_display:bindStudy(displayStudy),
   zone_suite:bindStudy(suiteStudy),
-  call_side:bindStudy(call.call_side), call_functions:bindStudy(call.call_functions),
+  call_backing:bindStudy(call.call_backing), call_side:bindStudy(call.call_side), call_functions:bindStudy(call.call_functions),
   call_entry:bindStudy(call.call_entry), call_fit:bindStudy(call.call_fit), call_aperture:bindStudy(call.call_aperture), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
   call_pull:bindStudy(call.call_pull), call_wet_axes:bindStudy(call.call_wet_axes), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
   data_catalog:bindStudy(data.data_catalog), data_station:bindStudy(data.data_station), data_inventory:bindStudy(data.data_inventory), data_transfer:bindStudy(data.data_transfer),
@@ -156,6 +156,8 @@ export function analyzeDesignStudy(input:unknown) {
       retainedSurvey:"For a conservative sample check use readOperationId or 2-8 readOperationIds from sightlines with the same walk, source and settings. Add shared:{group,source,pathBasis,rangeFt,barriers,indicators}. List one indicator per target in read order without xyFt or heightFt. Contact with any model surface including glass counts as a possible obstruction. For continuous intervals use explicit items and verified barriers separately."
     } : method==="call_entry" ? {
       retainedSurvey:"Use readOperationId for one complete room_context or readOperationIds for 2 to 8 matching room_context surveys. Include the patient and any connecting vestibules with focus call. To add a corridor outline alone, pass room_context with its room_ids and element_ids of the previously measured connecting doors, no focus. Reuse one corridor outline across batches with a matching door in each. Extra doors to rooms outside this batch are ignored. To screen a dome footprint include one ceiling_context covering the same corridor room IDs in readOperationIds and shared:{radiusIn} for at least half the device diagonal plus edge allowance. Tests up to 12 inches along the same axis. Check soffits, mixed sources and other devices. Recheck alternative paths and scope."
+    } : method==="call_backing" ? {
+      retainedSurvey:"Use the current panel_faces readOperationId for an insertion check. With verified assembly dimensions supply measured items and spanIn instead. The three finish samples cannot verify continuous structural support."
     } : method==="call_aperture" ? {
       retainedSurvey:"With a current openings readOperationId pass hardware containing the item fields except survey. Test one verified mounting layer and hardware envelope at a time. A survey is geometry only."
     } : method==="data_display" ? {

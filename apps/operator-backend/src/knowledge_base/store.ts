@@ -18,7 +18,7 @@ function openDb(): SqliteDb {
   const require = createRequire(import.meta.url);
   const mod: any = require("better-sqlite3");
   const Database = mod?.default ?? mod;
-  const db: SqliteDb = new Database(dbPath);
+  const db: SqliteDb = new Database(path.toNamespacedPath(dbPath));
   db.pragma("journal_mode = WAL");
   db.exec(`
     CREATE TABLE IF NOT EXISTS kb_documents (

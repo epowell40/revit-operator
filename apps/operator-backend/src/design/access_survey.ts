@@ -77,7 +77,7 @@ ${solidScope}
     var bounds=new Outline(new XYZ(ring.Min(x=>x.X),ring.Min(x=>x.Y),baseZ),new XYZ(ring.Max(x=>x.X),ring.Max(x=>x.Y),top));
     var candidates=new FilteredElementCollector(d).WhereElementIsNotElementType().WherePasses(new BoundingBoxIntersectsFilter(bounds))
       .Where(e=>Key(e.Id)!=exclude&&Eligible(e,phase)).OrderBy(e=>Key(e.Id)).ToList();
-    var opts=new Options(){DetailLevel=ViewDetailLevel.Fine,ComputeReferences=false,IncludeNonVisibleObjects=false};
+    var opts=new Options{DetailLevel=ViewDetailLevel.Fine};
     var hits=new List<string>();
     bool cut=candidates.Count>256;
     using(var center=Line.CreateBound(local.OfPoint(bottom),local.OfPoint(point)))
@@ -108,7 +108,7 @@ ${solidScope}
           "],\"cover\":"+Q(cover)+"}");
       }
     }
-    return Bound("{\"schema\":\"operator.access-path.v1\",\"excluded\":"+exclude+",\"pointFt\":"+Pt(point)+",\"floorFt\":"+N(floor)+
+    return Bound("{\"schema\":\"operator.access-path.v1\",\"detailLevel\":"+Q(opts.DetailLevel.ToString())+",\"excluded\":"+exclude+",\"pointFt\":"+Pt(point)+",\"floorFt\":"+N(floor)+
       ",\"widthIn\":"+N(width)+",\"depthIn\":"+N(depth)+",\"candidates\":"+candidates.Count+
       ",\"layer\":{\"source\":"+Source+",\"level\":"+LevelKey+",\"phase\":"+PhaseKey+",\"cut\":"+(cut?"true":"false")+",\"hits\":"+List(hits)+"}}");
   }

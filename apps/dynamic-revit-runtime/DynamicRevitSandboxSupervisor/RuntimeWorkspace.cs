@@ -30,6 +30,17 @@ internal sealed class TaskWorkspace : IDisposable
 
     public static TaskWorkspace Create(string evidencePath, string lane, string runtimeSourceDirectory,
         IReadOnlyList<NativeReferenceSource>? nativeReferences = null)
+        => CreateCore(evidencePath, lane, runtimeSourceDirectory, nativeReferences, null);
+
+    // Keep tests out of the real per-user retention pool. This seam is internal
+    // to the supervisor. No launch argument or environment override selects it.
+    internal static TaskWorkspace CreateForTest(string localRoot, string evidencePath, string lane,
+        string runtimeSourceDirectory, IReadOnlyList<NativeReferenceSource>? nativeReferences = null)
+        => CreateCore(evidencePath, lane, runtimeSourceDirectory, nativeReferences,
+            ResolveLocalApplicationData(localRoot, null));
+
+    private static TaskWorkspace CreateCore(string evidencePath, string lane, string runtimeSourceDirectory,
+        IReadOnlyList<NativeReferenceSource>? nativeReferences, string? isolatedRoot)
     {
         if (string.IsNullOrWhiteSpace(lane) || lane.Length > 64 || lane == "." || lane == ".." || lane.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || lane.Contains(Path.DirectorySeparatorChar) || lane.Contains(Path.AltDirectorySeparatorChar))
             throw new ArgumentException("Task workspace lane must be a single safe path component.", nameof(lane));
@@ -37,7 +48,7 @@ internal sealed class TaskWorkspace : IDisposable
         var evidenceDirectory = Path.GetDirectoryName(Path.GetFullPath(evidencePath))
             ?? throw new InvalidOperationException("Evidence path has no parent directory.");
         ReparsePointGuard.EnsureDirectoryExistsDirect(evidenceDirectory);
-        var laneRoot = LaunchableLaneRoot(evidenceDirectory, lane);
+        var laneRoot = isolatedRoot == null ? LaunchableLaneRoot(evidenceDirectory, lane) : LaneUnder(isolatedRoot, lane);
         ReparsePointGuard.EnsureDirectoryExistsDirect(laneRoot);
         var retained = TaskRetention.Prune(laneRoot, MaximumRetention, MaximumRetainedTasks - 1, DateTimeOffset.UtcNow);
         if (retained.Bytes > 256L * 1024 * 1024 || retained.Entries >= MaximumRetainedTasks)
@@ -72,12 +83,19 @@ internal sealed class TaskWorkspace : IDisposable
     // storage. No junction, environment permission change, or sandbox fallback.
     internal static string LaunchableLaneRoot(string evidenceDirectory, string lane)
     {
-        static bool Fits(string path) => Path.Combine(path, new string('0', 32), "runtime-image", "DynamicRevitWorker.exe").Length < 260;
         var local = ResolveLocalApplicationData(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             Environment.GetEnvironmentVariable("LOCALAPPDATA"));
-        var shortened = Path.Combine(local, "RevitOperator", "DynamicTasks", "v2", lane);
-        if (!Fits(shortened)) throw new PathTooLongException("The per-user worker workspace cannot fit the Windows process launch path bound.");
+        return LaneUnder(local, lane);
+    }
+
+    private static string LaneUnder(string local, string lane)
+    {
+        var pool = Path.Combine(local, "RevitOperator", "DynamicTasks", "v2");
+        var shortened = Path.Combine(pool, lane);
+        if (Path.Combine(shortened, new string('0', 32), "runtime-image", "DynamicRevitWorker.exe").Length >= 260 ||
+            Path.Combine(pool, "runtime-images", new string('0', 64), "runtime-image", "DynamicRevitWorker.exe").Length >= 260)
+            throw new PathTooLongException("The per-user worker workspace cannot fit the Windows process launch path bound.");
         return shortened;
     }
 

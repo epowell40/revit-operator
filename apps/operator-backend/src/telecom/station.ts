@@ -14,7 +14,7 @@ const service = z.strictObject({
 const coordinate = z.number().min(-1e6).max(1e6);
 const point = z.strictObject({
   key: id, x: coordinate, y: coordinate,
-  seatDirection: z.tuple([coordinate, coordinate]).describe("Plan vector from worktop toward seated user. Normalize family axes first.")
+  seatDirection: z.tuple([coordinate, coordinate]).nullable().describe("Verified direction from worktop toward user, or null for unknown or estimated. Never synthesize it from item and chair positions.")
 });
 const onDesk = point.extend({ surface: id.describe("Verified worktop ID. An overlapping bounding box alone is insufficient.") });
 const position = z.strictObject({
@@ -48,10 +48,26 @@ function commonWorktop(p: z.infer<typeof position>, station: string) {
   if (pc.surface !== phone.surface || inches(pc, phone) > 36) return;
   const keys = [pc.key, phone.key, pc.surface, ...chairs.map(c => c.key)];
   if (new Set(keys).size !== keys.length) return;
-  if (cosine(pc.seatDirection, phone.seatDirection) < 0.866) return "orientation";
+  if (pc.seatDirection && phone.seatDirection && cosine(pc.seatDirection, phone.seatDirection) < 0.866) return "orientation";
+  const candidate = chairs.find(c => c.key === station);
+  if (!candidate) return;
+  // A seat vector inferred from the candidate seat is circular evidence.
+  // With a missing direction, require a verified work position and an
+  // uncontested chair for BOTH devices. Preserve any measured contradictions.
+  if (!pc.seatDirection || !phone.seatDirection || !candidate.seatDirection) {
+    if (inches(pc, candidate) > 36 || inches(phone, candidate) > 42) return;
+    const pcAxis = [candidate.x - pc.x, candidate.y - pc.y];
+    if ((pc.seatDirection && cosine(pc.seatDirection, pcAxis) < 0.92)
+      || (candidate.seatDirection && cosine(candidate.seatDirection, pc.seatDirection ?? pcAxis) < 0.9)
+      || (phone.seatDirection && cosine(phone.seatDirection, pc.seatDirection ?? candidate.seatDirection ?? pcAxis) < 0.866)
+      || Math.hypot(...pcAxis) < 1e-6) return "orientation";
+    if (chairs.some(c => c !== candidate && (inches(pc, c) <= 36 || inches(phone, c) <= 42))) return "nearby";
+    return "seat_only";
+  }
+  const direction = pc.seatDirection;
   const aligned = chairs.filter(c => inches(pc, c) <= 36
-    && cosine(pc.seatDirection, [c.x - pc.x, c.y - pc.y]) >= 0.92
-    && cosine(pc.seatDirection, c.seatDirection) >= 0.9);
+    && cosine(direction, [c.x - pc.x, c.y - pc.y]) >= 0.92
+    && (!c.seatDirection || cosine(direction, c.seatDirection) >= 0.9));
   if (aligned.length !== 1 || aligned[0].key !== station) return;
   const reach = inches(phone, aligned[0]);
   if (reach > 42) return;
@@ -141,12 +157,14 @@ function calculate({ room, station, kind, verified, evidence, services, seatedRo
     && pc.duty === "requested" && phone.duty === "requested" && open.includes(pc) && open.includes(phone)
     && pc.endpoint === p.computer.key && phone.endpoint === p.phone.key;
   const pairing = eligible ? commonWorktop(p, station) : undefined;
-  const shared = eligible && pairing === "shared";
+  const shared = eligible && (pairing === "shared" || pairing === "seat_only");
   if (shared) {
     boxes.push({
       anchor: pc.endpoint, endpoints: [pc.endpoint, phone.endpoint], duty: "requested", basis: "provisional",
       refs: [desk.ref], surface: p.computer.surface,
-      review: "Shared rough-in only. Confirm owner acceptance, pathway, capacity and individual connections."
+      review: pairing === "seat_only"
+        ? "Provisional shared rough-in from a verified common worktop and one reachable seat. Direction unverified. Confirm bay, pathway, capacity and individual connections."
+        : "Shared rough-in only. Confirm owner acceptance, pathway, capacity and individual connections."
     });
   }
   const anchors = seats.length ? seats : phones;
@@ -161,6 +179,8 @@ function calculate({ room, station, kind, verified, evidence, services, seatedRo
         hold(s, "Verify desk mounting and applicable local service evidence.");
       } else if (!p || (p.pairing !== "candidate" && p.pairing !== "plan_only")) {
         hold(s, "Resolve competing positions before proposing a shared rough-in.");
+      } else if (pairing === "nearby") {
+        hold(s, "Another task chair is within reach and directions are incomplete. Confirm the serving seat before sharing.");
       } else if (pairing === "competing") {
         hold(s, "Another task chair is as close or closer to the handset. Verify its work position before sharing.");
       } else if (pairing === "orientation") {
@@ -189,5 +209,5 @@ function calculate({ room, station, kind, verified, evidence, services, seatedRo
 export const station = {
   input,
   calculate,
-  note: "Use after data_inventory. Group one verified work position at a time and keep each endpoint. For seatedRoughIn include local sharing evidence, matching IDs, a common worktop and competing chairs for both devices. Supply seatDirection on each item and chair. Use each seat once. At a corner, verify the handset bay from an enlarged plan or elevation. Retry disputed sharing only with new evidence. Keep the computer proposal while the handset is unresolved. Separate displays, monitoring and specialty equipment unless explicitly assigned. A shared rough-in implies no port or cable count."
+  note: "Use after data_inventory. Group one verified work position at a time and keep each endpoint. For seatedRoughIn include local sharing evidence, matching IDs, a common worktop and competing chairs for both devices. Use seatDirection:null for any unmeasured or inferred direction. Supply a vector only for verified axes. A single uncontested seat on a verified common worktop can support provisional sharing. Use each seat once. At a corner, verify the handset bay from an enlarged plan or elevation. Retry disputed sharing only with new evidence. Keep the computer proposal while the handset is unresolved. Separate displays, monitoring and specialty equipment unless explicitly assigned. A shared rough-in implies no port or cable count."
 };

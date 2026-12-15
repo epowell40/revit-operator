@@ -22,7 +22,8 @@ const room = z.strictObject({
     .describe("Verified bearings in degrees, clockwise from plan +Y. [] confirms interior. Omit to use envelope."),
   checkedEnvelope:z.boolean().optional().describe("Room-level check when the floor envelope is partial. False forces unknown unless an explicit bearing list is supplied."),
   hours:key.optional(), loadClass:key.optional(),
-  pressure:key.optional(), flow:z.enum(["constant","variable"]).optional(),
+  pressure:key.optional().describe("Preserve specified pressure relationships. For hypothetical equal duties with no specified pressure, omit this field and report the assumption. Unknown remains unverified."),
+  flow:z.enum(["constant","variable"]).optional(),
   taskSeats:z.array(key).min(1).max(64).optional()
     .describe("Office task chair IDs from measured work positions only. Omit when unknown. Exclude guest, spare and duplicate seats. A work pattern cue only."),
   dedicated:z.boolean().optional().describe("Additional independent control requirement."),

@@ -13068,6 +13068,7 @@ async function executeFunctionToolCall(toolCall) {
 
   if (toolCall.name === "report_work_for_review") {
     const result = await submitWorkReportForReview(computerState.sidecarAssignment, args, readBackendJson, {
+      userRequest: latestComputerUserText(),
       requestInput: retainTaskInput,
       retainWrittenFindings: async (binding, text) => {
         await assertComputerActionControl();
@@ -13339,7 +13340,9 @@ async function executeFunctionToolCallSafely(toolCall) {
     const message = error instanceof Error ? error.message : String(error);
     addComputerEvent(`Function tool ${toolCall?.name || "unknown"} failed: ${message}`);
     const terminalDelegateFailure = toolCall?.name === "delegate_revit_task";
+    const repairSchedule = toolCall?.name === "report_work_for_review" && message === "work_report_incomplete_schedule";
     return {
+      ...(repairSchedule ? { schedule_correction_required: true } : {}),
       type: "function_call_output",
       call_id: toolCall.call_id,
       output: JSON.stringify({
@@ -13857,6 +13860,7 @@ async function executeComputerLoop(options = {}) {
   }
   let transientGatewayRetrySafe = true;
   let workReportReminders = 0;
+  let scheduleCorrectionRequested = false;
   let drawingRegion = null;
   let observedRegions = [];
   const draftingContinuationProgress = {};
@@ -14086,6 +14090,13 @@ async function executeComputerLoop(options = {}) {
           }
         }
         toolOutputs.push(retainedFunctionOutput.model_output);
+        if (!nativeCall && item.name === "report_work_for_review" && functionOutput.schedule_correction_required) {
+          if (scheduleCorrectionRequested) {
+            await retainComputerProviderContext(response,toolOutputs,nativeRequest);
+            throw new Error("work_report_required: The requested JSON schedule was still incomplete after one correction. Preserve the checked work. Do not repeat edits.");
+          }
+          scheduleCorrectionRequested = true;
+        }
         if (nativeCall && functionOutput.drawing_edit) {
           lastDrawingEditOutput = retainedFunctionOutput.model_output;
           drawingEdits.push(functionOutput.drawing_edit);

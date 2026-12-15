@@ -1515,6 +1515,8 @@ test("uncertain workbook effect never claims that a Revit model edit happened",(
   assert.doesNotMatch(message,/model edit|completed successfully/);
 });
 
+import { retainAdvisoryFollowupsV2 } from "../src/domain/assignment-kernel/advisory_followups.js";
+
 function advisoryHandoffJournal(proposal: { claimed_completed: string[]; remaining_work: string[]; uncertainties: string[] }) {
   const j = new AssignmentJournalV2();
   j.append(event(j, { event_type: "assignment_created", spec: { ...spec(), execution_policy: {
@@ -1562,10 +1564,33 @@ test("advisory handoff does not truncate a long item before its qualification or
   const summary = message.split("\n\n## Details\n\n")[0]!;
   assert.doesNotMatch(summary, /Prepared a provisional|Saved a copy|All done/);
   assert.match(summary, /2 items retained in Details/); assert.match(summary, /Notes: 1 item retained in Details/);
-  assert.match(summary, /1 saved unfinished report remains/);
+  // A retained note is not an outstanding task. A separate item saved by
+  // an earlier turn must still be visible even when this list is collapsed.
+  assert.doesNotMatch(summary, /saved unfinished report/);
+  const pending = "Check the missing connection.";
+  const prior = retainAdvisoryFollowupsV2(undefined, { claimed_completed: [], remaining_work: [pending], uncertainties: [] }, 1);
+  const saved = finalCodexAssignmentMessageV2({...snapshot,
+    advisory_followups: retainAdvisoryFollowupsV2(prior,proposal,2)}, "All done.");
+  assert.match(saved.split("\n\n## Details\n\n")[0]!, /1 saved unfinished report remains/);
+  assert.ok(saved.includes(pending));
   assert.ok(message.includes(long)); assert.ok(message.includes("Saved a copy."));
   assert.ok(summary.length < 400); assert.deepEqual(snapshot.completion_proposal!.claimed_completed, proposal.claimed_completed);
   assert.deepEqual(buildAssignmentKernelPublicationV2(snapshot).snapshot.completion_proposal!.uncertainties, [long]);
+});
+
+test("an authored answer or single legacy schedule stays visible while long lists retain every qualification", () => {
+  const written = "Equipment schedule\n\n" + "First pass, pending circuit verification.\n".repeat(20) + "No model changes.";
+  const proposal = { claimed_completed: [written], remaining_work: [], uncertainties: [] };
+  const visible = (snapshot: Parameters<typeof finalCodexAssignmentMessageV2>[0]) =>
+    finalCodexAssignmentMessageV2(snapshot, "Done.").split("\n\n## Details\n\n")[0]!;
+  assert.ok(visible(advisoryHandoffJournal(proposal).snapshot()).includes(written));
+  const claims = [...Array.from({length:10},(_,i) => `${i + 1}. ${written}`), "Awaiting final connection details."];
+  const many = structuredClone(advisoryHandoffJournal({...proposal,claimed_completed:claims}).snapshot());
+  assert.match(visible(many), /11 items retained in Details/);
+  assert.doesNotMatch(visible(many), /Equipment schedule/);
+  assert.ok(finalCodexAssignmentMessageV2(many,"Done.").includes(claims.at(-1)!));
+  Object.assign(many.completion_proposal!, {user_facing_text:written});
+  assert.ok(visible(many).includes(written));
 });
 
 test("advisory handoff with no completed work does not invent success or certainty", () => {

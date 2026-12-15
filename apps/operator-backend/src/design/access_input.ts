@@ -6,7 +6,7 @@ const {pointFt,floorFt,widthIn,depthIn,layers}=options.element.shape;
 const details=options.element.omit({pointFt:true,floorFt:true,widthIn:true,depthIn:true,layers:true});
 const settings=z.strictObject({device,scope,minimumIn,options:z.array(details).min(1).max(8).optional()});
 const packet=z.strictObject({schema:z.literal("operator.access-path.v1"),pointFt,floorFt,widthIn,depthIn,
-  candidates:z.int().nonnegative(),excluded:z.union([z.literal(-1),z.int().positive()]),layer:layers.element});
+  detailLevel:z.string().max(32).optional(),candidates:z.int().nonnegative(),excluded:z.union([z.literal(-1),z.int().positive()]),layer:layers.element});
 function invalid():never{
   throw Error("Read each access_path for one option in complete source order. Use shared device, scope, optional minimumIn and one evidence record per option. Exclude only that device in its own model.");
 }
@@ -39,6 +39,8 @@ export function accessFromReads(packets:unknown[],shared:Record<string,unknown>)
     });
     groups.push({...options?.[groups.length],pointFt,floorFt,widthIn,depthIn,layers});
   }
-  return {context:{sources:scope.sources,candidates:values.map(v=>v.candidates)},
+  return {context:{sources:scope.sources,candidates:values.map(v=>v.candidates),
+    detailLevels:values.map(v=>v.detailLevel??"unknown"),
+    limits:"Visible solids can omit detail-dependent geometry. Verify critical clearances in section."},
     input:{method:"service_access",items:[{device,scope,options:groups,minimumIn}]}};
 }

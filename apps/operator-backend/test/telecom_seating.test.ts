@@ -53,6 +53,47 @@ test("geometry ties, other chairs and unsupported or contrary axes never establi
   }
 });
 
+const seated = {
+  computer: { ...position.computer, seatDirection: null },
+  phone: { ...position.phone, seatDirection: null },
+  chairs: [{ ...chair, seatDirection: null }, { ...at("far", 8, 0), seatDirection: null }]
+};
+
+test("an identified single position does not need invented family axes", () => {
+  for (const q of [seated, { ...seated, computer: position.computer },
+    { ...seated, chairs: [chair] }, { ...seated, phone: position.phone }]) {
+    const result = screen(q);
+    assert.deepEqual(result.holds, []);
+    assert.equal(result.boxes.length, 1);
+    assert.deepEqual(result.boxes[0].endpoints, ["pc","tel"]);
+    assert.equal(result.boxes[0].basis, "provisional");
+    assert.match(result.boxes[0].review!, /Direction unverified/);
+  }
+});
+
+test("a guessed direction cannot bypass competition, contrary measured evidence or ownership", () => {
+  for (const q of [
+    { chairs: [] },
+    { chairs: [at("other",0,2)] },
+    { chairs: [seated.chairs[0],at("far",4,1)] },
+    { chairs: [seated.chairs[0],at("near",-2.8,0)] },
+    { chairs: [at("seat",0,2,[0,-1])] },
+    { chairs: [at("seat",0,0), ...seated.chairs] },
+    { phone: { ...seated.phone, seatDirection: [1,0] } },
+    { computer: { ...seated.computer, seatDirection: [0,-1] } },
+    { phone: { ...seated.phone, surface:"second counter" } },
+    { phone: { ...seated.phone, x:3.1 } },
+    { pairing: "ambiguous" }
+  ]) {
+    const result=screen({ ...seated, ...q });
+    assert.deepEqual(result.boxes.map(b=>b.endpoints), [["pc"]]);
+    assert.deepEqual(result.holds.map(h=>h.endpoint), ["tel"]);
+  }
+  assert.equal(screen(seated,{}, {verified:false}).boxes.length,0);
+  assert.equal(screen(seated,{policy:"unknown"}).holds.length,1);
+  assert.equal(screen(seated,{policy:"separate"}).boxes.length,2);
+});
+
 test("local scope, positive service evidence and verified access govern the proposal", () => {
   for (const override of [{ policy: "unknown" }, { policy: "conflict" }, { phoneMount: "unknown" },
     { phoneMount: "wall" }, { position: undefined }]) {

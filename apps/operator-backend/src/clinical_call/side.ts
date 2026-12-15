@@ -106,7 +106,8 @@ function locate(p: Point, rooms: Room[]) {
 
 // Matching three points can miss a narrow recess between them. Permit just
 // one entry through the candidate boundary before the first probe and no exits.
-function uninterrupted(rooms: Room[], origin: Point, normal: Point, owner: string, startsInside: boolean) {
+export function uninterrupted(rooms: Pick<Room,"id" | "ringsFt">[], origin: Point, normal: Point, owner: string,
+  startsInside: boolean, entryBeforeFt=offsetsIn[0]/12-eps) {
   let entry: number | undefined;
   for (const r of rooms) for (const ring of r.ringsFt) {
     for (let i = 0; i < ring.length; i++) {
@@ -118,7 +119,7 @@ function uninterrupted(rooms: Room[], origin: Point, normal: Point, owner: strin
       if (Math.abs(v-u) < eps) return false;
       const at = x + (y-x)*u/(u-v);
       if (at <= eps || at > 1 + eps) continue;
-      if (r.id !== owner || startsInside || at >= offsetsIn[0]/12-eps) return false;
+      if (r.id !== owner || startsInside || at >= entryBeforeFt) return false;
       if (entry !== undefined && Math.abs(entry-at) > eps) return false;
       entry = at;
     }

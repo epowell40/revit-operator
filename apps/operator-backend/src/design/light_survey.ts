@@ -21,9 +21,17 @@ export function lightBody(q:DesignSurveyQuery){
         else{
           var light=lt.GetLightDistribution();
           var web=light as Autodesk.Revit.DB.Lighting.PhotometricWebLightDistribution;
-          distribution=light==null?"":light.GetType().Name;
+          // Use explicit API families. Reflection is unavailable to a native read.
+          distribution=light==null?"":web!=null?"PhotometricWebLightDistribution":
+            light is Autodesk.Revit.DB.Lighting.SphericalLightDistribution?"SphericalLightDistribution":
+            light is Autodesk.Revit.DB.Lighting.HemisphericalLightDistribution?"HemisphericalLightDistribution":
+            light is Autodesk.Revit.DB.Lighting.SpotLightDistribution?"SpotLightDistribution":"other";
           var basis=lt.GetInitialIntensity();
-          intensity=basis==null?"":basis.GetType().Name;
+          intensity=basis==null?"":
+            basis is Autodesk.Revit.DB.Lighting.InitialFluxIntensity?"InitialFluxIntensity":
+            basis is Autodesk.Revit.DB.Lighting.InitialWattageIntensity?"InitialWattageIntensity":
+            basis is Autodesk.Revit.DB.Lighting.InitialLuminousIntensity?"InitialLuminousIntensity":
+            basis is Autodesk.Revit.DB.Lighting.InitialIlluminanceIntensity?"InitialIlluminanceIntensity":"other";
           if(web!=null){
             file=Leaf(web.PhotometricWebFile);
             tilt=N(web.TiltAngle);

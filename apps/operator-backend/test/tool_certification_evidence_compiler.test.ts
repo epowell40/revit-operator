@@ -7,7 +7,17 @@ import test from "node:test";
 import { canonicalJson, generateToolExposurePolicy, parseToolCertificationCandidates, parseToolCertificationEvidence, renderCanonicalDocument, sealEvidenceRecord, sha256NormalizedText, type JsonValue } from "../src/capabilities/tool_certification.js";
 import { assertEpic0437PromotableRecoveryState, compileArtifactBoundEvidence, parseCertificationProofIndex, validateEpic0437LiveEvidenceRun } from "../src/capabilities/tool_certification_evidence_compiler.js";
 import { EPIC_0437_PROMOTION_AUTHORITY_KEY_ID, parseAndVerifyEpic0437PromotionAuthorization } from "../src/capabilities/epic_0437_promotion_authority.js";
-import { epic0437RuntimeDependencyReceiptMatchesManifest, epic0437SourceInputHash, epic0437SourceInputPaths, type Epic0437NativeBuildManifest } from "../src/capabilities/epic_0437_source_provenance.js";
+import { assertEpic0437BuildTarget, epic0437RuntimeDependencyReceiptMatchesManifest, epic0437SourceInputHash, epic0437SourceInputPaths, type Epic0437NativeBuildManifest } from "../src/capabilities/epic_0437_source_provenance.js";
+
+test("source certification rejects redirected outputs before a locked or stale native DLL can be sealed", () => {
+  const root = path.resolve("lab");
+  const target = "apps/bridge/bin/Release/net48/bridge.dll";
+  assertEpic0437BuildTarget(root, target, path.resolve(root, target)+"\r\n");
+  for (const other of [target, "", path.resolve(root, target+".old"), path.resolve(root, "scratch", target),
+    path.resolve(root, target).replace("net48","net8.0-windows"), "warning\n"+path.resolve(root, target)]) {
+    assert.throws(() => assertEpic0437BuildTarget(root, target, other), /canonical build target/);
+  }
+});
 
 const backendRoot = process.cwd();
 const repoRoot = path.resolve(backendRoot, "../..");

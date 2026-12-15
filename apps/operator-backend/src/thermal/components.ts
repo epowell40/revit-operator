@@ -73,7 +73,7 @@ export function sensor(x:SensorInput) {
   });
   const counters=x.counters??[];
   if(counters.some(({box:[a,b,c,d]})=>a>=c||b>=d))throw Error("Check counter plan bounds");
-  const options:{score:number,wall:string,xy:Point,inward:Point,nearEntryFt:number|null,overCounter?:OverCounter}[]=[];
+  const options:{site:{e:Edge,start:number,end:number,t:number},score:number,wall:string,xy:Point,inward:Point,nearEntryFt:number|null,overCounter?:OverCounter}[]=[];
   let matched=0;
   for(const wall of x.walls){
     const face=line(wall.span);
@@ -113,7 +113,7 @@ export function sensor(x:SensorInput) {
           overCounter={topFt:top,reachFt:Math.ceil(reach*1000)/1000};
         }
         const score=(distance??dist(s.center,p))-.12*Math.min(t-start,end-t,4);
-        options.push({score,wall:wall.id,xy:rounded(p),inward:rounded([-e.y,e.x]),...(overCounter?{overCounter}:{}),
+        options.push({site:{e,start,end,t},score,wall:wall.id,xy:rounded(p),inward:rounded([-e.y,e.x]),...(overCounter?{overCounter}:{}),
           nearEntryFt:distance===null?null:Math.round(distance*10)/10});
       }
     }
@@ -121,12 +121,56 @@ export function sensor(x:SensorInput) {
   if(!options.length)return {room:x.room,status:"hold",reason:matched?
     "No clear approach on the supplied faces":"No matching interior room face"};
   options.sort((a,b)=>Number(!!a.overCounter)-Number(!!b.overCounter) || a.score-b.score || compare(a.wall,b.wall) || a.xy[0]-b.xy[0] || a.xy[1]-b.xy[1]);
-  const {score,...best}=options[0];
+  const {score,site,...best}=options[0];
   if(best.overCounter)return {room:x.room,status:"counter-review",...best,
     verify:"Conditional only. Confirm actual reach, host, heat, countertop equipment, elevation and accessibility."};
+
+  // Keep the selected segment, its provenance and all required clearances.
+  // For a standing approach prefer spare inches over hugging a blocker or
+  // wall end. These are soft ties only. Never move an over-counter or narrow
+  // plate study, switch walls or require spare space to propose a location.
+  const {e,start,end,t:original}=site;
+  function fits(t:number,extra:number){
+    if(Math.min(t-start,end-t)<margin+extra-1e-9)return false;
+    const p=at(e,t);
+    if(x.entries.some(q=>dist(q,p)<halfWidth+buffer+extra))return false;
+    const a=t-halfWidth-extra,b=t+halfWidth+extra,d=depth+extra;
+    return !s.edges.some(f=>f!==e && intrudes(f,e,a,b,d)) &&
+      !blocked.some(o=>obstruction(e,a,b,d,o)) &&
+      !counters.some(o=>obstruction(e,a-buffer,b+buffer,d+buffer,o.box));
+  }
+  // Preserve an unobstructed centerline back into the room when available.
+  const lead=(t:number)=>!s.edges.some(f=>f!==e && intrudes(f,e,t,t,depth+1)) &&
+    !blocked.some(o=>obstruction(e,t,t,depth+1,o)) &&
+    !counters.some(o=>obstruction(e,t-buffer,t+buffer,depth+1+buffer,o.box));
+  let approachNote="";
+  if(halfWidth>=1 && depth>=2.5){
+    const keepLead=lead(original);
+    // Try the smallest shift first at each reserve, at most six inches.
+    // Evaluate the rounded station too. If the only nominal fit lies right
+    // on a limit, preserve its actual coordinate instead of rounding across it.
+    let selected=original;
+    search: for(const spare of [3,2,1]){
+      for(let i=0;i<=6;i++)for(const delta of i?[i,-i]:[0]){
+        const t=original+delta/12;
+        const p=rounded(at(e,t));
+        const station=longitudinal(p,e);
+        if(dist(p,best.xy)>.5+1e-8 || !fits(t,spare/12) ||
+          !fits(station,spare/12) || keepLead&&!lead(station))continue;
+        selected=t;
+        break search;
+      }
+    }
+    const point=at(e,selected);
+    const output=rounded(point);
+    const station=longitudinal(output,e);
+    best.xy=fits(station,0)&&(!keepLead||lead(station))?output:point;
+    if(!lead(longitudinal(best.xy,e)))approachNote=". Check side access. The centerline is constrained within a foot beyond the tested depth.";
+    if(x.entries.length)best.nearEntryFt=Math.round(10*Math.min(...x.entries.map(q=>dist(q,point))))/10;
+  }
   return {
     room:x.room,status:x.verified?"screened":"provisional",...best,
-    verify:x.verified?"Confirm elevation, host and access in model":"Verify swings, glazing, obstructions, heat, elevation and host"
+    verify:(x.verified?"Confirm elevation, host and access in model":"Verify swings, glazing, obstructions, heat, elevation and host")+approachNote
   };
 }
 

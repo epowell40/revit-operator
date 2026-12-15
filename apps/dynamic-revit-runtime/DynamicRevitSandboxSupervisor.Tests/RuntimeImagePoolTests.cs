@@ -6,7 +6,7 @@ namespace DynamicRevitSandboxSupervisor.Tests;
 
 public sealed class RuntimeImagePoolTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "OperatorRuntimePoolTests", Guid.NewGuid().ToString("N"));
+    private readonly string root = Path.Combine(Path.GetTempPath(), "pool-" + Guid.NewGuid().ToString("N"));
     private string Source()
     {
         var source = Path.Combine(root, "source"); Directory.CreateDirectory(source);
@@ -19,13 +19,14 @@ public sealed class RuntimeImagePoolTests : IDisposable
     public void RepeatedSuccessAndExceptionalScopesShareOneImageAndRemoveEveryScratchTree()
     {
         var source = Source(); string? runtime = null;
-        var lane = "lifecycle-test-" + Guid.NewGuid().ToString("N");
+        const string lane = "lifecycle-test";
         for (var i = 0; i < 24; i++)
         {
             string? task = null;
             try
             {
-                using var workspace = TaskWorkspace.Create(Path.Combine(root, "evidence" + i, "result.json"), lane, source);
+                using var workspace = TaskWorkspace.CreateForTest(root, Path.Combine(root, "evidence" + i, "result.json"), lane, source);
+                Assert.StartsWith(Path.Combine(root, "RevitOperator", "DynamicTasks", "v2", "runtime-images"), workspace.RuntimeDirectory);
                 task = workspace.Root;
                 if (runtime == null) runtime = workspace.RuntimeDirectory; else Assert.Equal(runtime, workspace.RuntimeDirectory);
                 File.WriteAllBytes(Path.Combine(workspace.ScratchDirectory, "partial.bin"), new byte[4096]);
@@ -34,7 +35,9 @@ public sealed class RuntimeImagePoolTests : IDisposable
                 if (i % 4 == 2) throw new OperationCanceledException("synthetic cancellation");
                 if (i % 4 == 3) throw new TimeoutException("synthetic timeout");
             }
-            catch (Exception error) when (error is IOException or OperationCanceledException or TimeoutException) { }
+            catch (IOException error) when (error.Message == "synthetic failure") { }
+            catch (OperationCanceledException error) when (error.Message == "synthetic cancellation") { }
+            catch (TimeoutException error) when (error.Message == "synthetic timeout") { }
             Assert.NotNull(task); Assert.False(Directory.Exists(task));
         }
         Assert.True(Directory.Exists(runtime));

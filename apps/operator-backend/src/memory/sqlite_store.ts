@@ -70,7 +70,9 @@ function openDb(): SqliteDb | null {
     const require = createRequire(import.meta.url);
     const mod: any = require("better-sqlite3");
     const Database = mod?.default ?? mod;
-    const instance: SqliteDb = new Database(filePath);
+    // Keep the ordinary workspace path as the cache key. Windows SQLite also
+    // needs room for the journal suffix, even when the main DB still opens.
+    const instance: SqliteDb = new Database(path.toNamespacedPath(filePath));
     instance.pragma("journal_mode = WAL");
     instance.exec(`
       CREATE TABLE IF NOT EXISTS sessions (

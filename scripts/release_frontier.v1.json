@@ -409,7 +409,44 @@
     "image_capacity.test.ts",
     "image_retention.test.ts",
     "desktop_prompt_cache.test.ts",
-    "desktop_prompt_cache_transport.test.ts"
+    "desktop_prompt_cache_transport.test.ts",
+    "access_survey.test.ts",
+    "air_floor.test.ts",
+    "air_survey.test.ts",
+    "balancing.test.ts",
+    "call_checked_center.test.ts",
+    "call_side.test.ts",
+    "call_wet_axes.test.ts",
+    "clinical_call.test.ts",
+    "clinical_call_aperture.test.ts",
+    "clinical_call_entry.test.ts",
+    "clinical_call_wet_limit.test.ts",
+    "design_study.test.ts",
+    "design_survey.test.ts",
+    "desktop_cache_stable_history.test.ts",
+    "desktop_compacted_pixels.test.ts",
+    "isolation.test.ts",
+    "lighting.test.ts",
+    "native_program_discovery_progress.test.ts",
+    "openai_response_text.test.ts",
+    "operator_reliability.test.ts",
+    "pdf_region_text.test.ts",
+    "pipe_drops.test.ts",
+    "pipe_endpoints.test.ts",
+    "pipe_survey.test.ts",
+    "service_access.test.ts",
+    "telecom.test.ts",
+    "telecom_display.test.ts",
+    "telecom_handset.test.ts",
+    "telecom_seating.test.ts",
+    "thermal_economy.test.ts",
+    "thermal_layout_review.test.ts",
+    "thermal_review.test.ts",
+    "thermal_sensor_margin.test.ts",
+    "thermal_workpoint.test.ts",
+    "sqlite_store.test.ts",
+    "scoped_user_facing_report.test.ts",
+    "telecom_projection.test.ts"
   ],
   "mcp_tests": [
     "lib/dynamicProgramPresentation.test.ts",
@@ -514,7 +551,8 @@
     "test/desktop_owner_chain.test.mjs",
     "test/local_app_launch.test.mjs",
     "test/desktop_pdf_destination.test.mjs",
-    "test/image_storage_preflight.test.js"
+    "test/image_storage_preflight.test.js",
+    "test/raster_delivery.test.mjs"
   ],
   "dotnet_test_classes": [
     "FamilyLabelBindingObservationTests",
@@ -5961,6 +5999,142 @@
         "backend:desktop_prompt_cache.test.ts",
         "backend:desktop_prompt_cache_transport.test.ts",
         "desktop:test/provider_failure_diagnostic.test.js"
+      ]
+    },
+    {
+      "id": "incomplete_interim_and_final_response_phases",
+      "coverage": [
+        "backend:openai_response_text.test.ts",
+        "backend:agent_response_policy.test.ts",
+        "backend:desktop_provider_turn.test.ts",
+        "backend:desktop_provider_turn_http.test.ts"
+      ]
+    },
+    {
+      "id": "primary_model_default_explicit_effort_and_accounting",
+      "coverage": [
+        "backend:speed_config.test.ts",
+        "backend:desktop_provider_policy.test.ts",
+        "backend:provider_token_cost.test.ts",
+        "backend:operator_reliability.test.ts",
+        "backend:desktop_prompt_cache_transport.test.ts"
+      ]
+    },
+    {
+      "id": "retained_visual_evidence_across_turns_and_attachment_order",
+      "coverage": [
+        "backend:desktop_compacted_pixels.test.ts",
+        "backend:desktop_cache_stable_history.test.ts",
+        "backend:desktop_durable_window.test.ts",
+        "backend:read_attachment_modes.test.ts",
+        "backend:raster_attachment_read.test.ts",
+        "desktop:test/raster_delivery.test.mjs"
+      ]
+    },
+    {
+      "id": "local_dimension_text_and_proposed_center_use_the_selected_crop_and_datum",
+      "coverage": [
+        "backend:pdf_region_text.test.ts",
+        "backend:read_attachment.test.ts",
+        "backend:call_wet_axes.test.ts",
+        "backend:call_checked_center.test.ts",
+        "backend:clinical_call_wet_limit.test.ts"
+      ]
+    },
+    {
+      "id": "floor_survey_missing_levels_precision_and_page_completeness",
+      "coverage": [
+        "backend:air_floor.test.ts",
+        "backend:air_survey.test.ts",
+        "backend:pipe_survey.test.ts",
+        "backend:design_survey.test.ts",
+        "backend:native_program_discovery_progress.test.ts"
+      ]
+    },
+    {
+      "id": "single_terminal_balancing_exception_and_local_adjustment_evidence",
+      "coverage": [
+        "backend:balancing.test.ts",
+        "backend:air_survey.test.ts",
+        "backend:air_floor.test.ts",
+        "backend:design_study.test.ts"
+      ]
+    },
+    {
+      "id": "service_clearance_and_open_drop_proximity_are_not_connection_evidence",
+      "coverage": [
+        "backend:pipe_endpoints.test.ts",
+        "backend:pipe_drops.test.ts",
+        "backend:service_access.test.ts",
+        "backend:access_survey.test.ts",
+        "backend:isolation.test.ts"
+      ]
+    },
+    {
+      "id": "zone_review_roster_boundary_and_control_point_authority",
+      "coverage": [
+        "backend:thermal_layout_review.test.ts",
+        "backend:thermal_review.test.ts",
+        "backend:thermal_workpoint.test.ts",
+        "backend:thermal_sensor_margin.test.ts",
+        "backend:thermal_economy.test.ts"
+      ]
+    },
+    {
+      "id": "data_service_shared_handset_and_fit_are_separate_decisions",
+      "coverage": [
+        "backend:telecom.test.ts",
+        "backend:telecom_handset.test.ts",
+        "backend:telecom_seating.test.ts",
+        "backend:telecom_projection.test.ts",
+        "backend:native_program_discovery_progress.test.ts",
+        "backend:telecom_display.test.ts",
+        "backend:design_study.test.ts"
+      ]
+    },
+    {
+      "id": "photometric_origin_and_bounded_lighting_calculation",
+      "coverage": [
+        "backend:lighting.test.ts",
+        "backend:air_survey.test.ts",
+        "backend:design_study.test.ts"
+      ]
+    },
+    {
+      "id": "route_sightlines_and_door_assumptions_preserve_uncertainty",
+      "coverage": [
+        "backend:clinical_call_aperture.test.ts",
+        "backend:clinical_call_entry.test.ts",
+        "backend:clinical_call.test.ts",
+        "backend:call_side.test.ts"
+      ]
+    },
+    {
+      "id": "long_workspace_paths_preserve_scoped_history_across_restart",
+      "coverage": [
+        "backend:session_history_recovery.test.ts",
+        "backend:sqlite_store.test.ts",
+        "backend:task_navigation.test.ts",
+        "backend:instruction_binding_http.test.ts",
+        "backend:task_review_policy.test.ts"
+      ]
+    },
+    {
+      "id": "failed_version_probe_pipe_errors_do_not_escape_the_runtime",
+      "coverage": [
+        "backend:codex_app_server_compatibility.test.ts",
+        "backend:codex_app_server_lifecycle.test.ts",
+        "backend:codex_transport_ownership.test.ts",
+        "backend:cold_workspace_runtime.test.ts"
+      ]
+    },
+    {
+      "id": "long_claim_lists_keep_qualifications_and_distinguish_prior_unfinished_work",
+      "coverage": [
+        "backend:assignment_kernel_v2_progress_controller.test.ts",
+        "backend:advisory_verification_policy.test.ts",
+        "backend:current_work_packet_verification.test.ts",
+        "backend:scoped_user_facing_report.test.ts"
       ]
     }
   ],

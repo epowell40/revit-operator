@@ -40,7 +40,8 @@ test("luminaire survey checks type identity without following a named file or as
   const types=expandDesignSurvey(q);
   assert.match(types.source,/PhotometricWebLightDistribution/);
   assert.match(types.source,/FBX_LIGHT_PHOTOMETRIC_FILE_CACHE/);
-  assert.doesNotMatch(types.source,/System.IO|File\.Read|Transaction/);
+  assert.doesNotMatch(types.source,/System.IO|File\.Read|Transaction|\.GetType\(/);
+  assert.match(types.source,/basis is Autodesk\.Revit\.DB\.Lighting\.InitialFluxIntensity/);
   const list=expandDesignSurvey({...q,step:"light_instances",band_ft:[10,23],offset:7,limit:32});
   assert.match(list.source,/Offset=7, Limit=32/);
   assert.match(list.source,/insertionFt/);

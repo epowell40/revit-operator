@@ -14,7 +14,7 @@ public sealed class TaskWorkspaceLaunchPathTests : IDisposable
         Directory.CreateDirectory(source);
         File.WriteAllText(Path.Combine(source, "DynamicRevitWorker.exe"), "worker");
         File.WriteAllText(Path.Combine(source, "DynamicRevitSdk.dll"), "sdk");
-        var workspace = TaskWorkspace.Create(evidence, "live-tasks", source);
+        var workspace = TaskWorkspace.CreateForTest(root, evidence, "live-tasks", source);
         staged.Add(workspace.Root);
         return workspace;
     }

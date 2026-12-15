@@ -24,7 +24,7 @@ export const inlineGeometry=String.raw`
     public static Shape ReadBody(Element e){
       var x=new Shape();
       try{
-        var options=new Options{DetailLevel=ViewDetailLevel.Fine,IncludeNonVisibleObjects=false};
+        var options=new Options{DetailLevel=ViewDetailLevel.Fine};
         x.Add(e.get_Geometry(options),0);
       }catch{x.partial=true;}
       if(x.parts.Count==0)x.partial=true;
@@ -145,12 +145,13 @@ export const inlineGeometry=String.raw`
     return new Trial{host=run,sample=installed,original=original,poses=rows};
   }
   static Transform Heading(XYZ point,XYZ axis){
-    var frame=Transform.Identity;
-    frame.BasisX=axis;
-    frame.BasisY=XYZ.BasisZ.CrossProduct(axis).Normalize();
-    frame.BasisZ=axis.CrossProduct(frame.BasisY).Normalize();
-    frame.Origin=point;
-    return frame;
+    // The admitted axes are unit vectors with |Z| <= .1. Tilt X about Y
+    // before yawing about Z so local Y stays parallel to Z cross axis.
+    var yaw=Math.Atan2(axis.Y,axis.X);
+    var tilt=-Math.Asin(axis.Z);
+    return Transform.CreateTranslation(point)
+      .Multiply(Transform.CreateRotationAtPoint(XYZ.BasisZ,yaw,XYZ.Zero))
+      .Multiply(Transform.CreateRotationAtPoint(XYZ.BasisY,tilt,XYZ.Zero));
   }
   class Site : IDisposable {
     public Shape placed;
@@ -202,6 +203,6 @@ export const inlineGeometry=String.raw`
     return Bound("{\"schema\":\"operator.inline-fit.v1\",\"level\":"+LevelKey+",\"phase\":"+PhaseKey+
       ",\"first\":"+a.Report()+",\"second\":"+(b==null?"null":b.Report())+
       ",\"tagErrors\":"+unread+",\"tagsCut\":"+(tags.Count>25000||a.tagCount>a.tags.Count||b!=null&&b.tagCount>b.tags.Count?"true":"false")+
-      ",\"rows\":"+List(rows)+",\"scope\":\"Relative roll. Original opposite run retained. Tag heads [id,view,inches from start,leader] are projections only. Inspect heads near the footprint and curve start before splitting. Confirm tags after actual split. Verify service and function, setbacks, insulation, links, options, connections, operating side and access. Host solids only.\"}");
+      ",\"rows\":"+List(rows)+",\"scope\":\"Fine visible geometry only. Hidden bodies may be absent. Relative roll. Original opposite run retained. Tag heads [id,view,inches from start,leader] are projections only. Inspect heads near the footprint and curve start before splitting. Confirm tags after actual split. Verify service and function, setbacks, insulation, links, options, connections, operating side and access. Host solids only.\"}");
   }
 `;

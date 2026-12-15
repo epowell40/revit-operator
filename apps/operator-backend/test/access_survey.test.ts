@@ -12,6 +12,8 @@ test("transform each full service rectangle to its source, retain unknown and ac
   assert.match(s.source,/width=24d, depth=24d/);
   assert.match(s.source,/map.Inverse/);
   assert.match(s.source,/CreateExtrusionGeometry/);
+  assert.match(s.source,/new Options\{DetailLevel=ViewDetailLevel.Fine\}/);
+  assert.match(s.source,/opts.DetailLevel.ToString/);
   assert.match(s.source,/BooleanOperationsType.Intersect/);
   assert.match(s.source,/GetInstanceGeometry/);
   assert.match(s.source,/IntersectWithCurve\(center/);
@@ -34,7 +36,9 @@ const cfg={scope:{sources:[0,7],complete:true,ref:"architectural and HVAC"},
   device:{id:33,source:0,kind:"damper",ref:"control rod"},
   options:[{sideRef:"measured handle",ceiling:"open",ceilingRef:"open structure"}]};
 test("ordered exact access reads keep a linked obstruction with a reused numeric ID",()=>{
-  const {input}=accessFromReads([host,arch],cfg);
+  const {input,context}=accessFromReads([{...host,detailLevel:"Fine"},arch],cfg);
+  assert.deepEqual(context.detailLevels,["Fine","unknown"]);
+  assert.match(context.limits,/clearances/);
   const r:any=analyzeDesignStudy(input);
   assert.equal(r.rows[0].access,"blocked");
   for(const pair of [[arch,host],[host],[host,host],[host,{...arch,excluded:33}],[{...host,excluded:32},arch],

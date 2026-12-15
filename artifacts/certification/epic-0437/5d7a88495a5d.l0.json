@@ -39,7 +39,7 @@
     },
     {
       "path": "apps/mcp-server/src/lib/assignmentKernelV2.test.ts",
-      "sha256": "sha256:99806a89d4630b599ee4ab8eabbe9682e2ebdbac24c60a3472b61962dc14686b"
+      "sha256": "sha256:206afca5a250d88de73a1baebe8c1f4db3c34981aac6cdd992edf59e4c4efe41"
     },
     {
       "path": "apps/mcp-server/src/lib/assignmentKernelV2.ts",
@@ -835,6 +835,10 @@
       "sha256": "sha256:cfec8d0d90facf514c8788534b9bc1d2aa472792d6e86191bd7ed7eda7911c7a"
     },
     {
+      "path": "apps/operator-backend/src/access/index.ts",
+      "sha256": "sha256:c9983adf0e8e001556d61eb3a186bd75e770ffd460cae36b5ed3fb36ecd0cf34"
+    },
+    {
       "path": "apps/operator-backend/src/action_path_mutability.ts",
       "sha256": "sha256:8f838b94402bb439065fd1d110b53fe1b8707cd0c773d73f8bc71f18ba9ca0a9"
     },
@@ -848,7 +852,7 @@
     },
     {
       "path": "apps/operator-backend/src/aec_semantic_task_interpreter.ts",
-      "sha256": "sha256:365c1864dfdad470cc3187b11b6da93935ce749dc658997c1fe5a50db932e068"
+      "sha256": "sha256:ae91f54866bdf6837cbce287dd38f5c0c46a2d98fd603b0c218befd1e7c39208"
     },
     {
       "path": "apps/operator-backend/src/aec_task_intent.ts",
@@ -864,7 +868,7 @@
     },
     {
       "path": "apps/operator-backend/src/aec_task_intent_interpreter.ts",
-      "sha256": "sha256:750f712540c85346f6b296a30349dadf15a64ff93519e5775352142a33eb4324"
+      "sha256": "sha256:4b438bbe03986a96b0b240fabd4b17bdc1b53d5aab7c3cee321b6e52c12ca255"
     },
     {
       "path": "apps/operator-backend/src/agent_response_policy.ts",
@@ -884,7 +888,11 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/advisory_followups_projection.ts",
-      "sha256": "sha256:f58a8e3218ba0ef282a00bbc971af0d70c33f77c7a71e6f79b25d1a7d7c83684"
+      "sha256": "sha256:70cef5b9fe05da18d753befaa6222e03890898c356323fcacc19201b7150d838"
+    },
+    {
+      "path": "apps/operator-backend/src/assignments/advisory_read_pacing.ts",
+      "sha256": "sha256:ae4a60d9f6ff454d277a6857cfed841ca928e59b50c6c77a5053616b93ebf74d"
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_kernel_v2_child_projection.ts",
@@ -900,7 +908,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_kernel_v2_execution.ts",
-      "sha256": "sha256:0ccf6354fd08d62eb49a89485c9a4cf6074179b6f1397538e44417ffd3e0b125"
+      "sha256": "sha256:031e5ef31b4bf1bd4e227ab9918aec5bef40e684515f16537081b5cec9dfddff"
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_kernel_v2_execution_failure.ts",
@@ -968,7 +976,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_work_allowance_v2.ts",
-      "sha256": "sha256:a7ef383c6e42766c06788cd07da8533857040f4fe6d17abf2e5fd1d2d4632e2a"
+      "sha256": "sha256:536f21894186f1156becb35938b746891a89f47298033f6efede331e00051b92"
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_work_plan.ts",
@@ -1003,6 +1011,10 @@
       "sha256": "sha256:8ab992e1e22890da149a13c1323150c1ecf1464f5be263f00bf5f4d72a86d26e"
     },
     {
+      "path": "apps/operator-backend/src/assignments/design_read_input.ts",
+      "sha256": "sha256:91e3e1c8e9c04a3c21baa7c27f96641c0215cfbc6563ff7a113b1d57b2a66afe"
+    },
+    {
       "path": "apps/operator-backend/src/assignments/desktop_conversation.ts",
       "sha256": "sha256:00c9c91985533c131a4276401aac2be712683ed36e54aac819be46e30e395e7f"
     },
@@ -1012,7 +1024,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/desktop_execution_guidance.ts",
-      "sha256": "sha256:251434d148397fadd11b0669bc63d8906a1a1baa12417e2ec22275216def572a"
+      "sha256": "sha256:2daa5135093ddef194c2bd9ca771d677e7e5ab9fdcde36900b100bbf4b2ed6ee"
     },
     {
       "path": "apps/operator-backend/src/assignments/desktop_executor_owner.ts",
@@ -1024,7 +1036,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/desktop_native_tools.ts",
-      "sha256": "sha256:35316f610092466ea89ae9508553705deac43926072eff0ea4910318438af51a"
+      "sha256": "sha256:08248e277234ed2e039625c1952a66854368cf73ce3bf06b8e66071207a672be"
     },
     {
       "path": "apps/operator-backend/src/assignments/desktop_native_transport_policy.ts",
@@ -1052,7 +1064,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/execution_continuation.ts",
-      "sha256": "sha256:3b6ab21a55da8ea91d28cbdf68d7eea1e12c790eeba7c8a3d0546b33f9413842"
+      "sha256": "sha256:92fb67ed098132af86cd851e27c89aa82c9e59a4b29e9eefbd91f63f9f87b7d1"
     },
     {
       "path": "apps/operator-backend/src/assignments/external_assignment_start.ts",
@@ -1120,7 +1132,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/native_program_result_presentation_v2.ts",
-      "sha256": "sha256:4b21673e18c9700205f071d5111d744776ca05323d7881f695005dd2a7e9b7f2"
+      "sha256": "sha256:17e24d63d9c6acaf669c421789aa5b19120efa5fcda5a6a4974d53ae273cbe22"
     },
     {
       "path": "apps/operator-backend/src/assignments/new_document_handoff.ts",
@@ -1145,6 +1157,18 @@
     {
       "path": "apps/operator-backend/src/assignments/pdf_work_allowance.ts",
       "sha256": "sha256:5c4f043c4e62029961a66218395d39ed91981152c06b3361ab97443ffb0a4ac9"
+    },
+    {
+      "path": "apps/operator-backend/src/assignments/power_batches.ts",
+      "sha256": "sha256:88dfe58499af85235b6f4ee68ebb5e3e56cd24318d5d0d44caaddf1d23026579"
+    },
+    {
+      "path": "apps/operator-backend/src/assignments/power_corridor_input.ts",
+      "sha256": "sha256:fcb0075f9c0164cdede69c44114179fc0b65c30b57494c7710b7d70f783efd48"
+    },
+    {
+      "path": "apps/operator-backend/src/assignments/power_read_input.ts",
+      "sha256": "sha256:5d24af68d6caf8f77f00764e05109041fb98488fe27d29474416edbcc6c3f320"
     },
     {
       "path": "apps/operator-backend/src/assignments/prior_assignment_context.ts",
@@ -1213,6 +1237,10 @@
     {
       "path": "apps/operator-backend/src/assignments/supporting_discovery_progress.ts",
       "sha256": "sha256:003ad0b3f91a431104b836b335677f2e01d953634f1f31bed946dd59c42897c3"
+    },
+    {
+      "path": "apps/operator-backend/src/assignments/task_finish_guidance.ts",
+      "sha256": "sha256:2798030732bd72a52b092beed51b10e7e34a9eca076d7395cd4edca6c2a092d2"
     },
     {
       "path": "apps/operator-backend/src/assignments/task_navigation.ts",
@@ -1284,7 +1312,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/work_report_presentation.ts",
-      "sha256": "sha256:d986c06fb8f7e65144b2e376299af0c01cb761fa996d278dcd4676b3fc17458f"
+      "sha256": "sha256:710f8872aef34a9277d7e81326baacf1d1dbf1649d770d9f0f0d4f218c29ec77"
     },
     {
       "path": "apps/operator-backend/src/assignments/work_review_handoff.ts",
@@ -1308,7 +1336,7 @@
     },
     {
       "path": "apps/operator-backend/src/attachments/extract.ts",
-      "sha256": "sha256:e5d826bd7f7be7863b30b485b207afa2d51929cafd46361f8e387fdd00b07a86"
+      "sha256": "sha256:0e7f3ad94bf22f0e1cc6d1f0c143a0180cfd4f312382961da68d265069dfbd51"
     },
     {
       "path": "apps/operator-backend/src/attachments/inline_images.ts",
@@ -1321,6 +1349,10 @@
     {
       "path": "apps/operator-backend/src/attachments/pdf_page_navigation.ts",
       "sha256": "sha256:f7d4e2068d566a17f02756f3698350d83745f901afdcec83f9edb23da9c86cd7"
+    },
+    {
+      "path": "apps/operator-backend/src/attachments/pdf_region_text.ts",
+      "sha256": "sha256:bd101bfc80b789d787ab7c204cd33b1ae18f84b5722428db144e10af175f574e"
     },
     {
       "path": "apps/operator-backend/src/attachments/pdf_source_annotations.ts",
@@ -1336,7 +1368,7 @@
     },
     {
       "path": "apps/operator-backend/src/attachments/read_attachment.ts",
-      "sha256": "sha256:0e1c71f9e423f5ec86ff52b649933d15b648fb33a79ba98ef54b25e460e7661d"
+      "sha256": "sha256:b535ee8adff3834767e739d3d89070336ad86005222e2fffd53e4b80fcf3c5ab"
     },
     {
       "path": "apps/operator-backend/src/attachments/read_output_pdf.ts",
@@ -1352,7 +1384,7 @@
     },
     {
       "path": "apps/operator-backend/src/attachments/read_vector_attachment.ts",
-      "sha256": "sha256:c7de85362a4d47c822cd4b9f81d2e5ffaba2b39d1e23ca84d6fc4d2621af8028"
+      "sha256": "sha256:de7491c4df587ebdc78e5359eb61b508b5319bdc8b2ecc99197706c66bcd3295"
     },
     {
       "path": "apps/operator-backend/src/attachments/registered_attachment_source.ts",
@@ -1397,6 +1429,26 @@
     {
       "path": "apps/operator-backend/src/background_worker_lifecycle.ts",
       "sha256": "sha256:16d9598d37b40544b80fd2c1af4710e86150447c2a6773df6084e1e3f715c096"
+    },
+    {
+      "path": "apps/operator-backend/src/balancing/evidence.ts",
+      "sha256": "sha256:dd76813fdd4400d1bcf870ef989401790f07e122865723fc09697e344b9584dd"
+    },
+    {
+      "path": "apps/operator-backend/src/balancing/floor.ts",
+      "sha256": "sha256:11e2e54f35a191e3494937f11172b3d74c17952de48672edcf642e6e9507e0ad"
+    },
+    {
+      "path": "apps/operator-backend/src/balancing/index.ts",
+      "sha256": "sha256:0182cfee7eb95646cfd334c8a77f7b03511f62b5265a864b6a003f2b6b7b4d05"
+    },
+    {
+      "path": "apps/operator-backend/src/balancing/schema.ts",
+      "sha256": "sha256:306406b8f4dd0ab791095c1bf116026caa0b6285aac68c80cce08e37c1df88fb"
+    },
+    {
+      "path": "apps/operator-backend/src/balancing/trace.ts",
+      "sha256": "sha256:b18c75ec29604d53ba14a938891f82a5a96eac9e3a204c643f91d4cb49170f10"
     },
     {
       "path": "apps/operator-backend/src/benchmark/aec_mep_eval.ts",
@@ -1560,7 +1612,7 @@
     },
     {
       "path": "apps/operator-backend/src/benchmark/model_client.ts",
-      "sha256": "sha256:a55b35167c5740b37b0eeb01483d721fc9492b90bb834a47543c4051641f5df2"
+      "sha256": "sha256:5aa6f982a52dd272e8cb8cbbbfa78814d80246eaeefb81eeda85ce8e6bc7c669"
     },
     {
       "path": "apps/operator-backend/src/benchmark/prompts.ts",
@@ -1748,7 +1800,7 @@
     },
     {
       "path": "apps/operator-backend/src/benchmark/types.ts",
-      "sha256": "sha256:8051c13e4381cc8fdd0e597bbe98aaa167dcbdbc3295046e948bd9e3fc4ffa15"
+      "sha256": "sha256:3be543e958a73962f534be2262aa2c53860bed9c4f347f94b7dfff364877c467"
     },
     {
       "path": "apps/operator-backend/src/benchmark/v2_session_receipt_binding.ts",
@@ -1768,7 +1820,7 @@
     },
     {
       "path": "apps/operator-backend/src/brains/assignment_budget_prompt.ts",
-      "sha256": "sha256:ef64b7cce5ab42b462fd8b7b9171cfd195d2f433b257b5306724bb197f879cdf"
+      "sha256": "sha256:30669f567b6a7578e1c0217be15bf6b6bfe0e5c7873a6a598c3e7181af9e9dc8"
     },
     {
       "path": "apps/operator-backend/src/brains/assignment_status_projection.ts",
@@ -1784,7 +1836,7 @@
     },
     {
       "path": "apps/operator-backend/src/brains/codex_assignment_progress.ts",
-      "sha256": "sha256:c8f1589f1f16c298b30a3c49f02265637ba9af1958ee1748b2571e5909af75e5"
+      "sha256": "sha256:20d7af62da20781699171ee0d9082c2208773f5a72bf9bcdc03e27b4c85008c9"
     },
     {
       "path": "apps/operator-backend/src/brains/codex_brain.ts",
@@ -1800,7 +1852,7 @@
     },
     {
       "path": "apps/operator-backend/src/brains/codex_dynamic_tool_handler.ts",
-      "sha256": "sha256:3be08dda0e419ff54e2233bc5feb40df7cedea1dc4712af222505b8fa414edc9"
+      "sha256": "sha256:b9df395ff8a6b5c1a343bbf409bb13d2234c0de956bb6dabdad5452f65743277"
     },
     {
       "path": "apps/operator-backend/src/brains/codex_permission_summary.ts",
@@ -1860,7 +1912,7 @@
     },
     {
       "path": "apps/operator-backend/src/brains/conversation_intake_model.ts",
-      "sha256": "sha256:0a9f613132aa28c9bc14dac4e5fb288d2deac4703524698655b8f7eebff16711"
+      "sha256": "sha256:a7d6e4f6d226843194c612c2b7fc43cf01a1ca5480bb6e9427618accd0d5eb20"
     },
     {
       "path": "apps/operator-backend/src/brains/conversation_work_profile.ts",
@@ -1879,6 +1931,10 @@
       "sha256": "sha256:98e164e6f3eed7af0c50f4d28ad1858ebb4a9beff9b96c4743df044a79a0e4d6"
     },
     {
+      "path": "apps/operator-backend/src/brains/electrical_placement_guidance.ts",
+      "sha256": "sha256:9d1cf6f26adacc2029f98beca80803aa8e7e95ed3219f69f51a9ff6dbd2712d3"
+    },
+    {
       "path": "apps/operator-backend/src/brains/execution_deadline_v2.ts",
       "sha256": "sha256:cf7904f478a3082a2e75f323fd1933497d223a4d53815b883a66cd32d11101fe"
     },
@@ -1892,7 +1948,7 @@
     },
     {
       "path": "apps/operator-backend/src/brains/openai_brain.ts",
-      "sha256": "sha256:16243d12c64e1a6fec96936fe6e1e0b74238166dd3911030595d6d71c21a41e6"
+      "sha256": "sha256:460ef1db554aef52e3aad00cd1bd6f4d45abeb9cb9eac245eb99e97ce692cccd"
     },
     {
       "path": "apps/operator-backend/src/brains/redline_fast_path_state.ts",
@@ -1932,7 +1988,7 @@
     },
     {
       "path": "apps/operator-backend/src/brains/work_continuation_guidance.ts",
-      "sha256": "sha256:fa45cc423f2d90ab8046202a3828ff280bb7803aa6c6f96dd0049c9c9ac48575"
+      "sha256": "sha256:cb6da7ebc7306e54038c3ee5f02463bf6468f7c49220a2789e5b33e73d880174"
     },
     {
       "path": "apps/operator-backend/src/brains/workbench_prompt_formatter.ts",
@@ -1964,7 +2020,7 @@
     },
     {
       "path": "apps/operator-backend/src/capabilities/epic_0437_source_provenance.ts",
-      "sha256": "sha256:66bc62033a91e4c34ebfd742956672f63d8499f80addbd7b16d62bdd62449d95"
+      "sha256": "sha256:9c39049e22611ce77f707557e881779d6534b4fa6f966eaf21cad2ddda925977"
     },
     {
       "path": "apps/operator-backend/src/capabilities/safe_read_attestation_authority.ts",
@@ -1972,7 +2028,7 @@
     },
     {
       "path": "apps/operator-backend/src/capabilities/safe_read_capability.ts",
-      "sha256": "sha256:2154ef7ae2a36f97d50a4d0c78ad672e4c450521fbb73bd51a4c581b56daea26"
+      "sha256": "sha256:60b13dec7e827526f40055e4ccd25adfbc000350da20c624ffedbe4a9b34bb21"
     },
     {
       "path": "apps/operator-backend/src/capabilities/sidecar_agent_profile.ts",
@@ -1996,12 +2052,72 @@
       "normalization": "epic-0437-generated-policy-anchor-masked.v1"
     },
     {
+      "path": "apps/operator-backend/src/clinical_call/aperture.ts",
+      "sha256": "sha256:d35d280311dbe1e3da641b76052c70360297982a449be68191b6545a704d2b77"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/backing.ts",
+      "sha256": "sha256:c4e1edf59f7b43e7e82175a2ff94e16000fdaabaf4d34cfa0f60352493216365"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/ceiling.ts",
+      "sha256": "sha256:a7132ae7ec8559b2632fa243e6dae88b1e5c41032a07dc6dc7a52dea95de35e9"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/common.ts",
+      "sha256": "sha256:2020b8478d2e86026be73736cc9881c97e95462dcf67952eae6ed1b029b5c8af"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/entry.ts",
+      "sha256": "sha256:cfa735cf302ecf18ef5ae1bfd677d74fd8e67b62892847be8d2da74d1938293a"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/fit.ts",
+      "sha256": "sha256:21e2ccaa11f4a6bc02ddd039bc01e30b8ae3e4ca7ac44ae259464e60f54a8e8b"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/functions.ts",
+      "sha256": "sha256:04646782f3ad79c4511784923fee709915422580ac77240de62f7dfcdbe18397"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/index.ts",
+      "sha256": "sha256:c462fc9d3069e6c19c6dc8fdc9a7551d1cd0d27b825bdb9e85fde76165fec4d5"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/inventory.ts",
+      "sha256": "sha256:b37331e8ce1f281b7741e4604143cee50ee6aaf4b57719edef2621215d318c4c"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/plan.ts",
+      "sha256": "sha256:114bbc2f5879031ea5e4cc844383fbbc1d3dd5f5fa09425fe9d1361b96f72906"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/pull.ts",
+      "sha256": "sha256:d757f56abfbf505c2c2d56fa6819e57adabd98cd7aa53a9d22f345d94ff7440e"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/route.ts",
+      "sha256": "sha256:105dc8b32478a7aae413119075294c8084e5875eb19593c6527758e194f099a5"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/side.ts",
+      "sha256": "sha256:8127ac3200466be45ad7fbecea6851ecdfa9980ff0fc3543665c44cee1354d0c"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/wet_axes.ts",
+      "sha256": "sha256:1fb267183756626a17002ca949001220ca770b0a0e4aac5672e5e51f150bbff6"
+    },
+    {
+      "path": "apps/operator-backend/src/clinical_call/wet_limit.ts",
+      "sha256": "sha256:d71a8f4dc67811dcb37a1855733e5a6ced2545322fac6d0f4e5d6151f606a169"
+    },
+    {
       "path": "apps/operator-backend/src/codex/active_turns.ts",
       "sha256": "sha256:299d898989d5235d48c8974138585c99388d663eec13c775f18d8b01c05b92da"
     },
     {
       "path": "apps/operator-backend/src/codex/app_server.ts",
-      "sha256": "sha256:4ff62c8330eba94e81d2fa71bb1aa0d5634d0229778646979d8525fe4eed99f0"
+      "sha256": "sha256:3b83f714aace40889111d898ef963492f25fb48287ba2befe12187819902f6da"
     },
     {
       "path": "apps/operator-backend/src/codex/app_server_compatibility.ts",
@@ -2029,7 +2145,7 @@
     },
     {
       "path": "apps/operator-backend/src/codex/config.ts",
-      "sha256": "sha256:d68d9af19ff779a6ac8284a5f26f4751bcb3ca09e8da72c9f429d041b63839ac"
+      "sha256": "sha256:d5b327f6c9dc373b167e776a5c5721fe111a7ae5caf4f6e84bac086c137a8bea"
     },
     {
       "path": "apps/operator-backend/src/codex/conversation_turn.ts",
@@ -2965,7 +3081,7 @@
     },
     {
       "path": "apps/operator-backend/src/codex/mcp_tool_runtime.ts",
-      "sha256": "sha256:9531d54001c26680de2e29d2119b9e5ba8ceaef37c49ec4fe09f32c620c31235"
+      "sha256": "sha256:b8d5a3ed2de93eaca24f8ad99ae47d385ed47f80dff440499079b2ac38e092d8"
     },
     {
       "path": "apps/operator-backend/src/codex/operator_backend_auth_lease.ts",
@@ -2973,7 +3089,7 @@
     },
     {
       "path": "apps/operator-backend/src/codex/profile_environment.ts",
-      "sha256": "sha256:3e6e9d1f3e67b33fbe0d756dc2427de90c9cfe706dda503c27bef7fdf090477d"
+      "sha256": "sha256:c8d866cfb5f15119550c16b7285026b26187d42509cde14037e497489455a256"
     },
     {
       "path": "apps/operator-backend/src/codex/research_config.ts",
@@ -3025,7 +3141,7 @@
     },
     {
       "path": "apps/operator-backend/src/conversation_intake.ts",
-      "sha256": "sha256:ad3913140f6360de011b6b046ed64673ed7c336a1a79f75f85247af656b96847"
+      "sha256": "sha256:2d134a148728fc470b27214fcbac66f5bccfa87cac4b789e114c405db561e763"
     },
     {
       "path": "apps/operator-backend/src/conversation_intake_http.ts",
@@ -3072,12 +3188,168 @@
       "sha256": "sha256:092b1619cf4f6d3a52ade121b4ce3ff92fc85c4f1c19bd4982f2915839fc0f13"
     },
     {
+      "path": "apps/operator-backend/src/design/access_input.ts",
+      "sha256": "sha256:197faeda10b8e8a5913ca838d159f55f9ae56d37bfe0918386d48a5d6c7b976e"
+    },
+    {
+      "path": "apps/operator-backend/src/design/access_survey.ts",
+      "sha256": "sha256:fd055eb2ea92a33da9c9cabbaf99d52ebff1c55b2162c67613d590be35e742cd"
+    },
+    {
+      "path": "apps/operator-backend/src/design/air_floor.ts",
+      "sha256": "sha256:65aa02d3707db132431d485977550b0f107b1d40c9331129d902209d7c387712"
+    },
+    {
+      "path": "apps/operator-backend/src/design/air_input.ts",
+      "sha256": "sha256:d46ab7cf0d5f9520b9e592f4b912d0eaf68c6a31b4c94091519d1fc78b4abbcf"
+    },
+    {
+      "path": "apps/operator-backend/src/design/air_survey.ts",
+      "sha256": "sha256:dc51f549e3c0bddb34c04d3edb48537973d210ee0f9604d37658418db9e7d4af"
+    },
+    {
+      "path": "apps/operator-backend/src/design/call_entries.ts",
+      "sha256": "sha256:361f6b60d5dca30f33fbca02066fc34298f7d8f4042d85cd84e637444b5f4dd6"
+    },
+    {
+      "path": "apps/operator-backend/src/design/call_groups.ts",
+      "sha256": "sha256:3efa562469e49210f976be83a2a58e808cf66a8e17b6711c29fc678867f6c153"
+    },
+    {
+      "path": "apps/operator-backend/src/design/ceiling_input.ts",
+      "sha256": "sha256:70e6bc6479f85ed7189789a43a2aac74a4f5ab90cbb64458e443256ca9e1658b"
+    },
+    {
+      "path": "apps/operator-backend/src/design/ceiling_survey.ts",
+      "sha256": "sha256:948d4ec71e02b76a5155c33659372eec58c90c90a7fb19f3a01b300d916392e8"
+    },
+    {
+      "path": "apps/operator-backend/src/design/coil_input.ts",
+      "sha256": "sha256:cf994e0c1e664916b843c15c59bb7a9f963a6cea082670f0ec648ad39bfc4e3d"
+    },
+    {
+      "path": "apps/operator-backend/src/design/coil_survey.ts",
+      "sha256": "sha256:53d9505fa38f359daba4f5ad07f698e4ad44c012a69311475ac37b90bcd80fde"
+    },
+    {
+      "path": "apps/operator-backend/src/design/connector_input.ts",
+      "sha256": "sha256:0b6de247367237581fb963fb23e4c321930453bfba691ddabb4872b076dc4ec3"
+    },
+    {
+      "path": "apps/operator-backend/src/design/connector_survey.ts",
+      "sha256": "sha256:63571302222645c831395e335e318f7c4534e0fed6739e710bc63c1f619b9d2a"
+    },
+    {
+      "path": "apps/operator-backend/src/design/control_input.ts",
+      "sha256": "sha256:0e655497d80aa2c6acdc6786c1cfa7ee0985e4ceb6838e0c55b678963a0e24ef"
+    },
+    {
+      "path": "apps/operator-backend/src/design/control_survey.ts",
+      "sha256": "sha256:71b914b657c990a08c9a38f4ca09ac8846302666bfd60ea6ed9443db20630e3b"
+    },
+    {
+      "path": "apps/operator-backend/src/design/device_scope.ts",
+      "sha256": "sha256:8845b7a71fd4c1ada610151d9be85d360f1425716491d00b14c2164ff073c1bd"
+    },
+    {
+      "path": "apps/operator-backend/src/design/display.ts",
+      "sha256": "sha256:95ef28c6ae0c92bd634bb34261a5344ff42628386171fbebce3e5664e38f407b"
+    },
+    {
+      "path": "apps/operator-backend/src/design/drop_input.ts",
+      "sha256": "sha256:84b22232faa40fcbfec9b0da0f5bb39f7bdf5b2b514552dfb65ec61b39df29eb"
+    },
+    {
+      "path": "apps/operator-backend/src/design/envelope_input.ts",
+      "sha256": "sha256:5d5a36257ed9f1fc1754d51f640532d74a54da6569f7bff39ceca571c4573d4f"
+    },
+    {
+      "path": "apps/operator-backend/src/design/facade.ts",
+      "sha256": "sha256:f22b7584f2c7d44114a6b9cae3aa493f421ab182222a57350c1eda8f4e424ddf"
+    },
+    {
+      "path": "apps/operator-backend/src/design/inline_geometry.ts",
+      "sha256": "sha256:ff87cf79ac92ffcb4e6cf6d90156513309ed574240b77c5a8a66d0a86e45a284"
+    },
+    {
+      "path": "apps/operator-backend/src/design/inline_survey.ts",
+      "sha256": "sha256:07f57805b74018d4ab84ec01bb2af29371953c16fa30173554325653a761c2b0"
+    },
+    {
+      "path": "apps/operator-backend/src/design/light_input.ts",
+      "sha256": "sha256:f5ed64ad8718942f02a579d43634e26fb97b14edd3de12e11df6688771385fea"
+    },
+    {
+      "path": "apps/operator-backend/src/design/light_survey.ts",
+      "sha256": "sha256:6e7becb0c7301d2b217059879aeda62999d4b3f0b7c527a79e9d01eb96da5bc7"
+    },
+    {
+      "path": "apps/operator-backend/src/design/light_web.ts",
+      "sha256": "sha256:a9d10bda6bd25dc456b4527ab987e059d87e905be9a2550990886c3480ff8f81"
+    },
+    {
+      "path": "apps/operator-backend/src/design/measurements.ts",
+      "sha256": "sha256:79ccc02a734c7880d0573196c38f1b260ca066a8dbdf46d9c54ee1436b1e0be7"
+    },
+    {
+      "path": "apps/operator-backend/src/design/mount_face.ts",
+      "sha256": "sha256:9c6e1aed99860f459c5bf88cf296c3e572a3d1ec0afdbf672d6c4c13832a54c7"
+    },
+    {
+      "path": "apps/operator-backend/src/design/mount_options.ts",
+      "sha256": "sha256:eac2c04647fbe1df6b6e3d185c9df5df964ac03e9f25e413369621d9b774fdff"
+    },
+    {
+      "path": "apps/operator-backend/src/design/panel_faces.ts",
+      "sha256": "sha256:70a964850b7ed63de401939c0046eee2bb69f1ebc70a86b14e22283ab42743fc"
+    },
+    {
+      "path": "apps/operator-backend/src/design/pipe_input.ts",
+      "sha256": "sha256:8b126869e8b5cfc1b0c4b7c0e937d277e3b3d9dace489aa2cba8053431db0d25"
+    },
+    {
+      "path": "apps/operator-backend/src/design/pipe_survey.ts",
+      "sha256": "sha256:97a4c0929f0f64b710c8cf793fa73fb1cdea6b1e3a1267ef93965da58eb5bbc9"
+    },
+    {
+      "path": "apps/operator-backend/src/design/round_profile.ts",
+      "sha256": "sha256:f798b6b3ba45bea5ead79f0b8003eefb7e33e764fa019134710ae7972da6f4f6"
+    },
+    {
+      "path": "apps/operator-backend/src/design/sight_input.ts",
+      "sha256": "sha256:d349259dbd5a5069094c3a5e9f372f699c8517cbf61dcc65c39c71d41dfd2bc1"
+    },
+    {
+      "path": "apps/operator-backend/src/design/sight_survey.ts",
+      "sha256": "sha256:875366351be77dee84e645a18687f5aa0faa69c40d25cd8e7d09cc7dda9a788c"
+    },
+    {
+      "path": "apps/operator-backend/src/design/solid_scope.ts",
+      "sha256": "sha256:e5d1c437513d446d0bff3652f3aa4d1d2ce177a6cfd1ee87a6461d7064ba5d4c"
+    },
+    {
+      "path": "apps/operator-backend/src/design/space_input.ts",
+      "sha256": "sha256:9c7b35530448e6474599683d9591e3c21c1478f31be8051420fef82f7f33e444"
+    },
+    {
+      "path": "apps/operator-backend/src/design/study.ts",
+      "sha256": "sha256:fef7e0d817990f55218cad9044f0eac3ef5ff8f8c6c9f020b39e87941478406c"
+    },
+    {
+      "path": "apps/operator-backend/src/design/suite.ts",
+      "sha256": "sha256:62bda28febd1a02f5ac57aac1964dbe1a82e6f3ef0c43d3d14c35cbeaa1ae03f"
+    },
+    {
+      "path": "apps/operator-backend/src/design/survey.ts",
+      "sha256": "sha256:2e7f66983b04249102ac2438bcd764128622b58fe4198604210d795bcf520c18"
+    },
+    {
       "path": "apps/operator-backend/src/desktop_assignment_feedback.ts",
-      "sha256": "sha256:ff51209d04501900a44292ec4bdf60bd8aaf5151e92fd5593bea96abf72a1d8c"
+      "sha256": "sha256:20a12beb495f641a3281555f0443fecb51a540eabe94ce1d344fbeec70f86c53"
     },
     {
       "path": "apps/operator-backend/src/desktop_computer.ts",
-      "sha256": "sha256:04b05207e319cd48de851e9e24e4405411059547b60f18efe8a8d5bcbda21119"
+      "sha256": "sha256:300c14efa7df2cf7f75539a6f26541075763f77ee136cb62673b6fb2c14f7b9d"
     },
     {
       "path": "apps/operator-backend/src/desktop_image_delivery.ts",
@@ -3089,11 +3361,11 @@
     },
     {
       "path": "apps/operator-backend/src/desktop_prompt_cache.ts",
-      "sha256": "sha256:91d3d0cc652bc935e94290b62e9f3b12613a1382a675303fe229acb11d16565d"
+      "sha256": "sha256:243e21e24484f8f2f8927181851711c60df2f59acb9be7ba9acb04b16dbf7640"
     },
     {
       "path": "apps/operator-backend/src/desktop_response_store.ts",
-      "sha256": "sha256:3fbe8185ea9ce38070f692bc676d398a11325e5559573bd5df339833ab3bd5b6"
+      "sha256": "sha256:fa5c1fcf1db1eb796d2b7cbda224fce276dca1d9de6c83dd85c55dd6d39d82f7"
     },
     {
       "path": "apps/operator-backend/src/deterministic/aec_level_identity.ts",
@@ -3389,7 +3661,7 @@
     },
     {
       "path": "apps/operator-backend/src/dynamic_runtime/durable_replay.ts",
-      "sha256": "sha256:cd70ae3b58afc7fc79f81aac2413bdf5b7180f81120e674353ddc6c5bfb2cc19"
+      "sha256": "sha256:0b2060e6da2a82f7f347e50f211f09bc58f674e9ee8f5fd251af50b2f1354b6d"
     },
     {
       "path": "apps/operator-backend/src/dynamic_runtime/file_capability_authority.ts",
@@ -3430,6 +3702,166 @@
     {
       "path": "apps/operator-backend/src/environment_profile.ts",
       "sha256": "sha256:f4b7a6122bdc0f99a82bf011b2c56cc67b40b200dfc79fcc22fb02f293501862"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/analyze_power.ts",
+      "sha256": "sha256:50f3cf720e19b95b28df2dc76143962b4468394fa43cd0c83e1c634b495c6e73"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/appliance_service.ts",
+      "sha256": "sha256:c37227fbf48a4d0fac5ddc19febc774e3df238c267cbd02eb4b43a74c02762cd"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/assembly_outlets.ts",
+      "sha256": "sha256:a3bc457a5e240467d7f21eb2a322983a520d4ef3020d682398e51a9ae1d462e7"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/casework_channel.ts",
+      "sha256": "sha256:b57786ea9d08a97121f31d0165be3018bd57768f9a49b86b4ee993d67c06de26"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/ceiling_support.ts",
+      "sha256": "sha256:b6b1997a090f35b64a2ec40dd6ffbcf11d42cde5126f4acea8b1ff10ca633e0a"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/circulation_access.ts",
+      "sha256": "sha256:9c8df287c9374ab3bca283cfa17aa020e1418f8d81f10ad82c4c2df0722f3e32"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/corridor.ts",
+      "sha256": "sha256:d13e9d5ec910d840e644fd0fbb54842fab9d89fba67a1016f8174231302342f9"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/corridor_grid.ts",
+      "sha256": "sha256:e5695c3b71755f8a36a900f3ed26491a9e09c344a994a4b8b6800e623dfdba45"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/corridor_layout.ts",
+      "sha256": "sha256:b17dd87f2c14eded0f827a0771884ec4682b46146db582549d636b2b337f96bf"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/fire_alarm.ts",
+      "sha256": "sha256:6cb15cdef63025d2321484c342ed587ca3ab1c2377b2598043bd7398908081bf"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/fire_alarm_layout.ts",
+      "sha256": "sha256:f1c78d6730f994c3f7b12bf1bf61f0287bae9fc022629d843e141030ed9588ce"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/general_power.ts",
+      "sha256": "sha256:33bf5017206865f366b9fe61763cc8531a40d36286d6930816657f00a3785b1e"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/headwall_elevation.ts",
+      "sha256": "sha256:30d28fe197b23e229f34bd960f0bc52ca9f90b2eaf10467e45d7c791a006ff89"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/height_bracket.ts",
+      "sha256": "sha256:e5a6410fdf4a083f9c4a03be1e271f30e0b044e583b9bb903f146bd5dc4ac963"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/hospital_rooms.ts",
+      "sha256": "sha256:144269cb09ce1ef816e771bd41cde91289420e744068c7db14955250133605e2"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/inventory.ts",
+      "sha256": "sha256:ced765f2548a0adb1ae9b380f6b060ca4d52570d4ef9092fbcc1adb24ee4d92a"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/notification_inventory.ts",
+      "sha256": "sha256:b36eca8c39cf0a2cf4d5594f472cb4259bfa52de9cbb47ef9a85ae423b976f36"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/overhead_service.ts",
+      "sha256": "sha256:91ac526aed9982764bf35422dc9b33f43af25d7e52f61c176ae81c981fdb282a"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/paired_storage.ts",
+      "sha256": "sha256:ca77e95e64238347b1f0f22886924a5cd03c58fa92e0528880aa5b8ed3ad8888"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/pdf_schedule.ts",
+      "sha256": "sha256:ceca092d89ff7fe3ac7189d3ee01926008dc493ee460d8be307d12921c5c90a2"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/plate_convention.ts",
+      "sha256": "sha256:e7f279adc3f8a404a8f04a260b66572e7bfc167bbf26f4667a5e54d524c27458"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/power_connection.ts",
+      "sha256": "sha256:842d1b4d1ccb16c2164db380678b205510ec81921a274673f32af5de37b6b03f"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/power_scope.ts",
+      "sha256": "sha256:942d84aafd0fc529a07c8a03e83d094500e256d4ce3b96f6807b4aab57193490"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/power_studies.ts",
+      "sha256": "sha256:ff3734e889ba46633184f103c9aa7d7ca118da4bdbf4694a52c672a8d7d59770"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/power_survey.ts",
+      "sha256": "sha256:07ff187354d878702d4972ff4a1ea8c30d2882adcc5eba1375616ebe9861418f"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/printed_connections.ts",
+      "sha256": "sha256:a1cac0ae63efd855cfeb104d6283de6e455165c6327fac4d20cdcf6608c8df46"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/rack_service.ts",
+      "sha256": "sha256:e247e9555f376d52bfe2b2721400ecd8ddc2fa2520a9cf246644c4462f929881"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/room_access.ts",
+      "sha256": "sha256:5a36854c433cfaa5945482ba158f509242b5a2112253a04e0cfcd7b16e60fb2e"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/schedule.ts",
+      "sha256": "sha256:cf11cab2c7a6fb6fcc774d70e5a3f8faa3c57eccdfcf11bbba226bd10f6124d0"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/seating_access.ts",
+      "sha256": "sha256:2301e9ad06afdbd00371cc5a0972bfe87a7bce399182803a097d630c0b170573"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/stacked_outlets.ts",
+      "sha256": "sha256:9e8b5bbb5190bca9d9f3c8034b22849e52ddb18beb81a4decf4d735e0e51523c"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/station_alignment.ts",
+      "sha256": "sha256:62470d4bd1e8263b1177c1a2468ab73d7a89caff16d6abd05b47a267d37ec7c7"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/station_capacity.ts",
+      "sha256": "sha256:85c177fad5c526df0cb93b1586fce00f7020e4c7a2858ccbca7141d26484e584"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/station_inventory.ts",
+      "sha256": "sha256:a18c619ef26639f24c3c3c47b704146e8326350fd153b51349c7597b9034ecd2"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/storage_frontage.ts",
+      "sha256": "sha256:b8490df5ef3f27a87975915c0438f7245590e3487b96e96ac2c7b3cb448ce25d"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/strobe.ts",
+      "sha256": "sha256:d29a09c90368e763e3b4d3f7cd1e9a05cc8435d5735c1fe230b9ce3b57689d73"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/support_program.ts",
+      "sha256": "sha256:ba5c0e711a0f641b11413c2ee90aba8f609b22e0c1f5ceeea73c8f5fdfd64952"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/supported_span.ts",
+      "sha256": "sha256:24df8c84fc1b8f0c54d911bcbda35fc2d53dbfcfc63ec139d8b17302f17ed5c9"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/utility_evidence.ts",
+      "sha256": "sha256:0bafa83d6636ce8e3dad96be004f85d75c941b3533334851d13cc6796d02e494"
+    },
+    {
+      "path": "apps/operator-backend/src/equipment/worktop_paths.ts",
+      "sha256": "sha256:7fd2b2a7cbb330f78efce69397aef3cef4ad1d0f85aacf31617cd28ec7fe2a3c"
     },
     {
       "path": "apps/operator-backend/src/evidence/connector_graph_projection.ts",
@@ -3853,7 +4285,7 @@
     },
     {
       "path": "apps/operator-backend/src/feedback/dev_autofix.ts",
-      "sha256": "sha256:fe5182dd7d21bc7e95f74a3c9c1a68d2c1b264668d611c347879e7ba87577049"
+      "sha256": "sha256:233dfa005b426ac7fcc717465ff91dd9da745f8c77e400842a672c38685582ba"
     },
     {
       "path": "apps/operator-backend/src/feedback/dev_handoff.ts",
@@ -3949,7 +4381,7 @@
     },
     {
       "path": "apps/operator-backend/src/improvement/job_store.ts",
-      "sha256": "sha256:e13e7594d530e15598d93a8c395c4332226a4cd635df150fa38405a5a13aa807"
+      "sha256": "sha256:48d00c4e3b90efad971f1df149fb2b379224fa2654501723319d68fc764e7bab"
     },
     {
       "path": "apps/operator-backend/src/improvement/job_worker.ts",
@@ -3988,6 +4420,38 @@
       "sha256": "sha256:b2920c2cd16eab2420afb4839b653f02b483beffd8764be55c360e968733e874"
     },
     {
+      "path": "apps/operator-backend/src/isolation/drops.ts",
+      "sha256": "sha256:cefadfb886373f32397175a50fa83e21e9852edbf6c52d28a36da264a6233538"
+    },
+    {
+      "path": "apps/operator-backend/src/isolation/endpoints.ts",
+      "sha256": "sha256:f9e2015b1e42e2e98c0f62e0c158411e3361bd5b7a5499e909d4f1ccca0ae1aa"
+    },
+    {
+      "path": "apps/operator-backend/src/isolation/functions.ts",
+      "sha256": "sha256:4f0fc68ccf097a8c006ca2b10d1df7737903041810e9d61548933688df24ddc1"
+    },
+    {
+      "path": "apps/operator-backend/src/isolation/index.ts",
+      "sha256": "sha256:d6eb536b23e05e0c5ed739bfc6f18a053dbf55e678a56695e7041ccca8a0788a"
+    },
+    {
+      "path": "apps/operator-backend/src/isolation/network.ts",
+      "sha256": "sha256:8ae6bc51ca0c6df650cb7560a08762d64ea74612a85ed93ba916792f575927bc"
+    },
+    {
+      "path": "apps/operator-backend/src/isolation/offsets.ts",
+      "sha256": "sha256:edfff52863b94c4c7a529d6c67bbbefa368acd057e4bf1b759dd471d58991b85"
+    },
+    {
+      "path": "apps/operator-backend/src/isolation/schema.ts",
+      "sha256": "sha256:323eceb5574a3fd697809560b80889bf8bb246ed145c69c034d8033d79e560bd"
+    },
+    {
+      "path": "apps/operator-backend/src/isolation/selection.ts",
+      "sha256": "sha256:b6068895cd5414848bb7b919d65cd313208af3f99be6545b12b166ca264bf5cc"
+    },
+    {
       "path": "apps/operator-backend/src/knowledge_base/config.ts",
       "sha256": "sha256:4e053fa085cc87ab8dd6203f837191d67a7a0df4bca71b66dd66d9832de2200a"
     },
@@ -4005,7 +4469,15 @@
     },
     {
       "path": "apps/operator-backend/src/knowledge_base/store.ts",
-      "sha256": "sha256:cede2a765c841761708ed4635aaecc430821a81d23d776817293b37f05b53014"
+      "sha256": "sha256:619020e389372a20fb97231b2f05fa821c6a64231342b14c6fb7e1f9007a791a"
+    },
+    {
+      "path": "apps/operator-backend/src/lighting/index.ts",
+      "sha256": "sha256:19534b9a1ec67f459b3135a5131a67971d307c61fa83c1753ed27c972b45a532"
+    },
+    {
+      "path": "apps/operator-backend/src/lighting/web.ts",
+      "sha256": "sha256:4793b722bbd2794b39290268d2ba94311d2c9230ffb42ee4f05518db46201a1c"
     },
     {
       "path": "apps/operator-backend/src/memory/auto_turn_memory.ts",
@@ -4037,7 +4509,7 @@
     },
     {
       "path": "apps/operator-backend/src/memory/sqlite_store.ts",
-      "sha256": "sha256:0cefdd17dc21c514fd743fbb72b009f77135e3e4e127913272d90352afade9d1"
+      "sha256": "sha256:ea07a112c1d1dd7b91cbc7e1f05035fd4b8ef2f2b7b5edae6b2ffdf6fabfbdbc"
     },
     {
       "path": "apps/operator-backend/src/memory/task_memory_context.ts",
@@ -4058,6 +4530,10 @@
     {
       "path": "apps/operator-backend/src/openai_data_policy.ts",
       "sha256": "sha256:340deb0ffa1e49116bf9aebcbc984e65d646a5717b8cb8798cf18daa35b8b750"
+    },
+    {
+      "path": "apps/operator-backend/src/openai_response_text.ts",
+      "sha256": "sha256:44f7406fcf134cf4ecfa84cc2a0546ceccd410779fc550e3a206e1c1ce2c6925"
     },
     {
       "path": "apps/operator-backend/src/operator_backend_auth.ts",
@@ -4089,7 +4565,7 @@
     },
     {
       "path": "apps/operator-backend/src/pdf/drafting_vector_source.ts",
-      "sha256": "sha256:f2a0550a499e3a50bc3f8fef41a3f4bd5c914b03912a257ab62e507a5d48d33b"
+      "sha256": "sha256:bfc7207fd5bc6cc482aa1abe6ada4135afbdd97f6a84cc35b65d2fba266d1aa4"
     },
     {
       "path": "apps/operator-backend/src/pdf/pdfjs_node.ts",
@@ -4109,7 +4585,7 @@
     },
     {
       "path": "apps/operator-backend/src/provider_token_cost.ts",
-      "sha256": "sha256:3cd4fc7ae077d65982792ba03fe1c7b7d68e3553395afbbdc788007009b1ec67"
+      "sha256": "sha256:cbe9a7b0b418f2086f4242c15adb51f1ae117659f887a43368511a30201b60a4"
     },
     {
       "path": "apps/operator-backend/src/provider_turn_queue.ts",
@@ -4193,7 +4669,7 @@
     },
     {
       "path": "apps/operator-backend/src/redline/view_alignment.ts",
-      "sha256": "sha256:905a5330799335ca5e164fb617e96bbac8232b6b301a5d6f99bf015b6ce6678a"
+      "sha256": "sha256:65e30c07bb9ed72505074ee33477220283c19bf0cab7de79eb2a3005f690b7c6"
     },
     {
       "path": "apps/operator-backend/src/rename_staged_file.ts",
@@ -4233,11 +4709,11 @@
     },
     {
       "path": "apps/operator-backend/src/schedule_cell_update_intent.ts",
-      "sha256": "sha256:651ae8a06882fb40847c0c9201a60e0f4f48554232488cb8855e700080a18252"
+      "sha256": "sha256:f1af5fa3d6e8bf5e361fcc2afcb3a762d6bf9e7a157efe65cfbfd76c8d11c7e9"
     },
     {
       "path": "apps/operator-backend/src/schedule_value_replacement_intent.ts",
-      "sha256": "sha256:e273f1a2168aef6fecdd301b0289362ed4cdf9667bae367d60fdf073164d2374"
+      "sha256": "sha256:f7c553682667341a4ee55c93450f40c369d1560cb6fe99413540467f9db01922"
     },
     {
       "path": "apps/operator-backend/src/session_store.ts",
@@ -4269,7 +4745,7 @@
     },
     {
       "path": "apps/operator-backend/src/speed_config.ts",
-      "sha256": "sha256:7cfa0f64e7a71268f5257b8b63bf13e8f739b870a5b0cbd173680fa1716090c0"
+      "sha256": "sha256:610e1185b2444406a42b19f1f4601070b21dec643f97244f079553fd675c2792"
     },
     {
       "path": "apps/operator-backend/src/tasks/service.ts",
@@ -4297,7 +4773,7 @@
     },
     {
       "path": "apps/operator-backend/src/teammate_loop_runtime.ts",
-      "sha256": "sha256:f0b591db6b610e61c5cf0850e2223f26393be84045b3b68c056733c5ae6f6037"
+      "sha256": "sha256:eae5a4ee83bf2fc6af5c1bc705042a5346cf566345779b6208be4c312e872b2e"
     },
     {
       "path": "apps/operator-backend/src/teammate_mutation_intent_binding.ts",
@@ -4328,8 +4804,116 @@
       "sha256": "sha256:a94f922ac42bfb5ceadbb866c787a641efc1c6aab20a6c6177e83586078701a9"
     },
     {
+      "path": "apps/operator-backend/src/telecom/catalog.ts",
+      "sha256": "sha256:78a99155b0fc846cd8cddedfb2a5e757e747ba8bc39658d651004f18f70a5720"
+    },
+    {
+      "path": "apps/operator-backend/src/telecom/index.ts",
+      "sha256": "sha256:ef9d2990ad37e2eb87dc1fc4d666594f742ba5c47cbeaae1e0bcedb63ed2df69"
+    },
+    {
+      "path": "apps/operator-backend/src/telecom/inventory.ts",
+      "sha256": "sha256:4b1388cd6c98d4cabacfaa60755d9a1d9503b76a9ff78b64c59cd9b40d12495c"
+    },
+    {
+      "path": "apps/operator-backend/src/telecom/projection.ts",
+      "sha256": "sha256:b30649c7fd2f5759c2e5a6a61deca9bff82306eb68877265aff25accc525cdce"
+    },
+    {
+      "path": "apps/operator-backend/src/telecom/reconcile.ts",
+      "sha256": "sha256:89384132ac932e44582ddfd2aace8c5af426cd3a26ebf83be3922cfab303544e"
+    },
+    {
+      "path": "apps/operator-backend/src/telecom/rough_in.ts",
+      "sha256": "sha256:823692a261f0beb258fb0629561cb55fd5708bc97013bd29a0e8637467382278"
+    },
+    {
+      "path": "apps/operator-backend/src/telecom/station.ts",
+      "sha256": "sha256:b3f1027ede847f567873cac558dbeccc0fee4be937a62829feb6b7a40dcdccaf"
+    },
+    {
+      "path": "apps/operator-backend/src/telecom/transfer.ts",
+      "sha256": "sha256:dfbfe1974b0feb3234ac3439c19a454e0d1b0f32bc792fb323a815d2db5acdd6"
+    },
+    {
       "path": "apps/operator-backend/src/telemetry/issue_bundles.ts",
       "sha256": "sha256:f79ef7224cc24bd1b70a0e48753d9ad5194329f119675fd46ca223d33c1edbfe"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/components.ts",
+      "sha256": "sha256:f66957bcef558668c0d62dc965815dcd2e1276686e83074bb2e7fbeabeae6584"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/economy.ts",
+      "sha256": "sha256:d910da68872fe51ec46bff862df5a375caec6705f9d66554476cb338bd78df40"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/economy/basis.ts",
+      "sha256": "sha256:072c3711cd9cbb8441117752c691589f3c7908ec44b01647684723f4bc87ceb3"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/economy/screen.ts",
+      "sha256": "sha256:b552fdeca6165feee9cec5e3170621dcbf0ed9ebd697b91aaada0ee221a70a65"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/edge.ts",
+      "sha256": "sha256:e6e7ed3b493be482bbf69fa382b5638ac5f643e88fa6962b6f70c0c63de14fcc"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/geometry.ts",
+      "sha256": "sha256:3ddf48e0e3dfd4dd5891d55159ff8a9ae1c79b74eff09773fb0c1dc597d107f9"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/index.ts",
+      "sha256": "sha256:a29568088de83ee842a847d4d7243cfbc76ca7f431d4497fb4b578fb070dc327"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/landing.ts",
+      "sha256": "sha256:aeada487ce7b43d7545a6e5dcdcccb4372f1b60bbb07121c1c7edce04077773a"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/landing_route.ts",
+      "sha256": "sha256:a0084e305504d13fd1aa5b55b74110e5c7ea9d2b31036c084a19117657b716a9"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/layout.ts",
+      "sha256": "sha256:851944a803dea6f82876332f810286812ea2840129c04d82529556f1edd5e1a9"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/measured.ts",
+      "sha256": "sha256:3ab101f537406b715355ed23d87d0afb82749cf59794013d617b7e4023bc5f3f"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/output.ts",
+      "sha256": "sha256:bdc4a064aba9207221e2017a6b2cf73aee46b6232d6282293972a56a8be5cae6"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/pairing.ts",
+      "sha256": "sha256:681c209496e3f376154dcb39094a597809ac227ee8625df837582c9699b26378"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/review.ts",
+      "sha256": "sha256:d8fdd231a06f490bb2c979fb5709919ee30a5a6fe899b7c52586d4a833f9978c"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/review_join.ts",
+      "sha256": "sha256:f3c7b0582d1c30904cb7dc9ce06bd34ff5073825c3b042ac4289f302f2f7f462"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/schema.ts",
+      "sha256": "sha256:5fc613fd5e6dd39b94036f504c99761cdb2c000961746e442d37abed63e22030"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/trace.ts",
+      "sha256": "sha256:8d609226ea2190fcaa9d0c01ec50cf923df005d681ea591d9e483135c2b71627"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/use.ts",
+      "sha256": "sha256:ba6ada64193d5a273407c9bcc05e815e2abca4f771577f37b6dfefaf2721cecc"
+    },
+    {
+      "path": "apps/operator-backend/src/thermal/workpoint.ts",
+      "sha256": "sha256:cb6a1fb4cf286ad69ec502ad0a40101d4a21a14fcca9db981b00da1c5a70a91e"
     },
     {
       "path": "apps/operator-backend/src/tool_result_compaction.ts",
@@ -4365,7 +4949,7 @@
     },
     {
       "path": "apps/operator-backend/src/tools/certify_epic_0437_source.ts",
-      "sha256": "sha256:d514a645de179e020cccec14afa1cff575375bc4c8f8ac80ca1e2720e04e7fb2"
+      "sha256": "sha256:ff7985f1cc2d1b8afe7fbe9f145f62c8f3f26a1cb70f1d7288e0ab303d2781b7"
     },
     {
       "path": "apps/operator-backend/src/tools/check_skill_library_manifest.ts",
@@ -4453,7 +5037,7 @@
     },
     {
       "path": "apps/operator-backend/src/tools/run_report.ts",
-      "sha256": "sha256:0efcc1e99f438aeb586ef8ee575737d54c1d4e516b7bf53ef5ce9e20ff4f7d39"
+      "sha256": "sha256:3e662cf9ebb2f0bc2cbca073ad0b919fb9db34195d346e2d2f606f6ef49e02c3"
     },
     {
       "path": "apps/operator-backend/src/tools/scrub_human_prompts.ts",
@@ -4469,7 +5053,7 @@
     },
     {
       "path": "apps/operator-backend/src/tools/triage_issues.ts",
-      "sha256": "sha256:6e667754429f47c26c83058b19e4db490760389e9e4703e017e9c868bfc7e5c3"
+      "sha256": "sha256:d93131f2d31de807df716906618566d429bf8c9398bb315b26efd0b71c758ed4"
     },
     {
       "path": "apps/operator-backend/src/tools/upload_queue.ts",
@@ -5000,12 +5584,16 @@
       "sha256": "sha256:7ab8bb6485492314940f5f55985a135818afc4026c91f3efe4eb7a4272f8324f"
     },
     {
+      "path": "apps/operator-backend/test/access_survey.test.ts",
+      "sha256": "sha256:d6a45fc90816d4bdebdce9bcaa5ebc2c57b4b76d792f2537d2035b174fa2413b"
+    },
+    {
       "path": "apps/operator-backend/test/advisory_readback_guidance.test.ts",
       "sha256": "sha256:5b40a34b56cde97c3877b3114db9ea485239a1b8131b120774030a522a3b1d8e"
     },
     {
       "path": "apps/operator-backend/test/advisory_verification_policy.test.ts",
-      "sha256": "sha256:a14708e80cdc372ed637da3eedb2d3a1180bb25f4f7e08c575882d6b539e7915"
+      "sha256": "sha256:db11a6284a0d68b8cd1d954304d1ef2e5058c67dea8ba29ac6e7e411e1807640"
     },
     {
       "path": "apps/operator-backend/test/aec_intent_evidence.test.ts",
@@ -5068,8 +5656,24 @@
       "sha256": "sha256:da3c17cf1c7365c7890380786a7e20e8da15229b3eb2a5d419dad7818d313173"
     },
     {
+      "path": "apps/operator-backend/test/air_floor.test.ts",
+      "sha256": "sha256:920563f42c45a16f6e2371eeff524b8c5ca85eb82fb122b7a41405a0ec2425ea"
+    },
+    {
+      "path": "apps/operator-backend/test/air_survey.test.ts",
+      "sha256": "sha256:4a4b95635874a3e6f25abcaa1a2c44b08ed8d06e4256c756f83d3df2118ae43a"
+    },
+    {
       "path": "apps/operator-backend/test/allowlist.test.ts",
       "sha256": "sha256:8440d037b2acbd6531a52e077bcbdc032836dbd72f7381fba47c960c6c12a3f1"
+    },
+    {
+      "path": "apps/operator-backend/test/analyze_power.test.ts",
+      "sha256": "sha256:00a53967170823ad3bcffd0ebc8d30eaea04e87aa8a18a33d54dcdc74b1c34ce"
+    },
+    {
+      "path": "apps/operator-backend/test/appliance_service.test.ts",
+      "sha256": "sha256:caee2a358bd498b73af71dbca8cbdcd9f28194c6b0bdc2ecc003b5949da82ca8"
     },
     {
       "path": "apps/operator-backend/test/artifact_bus.test.ts",
@@ -5078,6 +5682,10 @@
     {
       "path": "apps/operator-backend/test/artifact_delivery_profile.test.ts",
       "sha256": "sha256:fdc99b0ff4b269d7bd10d3a63721f3d08bd6c296218d3de4af69dbdb6355701b"
+    },
+    {
+      "path": "apps/operator-backend/test/assembly_outlets.test.ts",
+      "sha256": "sha256:768c1631c50e519aea23d7a4df45bc5115f9ed0f2a888e93236fe32f1b3849c1"
     },
     {
       "path": "apps/operator-backend/test/assignment_async_settlement_barrier.test.ts",
@@ -5093,7 +5701,7 @@
     },
     {
       "path": "apps/operator-backend/test/assignment_budget_prompt.test.ts",
-      "sha256": "sha256:6c85b942f1910cd351f31edc9d4a012c1f24e0c4aaf5c59b1f81cfa52f6dc63f"
+      "sha256": "sha256:2647311b0b95fb0238d0c1e74bda478678192a531c7fe143a2f2b5f91f27c629"
     },
     {
       "path": "apps/operator-backend/test/assignment_committed_target_retry.test.ts",
@@ -5177,7 +5785,7 @@
     },
     {
       "path": "apps/operator-backend/test/assignment_kernel_v2_progress_controller.test.ts",
-      "sha256": "sha256:326af8b61becf8e3008290d5a50263cd7b3a9df579746d20d59700c718b23290"
+      "sha256": "sha256:3e8860d2e5e52805ca2cb9dc34800f06f88cb869616e7c7abec1640fab6aaaf0"
     },
     {
       "path": "apps/operator-backend/test/assignment_kernel_v2_provider_failure.test.ts",
@@ -5293,11 +5901,15 @@
     },
     {
       "path": "apps/operator-backend/test/attachments_extract.test.ts",
-      "sha256": "sha256:614f441616bddbb95eea78722716c2665f8403a93fe82e509a96552652ae03b1"
+      "sha256": "sha256:980e0dd125c4c0649b9be313867330c2c74bfd0ef42a8c3fe737a137c1ad7c33"
     },
     {
       "path": "apps/operator-backend/test/auto_turn_memory.test.ts",
       "sha256": "sha256:5cf23ebf7b2f0679a6a6124d9e5673b89cf55f075d829650df17c99381011087"
+    },
+    {
+      "path": "apps/operator-backend/test/balancing.test.ts",
+      "sha256": "sha256:aa3aa61306e45b6d5374512f2a4fc6d1f46dfa1c1fb3f06d8e17ad55c5ca6bb2"
     },
     {
       "path": "apps/operator-backend/test/benchmark_loaders.test.ts",
@@ -5344,6 +5956,26 @@
       "sha256": "sha256:67f5d63a0ea990840a72bd332e3c7cc402a28f86d3124e40b59d6c2c26f32bef"
     },
     {
+      "path": "apps/operator-backend/test/call_checked_center.test.ts",
+      "sha256": "sha256:4ce65fb4e62e8d6537cc949cb7f3226bd1fe565a17d85eed3fc7d19808822f32"
+    },
+    {
+      "path": "apps/operator-backend/test/call_curtain.test.ts",
+      "sha256": "sha256:14cf94c614dabfe4fba30f3dfcf668831f777666fcb6b568735333e454560c4f"
+    },
+    {
+      "path": "apps/operator-backend/test/call_functions.test.ts",
+      "sha256": "sha256:baa727231b4630c17bb261056d8cd53dd103ae23acce8031dc64208c64e8cccc"
+    },
+    {
+      "path": "apps/operator-backend/test/call_side.test.ts",
+      "sha256": "sha256:32e548058ba68ce74a334d89bca8ca5ce306bba4713e5c9ba4ce138318fbdcce"
+    },
+    {
+      "path": "apps/operator-backend/test/call_wet_axes.test.ts",
+      "sha256": "sha256:8c5f74dc3c60b582ed018ccfa970b670e84ab0392403999e42909fee0f680238"
+    },
+    {
       "path": "apps/operator-backend/test/candidate51_v2_session_receipt_coherence.test.ts",
       "sha256": "sha256:cc9360d2ab36029b2c953e763e554aca75f82841ed2d291ef5ff2d634b684b5d"
     },
@@ -5356,6 +5988,10 @@
       "sha256": "sha256:ccee9deee955783a0741d40a5ab1fbd3b3d65c8943f58d65a4ef8c70cf307020"
     },
     {
+      "path": "apps/operator-backend/test/casework_channel.test.ts",
+      "sha256": "sha256:b64ed5d2fee06e196a7143e1af34bf7b69ff8779dd2fdf0b4a6d9b5d4346ddd6"
+    },
+    {
       "path": "apps/operator-backend/test/category_detail_override_v2.test.ts",
       "sha256": "sha256:a8cdb4e55f2b23759df5333588eb4160b165932d8b8dd08a2b15b041c7ab8169"
     },
@@ -5366,6 +6002,10 @@
     {
       "path": "apps/operator-backend/test/category_visibility_scope_v1.test.ts",
       "sha256": "sha256:3189f684f52a3dd6ec4e5c742836a78fbec4a554a40fe7136513c890acabf260"
+    },
+    {
+      "path": "apps/operator-backend/test/ceiling_support.test.ts",
+      "sha256": "sha256:2c9d1fedb15233b82cb0bf5165058fd29af1802a2273739120aeff460d33d523"
     },
     {
       "path": "apps/operator-backend/test/certified_sidecar_capability.test.ts",
@@ -5404,12 +6044,40 @@
       "sha256": "sha256:7604453bcdb5ae16403e649cd859a49b0116677294c24e1af7cd41831ffc4116"
     },
     {
+      "path": "apps/operator-backend/test/circulation_access.test.ts",
+      "sha256": "sha256:3c8e92bf35bd8ed291d36283df83b1bf5bb971887df83d6a3b1c60ca47d99d82"
+    },
+    {
+      "path": "apps/operator-backend/test/clinical_call.test.ts",
+      "sha256": "sha256:7964783ab9c871adc5fdf73feac8c9c5bf159264b69d116c4ec562e89cbd546c"
+    },
+    {
+      "path": "apps/operator-backend/test/clinical_call_aperture.test.ts",
+      "sha256": "sha256:2ae8f91ee94f51febca29c2be2a9e11ff32845028f2798b34e39334efe70d753"
+    },
+    {
+      "path": "apps/operator-backend/test/clinical_call_entry.test.ts",
+      "sha256": "sha256:c258b6bbcf57548ef7554f8c6263cf16c49a903acb70be261080634ea949d67a"
+    },
+    {
+      "path": "apps/operator-backend/test/clinical_call_isolation.test.ts",
+      "sha256": "sha256:67032ab6da3a0e7267830067ae08a55dd8d6cc0f207c8f813b0c378f7a6b05c8"
+    },
+    {
+      "path": "apps/operator-backend/test/clinical_call_side.test.ts",
+      "sha256": "sha256:7071625db7a9a5e245560c5ffce2e0e49decb32f14325a1d8e31a4ae16e98c2b"
+    },
+    {
+      "path": "apps/operator-backend/test/clinical_call_wet_limit.test.ts",
+      "sha256": "sha256:fcd5ac16f45ad0f504105cb9d7f955fb3cf8e34cbb538282c131b383f8bd58c3"
+    },
+    {
       "path": "apps/operator-backend/test/cloud_upload_config.test.ts",
       "sha256": "sha256:5059e7e2e53c1273fdc26cbc1125c1abf971986a7ebf8f96c3f1170a54e08da3"
     },
     {
       "path": "apps/operator-backend/test/codex_app_server_compatibility.test.ts",
-      "sha256": "sha256:4eaea57b87196c5f56f221717324533cdd6583f3d3beec02d628213fc3b598ba"
+      "sha256": "sha256:cd2009189e6d05a4cdc3c378ad65a56d761bad026834a46adab20132fce1e843"
     },
     {
       "path": "apps/operator-backend/test/codex_app_server_lifecycle.test.ts",
@@ -5656,6 +6324,14 @@
       "sha256": "sha256:622c7287e75dddf973461efca3af4ddc286ffc006c18f8820150f7ddde504d0c"
     },
     {
+      "path": "apps/operator-backend/test/corridor.test.ts",
+      "sha256": "sha256:67ed483d305e696b350f8a16c50dd8f6a4224f9b6d1c217fd2f1933ba6492ac1"
+    },
+    {
+      "path": "apps/operator-backend/test/corridor_layout.test.ts",
+      "sha256": "sha256:27c51909328078c8afb1a7d3ee06ba97f9ce4fcf04da1dd843aad006fa283748"
+    },
+    {
       "path": "apps/operator-backend/test/courier_saved_document_target.test.ts",
       "sha256": "sha256:7dfbd135c5bda0ae6d9e28dbdad8d371df933636d4dab709429975b57d56e5bd"
     },
@@ -5706,6 +6382,14 @@
     {
       "path": "apps/operator-backend/test/deleted_elements_runtime.test.ts",
       "sha256": "sha256:3895a7d71c0501b60a788a9c39fb1bd68430ac68d2398701bf7cd2246615ce22"
+    },
+    {
+      "path": "apps/operator-backend/test/design_study.test.ts",
+      "sha256": "sha256:6d4aa6b5502bae82e9ed5954d6152eed4dd29a4029eb3ab8f3d4f2dbb24315a8"
+    },
+    {
+      "path": "apps/operator-backend/test/design_survey.test.ts",
+      "sha256": "sha256:475493ced51dfbac705034fe60cfd087bb2c0ea1a848b8bcb1a496b683402254"
     },
     {
       "path": "apps/operator-backend/test/desktop_bounded_window.test.ts",
@@ -5781,7 +6465,7 @@
     },
     {
       "path": "apps/operator-backend/test/desktop_feedback_window.test.ts",
-      "sha256": "sha256:d191a01b7355aa4e138730324aa9f1142f890921e36ef67974bfa6ad7134f260"
+      "sha256": "sha256:883dca86b80b6430c1287461db7825436844991a58b2263bbf7d6e8a3f0cf44c"
     },
     {
       "path": "apps/operator-backend/test/desktop_helper_budget.test.ts",
@@ -5825,11 +6509,11 @@
     },
     {
       "path": "apps/operator-backend/test/desktop_prompt_cache.test.ts",
-      "sha256": "sha256:66f99f24801f3f89fd021ba0d4fa8116cdf2d20fb442678e4ab8eb4e85c3a8ab"
+      "sha256": "sha256:a0941ef4a7b78c08d425d52f8c7b3dbea735451f7dfbc88152426c13646916d8"
     },
     {
       "path": "apps/operator-backend/test/desktop_prompt_cache_transport.test.ts",
-      "sha256": "sha256:a518dbf66237ba0e74f90466f0eb081642b68946dfca06148f253e94873c6d8e"
+      "sha256": "sha256:e06246cb848becc61597eae53d836ddcdb5eeb616b3591eac0b02e913f17880c"
     },
     {
       "path": "apps/operator-backend/test/desktop_provider_diagnostic.test.ts",
@@ -5865,7 +6549,7 @@
     },
     {
       "path": "apps/operator-backend/test/desktop_visual_history.test.ts",
-      "sha256": "sha256:9d1a8f64041c57dcd37b13467d458060989972caec6f0380c9368372ed1da7b7"
+      "sha256": "sha256:6c68b8451de0953b45c806f382cabe0213daa0fa23a078c193c1cc31c663f5e9"
     },
     {
       "path": "apps/operator-backend/test/detailing_model_projection.test.ts",
@@ -5945,7 +6629,7 @@
     },
     {
       "path": "apps/operator-backend/test/drafting_vector_source.test.ts",
-      "sha256": "sha256:9d96c82108b01d4405fb8b8451b2b0f94bd12bd7ac47f7c997f362ea293e2b3f"
+      "sha256": "sha256:999d5120d975ba07e60fb2d649549070531bad9ef78fc15c3e648109c185e621"
     },
     {
       "path": "apps/operator-backend/test/drawing_observability.test.ts",
@@ -5998,6 +6682,10 @@
     {
       "path": "apps/operator-backend/test/epic0442_authenticated_campaign.test.ts",
       "sha256": "sha256:b9bbfae033f48a57c75370606438c2123192228e7c502c5e81118e47350806ed"
+    },
+    {
+      "path": "apps/operator-backend/test/equipment_inventory.test.ts",
+      "sha256": "sha256:c5f8b40021aef703823267da34948d9f1e37d7b2bcc4181c488da1b4ced3240f"
     },
     {
       "path": "apps/operator-backend/test/evidence_field_text_range.test.ts",
@@ -6418,6 +7106,14 @@
     {
       "path": "apps/operator-backend/test/feedback_task_binding.test.ts",
       "sha256": "sha256:43a07a8e0574b39c570411de180737f913618f32040203486f417346109d19be"
+    },
+    {
+      "path": "apps/operator-backend/test/fire_alarm.test.ts",
+      "sha256": "sha256:e232a073138e6a0d52761e7f749b4480284bf0aef076ba6423d3a1d2fa089730"
+    },
+    {
+      "path": "apps/operator-backend/test/fire_alarm_layout.test.ts",
+      "sha256": "sha256:f13ed09353fa77b760c4a6c50f2e44c160eae4c78bd172d1322dc1eb97c5cea2"
     },
     {
       "path": "apps/operator-backend/test/fixtures/air-device-parameter-apply.json",
@@ -7128,6 +7824,10 @@
       "sha256": "sha256:beba6eb68f42039c8677886899d3a106fe113622745fe888d0c821f230314951"
     },
     {
+      "path": "apps/operator-backend/test/general_power.test.ts",
+      "sha256": "sha256:64ffab2850d445bf687af0556580e6f76e5d629345550a9e22262a88117ae4a4"
+    },
+    {
       "path": "apps/operator-backend/test/general_revit_acceptance_review.test.ts",
       "sha256": "sha256:5dc0644617c90318c7261657d158b071d32fd872e3ef7c63e6db37e33c6f1443"
     },
@@ -7208,8 +7908,20 @@
       "sha256": "sha256:c2ffcf191146fb143d62abb7ca3d8c556ff13c349650ef2b7cf0edcd6eac7221"
     },
     {
+      "path": "apps/operator-backend/test/headwall_elevation.test.ts",
+      "sha256": "sha256:072924494b41a5e062dc0b9fec84080eff0c905a95e8246c99819bc278152b7e"
+    },
+    {
+      "path": "apps/operator-backend/test/height_bracket.test.ts",
+      "sha256": "sha256:a96b848e20cc4814c6e062e6976daa8dc349940fc7ff54afd727df94498b20de"
+    },
+    {
       "path": "apps/operator-backend/test/helpers/native_phase_filter_fixture.ts",
       "sha256": "sha256:7d851da87f0510f0b8195e92adb48bbe4c63fb51b5128175e5fdec9efa1c789e"
+    },
+    {
+      "path": "apps/operator-backend/test/hospital_rooms.test.ts",
+      "sha256": "sha256:54a6f1e8b85c850b2b24ec6bf6cc9cd2d64f01fe99dfcdc4dd701b3522edfe65"
     },
     {
       "path": "apps/operator-backend/test/http_json_compression.test.ts",
@@ -7272,6 +7984,10 @@
       "sha256": "sha256:f39e99eeff9066ea46c445eac444c004283ef35a18c29bd1ff9bf2b442715c59"
     },
     {
+      "path": "apps/operator-backend/test/inline_survey.test.ts",
+      "sha256": "sha256:09941a51fae745853edbb27dcbf89049d0368656d6c77132ab552ca629abe774"
+    },
+    {
       "path": "apps/operator-backend/test/input_result_freshness.test.ts",
       "sha256": "sha256:fad370c595e226977d5ca947862839559198968b58436bf5d888d3d4f567edd1"
     },
@@ -7282,6 +7998,10 @@
     {
       "path": "apps/operator-backend/test/inventory_scope_completion.test.ts",
       "sha256": "sha256:491aa024b4450eeedf5e744373efdeab3e3216d095a2ffbcab544e8bb39195ee"
+    },
+    {
+      "path": "apps/operator-backend/test/isolation.test.ts",
+      "sha256": "sha256:ec6a16919cce67dd446ad8162e8930fe40da476d0321d37b835e4c18b622dd0a"
     },
     {
       "path": "apps/operator-backend/test/isolation_lifecycle.test.ts",
@@ -7310,6 +8030,10 @@
     {
       "path": "apps/operator-backend/test/large_pdf_intake.test.ts",
       "sha256": "sha256:d29f04e3b9448162746a7b68b79e3a47c61d3fab60a64f35c49444d2a9e6a71d"
+    },
+    {
+      "path": "apps/operator-backend/test/lighting.test.ts",
+      "sha256": "sha256:f81ccfe4b899d8770dfef8e854d83bec382ef00926a9e8ef26950a1a6e8877ad"
     },
     {
       "path": "apps/operator-backend/test/linked_background_model_gate.test.ts",
@@ -7593,7 +8317,7 @@
     },
     {
       "path": "apps/operator-backend/test/native_program_discovery_progress.test.ts",
-      "sha256": "sha256:a76cd0e1cbb6ecb186a216650a6edc89f2e45fd0cada1822b8cf3d65c85c2146"
+      "sha256": "sha256:1927bcd5267354883dd600baa25b98b3b05285c192d90c6b63a3efe1e868a668"
     },
     {
       "path": "apps/operator-backend/test/native_program_effect_postcondition_v2.test.ts",
@@ -7638,6 +8362,10 @@
     {
       "path": "apps/operator-backend/test/new_document_handoff.test.ts",
       "sha256": "sha256:27a80f4702a301ef6adcaf8a66bc507b3da97f3bd4d78579861ec3863050e257"
+    },
+    {
+      "path": "apps/operator-backend/test/notification_inventory.test.ts",
+      "sha256": "sha256:298f11fce5627904e3501901e9b0260eb25776fba3770ffab296446bfc4d8dff"
     },
     {
       "path": "apps/operator-backend/test/observed_construction_pacing.test.ts",
@@ -7704,8 +8432,24 @@
       "sha256": "sha256:63513e5c153a927de1abcbd7998d1a82543a06b5a8c2806b035268902d9ecdac"
     },
     {
+      "path": "apps/operator-backend/test/openai_response_text.test.ts",
+      "sha256": "sha256:a82c9a154f65392b1f7c4a5915d2215eab4061db9179bddac052d09294688417"
+    },
+    {
       "path": "apps/operator-backend/test/operator_backend_auth_lease.test.ts",
       "sha256": "sha256:b3232358bfdeae551e89744173a89472856970183820d9f3da017b832f8d79cc"
+    },
+    {
+      "path": "apps/operator-backend/test/operator_reliability.test.ts",
+      "sha256": "sha256:985ee0c30b00c692630c4a764ae729df8b150e15cb7c529b23367ab5155f5cc0"
+    },
+    {
+      "path": "apps/operator-backend/test/overhead_service.test.ts",
+      "sha256": "sha256:a18b1f9044a613dd0c01e158b0c8622f7997cc369c40c803b49436c38facb868"
+    },
+    {
+      "path": "apps/operator-backend/test/paired_storage.test.ts",
+      "sha256": "sha256:057c48416b355d1f1508ef41ffd7a0b70e68539a1010a53b2c826220ce22bd9f"
     },
     {
       "path": "apps/operator-backend/test/panel_schedule_move_kernel_v2.test.ts",
@@ -7764,6 +8508,10 @@
       "sha256": "sha256:c84912896bbc379864fc3ae1003f8a85b64fa33309fb056a72c12f5be86bb2db"
     },
     {
+      "path": "apps/operator-backend/test/pdf_region_text.test.ts",
+      "sha256": "sha256:21f033e8cb95ea14eeeea5d02ea5b5ab32f8bd62b5551d9ca8432bdf49738593"
+    },
+    {
       "path": "apps/operator-backend/test/pdf_source_annotations.test.ts",
       "sha256": "sha256:192bf11838bcc0913e431c0ce776fd9dbea92cad7f9c9572d915d5c1a47aa8a6"
     },
@@ -7789,11 +8537,27 @@
     },
     {
       "path": "apps/operator-backend/test/pdfjs_standard_fonts.test.ts",
-      "sha256": "sha256:febdf3acd4b6caa6ed8ff69a31481d2faaa65c19f8ef8fcce930fdea04976aa5"
+      "sha256": "sha256:b0f6b58b6c642cd8163ba0bfa5ff0e5384dc9b4f09bd8a91075cb2d5277d810a"
     },
     {
       "path": "apps/operator-backend/test/pending_inspection_requirements.test.ts",
       "sha256": "sha256:3f245d417d6cb39fe26957f2ccde28b7a07276e9f658e4262cf3b5efe3468ddb"
+    },
+    {
+      "path": "apps/operator-backend/test/pipe_drops.test.ts",
+      "sha256": "sha256:f9c732e2907fec24a499cf71b30ede69d348365707e7dfba010b205376179bb6"
+    },
+    {
+      "path": "apps/operator-backend/test/pipe_endpoints.test.ts",
+      "sha256": "sha256:61cd8601c883652bab5de104b7b8f835ee6af06b9db1ed91abe641ace30ec19b"
+    },
+    {
+      "path": "apps/operator-backend/test/pipe_survey.test.ts",
+      "sha256": "sha256:ee9008d98781dd7ab2af27e4676c91066eb80dc2c0f0acf47a7f14094500553b"
+    },
+    {
+      "path": "apps/operator-backend/test/plate_convention.test.ts",
+      "sha256": "sha256:077b1ccb6b42ed4631d2bab094c97cf9a0d2813ac9282fdbae80f63356f24683"
     },
     {
       "path": "apps/operator-backend/test/polyline_duct_postcondition_v2.test.ts",
@@ -7812,8 +8576,20 @@
       "sha256": "sha256:47adb64fdba9a41b2a3a0a57c57e3608f3b83912eb29c98316acef29f27d50a6"
     },
     {
+      "path": "apps/operator-backend/test/power_batches.test.ts",
+      "sha256": "sha256:616101ebd67e6f85c16a97036c5211898f2978d2472eeccfedfbc5d11529f077"
+    },
+    {
+      "path": "apps/operator-backend/test/power_survey.test.ts",
+      "sha256": "sha256:16b8b77959ff35ef90eb3c2ae28366d8458459cc4d1c2592af249c9f531acc2a"
+    },
+    {
       "path": "apps/operator-backend/test/principal_runtime_security.test.ts",
       "sha256": "sha256:51b0ba74e6ce6687a014ab80f31c2d18ada53a2449e44bbc913f5c379db72c3b"
+    },
+    {
+      "path": "apps/operator-backend/test/printed_connections.test.ts",
+      "sha256": "sha256:97bdbf6c8d07c5c466e858a1d8a5240faf3012526899ae3b273763fab117d289"
     },
     {
       "path": "apps/operator-backend/test/prior_assignment_context.test.ts",
@@ -7845,7 +8621,7 @@
     },
     {
       "path": "apps/operator-backend/test/provider_token_cost.test.ts",
-      "sha256": "sha256:67bd2cf3d7ccf73ec230d9c5af38ce856e6680ab119bb076fd3278e8ae5189dd"
+      "sha256": "sha256:91abfb13362d55c2fc70561f9332672136db2d602ff7fbeb6e0d39afbc4e21ba"
     },
     {
       "path": "apps/operator-backend/test/provider_token_runway.test.ts",
@@ -7858,6 +8634,10 @@
     {
       "path": "apps/operator-backend/test/provider_usage_worker_identity_contract.test.ts",
       "sha256": "sha256:453c2fd1c72310470597c25c21f25932b18ecf45ee5f6113a28919b75f4dc883"
+    },
+    {
+      "path": "apps/operator-backend/test/rack_service.test.ts",
+      "sha256": "sha256:c441f456fe12a5074c6202c7d75bc9a416175c1e4865378ab108edb6814fa932"
     },
     {
       "path": "apps/operator-backend/test/raster_attachment_read.test.ts",
@@ -8084,6 +8864,10 @@
       "sha256": "sha256:6ed79bbe1a777d258a4fab6ed1804192de19876a4086ce3805a78549b996e317"
     },
     {
+      "path": "apps/operator-backend/test/room_access.test.ts",
+      "sha256": "sha256:2fa14aba70cfd4f3aa3d1832c660d103e4a4d57e365e22a24f5eafa21e47e780"
+    },
+    {
       "path": "apps/operator-backend/test/room_receptacle_analog.test.ts",
       "sha256": "sha256:33191ec2a8314ff190866473bf9b47866cbb20fc792a20069e489191eca1901f"
     },
@@ -8188,6 +8972,10 @@
       "sha256": "sha256:58faa34ceb2fc2a90971b404b30d49920c0ceb8e441f220329e4688a37f20970"
     },
     {
+      "path": "apps/operator-backend/test/seating_access.test.ts",
+      "sha256": "sha256:72aa8325ec23eddd930767987a5f5391084e00af16de70e46fab595cee9e9380"
+    },
+    {
       "path": "apps/operator-backend/test/semantic_operation_scope.test.ts",
       "sha256": "sha256:4788316f05dad6622a05498adbc1ad0145573f45827a7c3ed641dd853261f21b"
     },
@@ -8196,12 +8984,16 @@
       "sha256": "sha256:99cace8d2e995cb85ad336da379554f8bc11164906e7f934870f79344fb4c08c"
     },
     {
+      "path": "apps/operator-backend/test/service_access.test.ts",
+      "sha256": "sha256:0b7f7f6fffcfcf77d92f7d8ca0180d3fdb576277538f5bb39235668f7092c1a7"
+    },
+    {
       "path": "apps/operator-backend/test/session_creation_idempotency.test.ts",
       "sha256": "sha256:6358ed0810d3cbb54bb00997baca2487d610e3ba19c517f15f18674ef26dcd32"
     },
     {
       "path": "apps/operator-backend/test/session_history_recovery.test.ts",
-      "sha256": "sha256:641db9a27d3364337f18699c37ac472189da169eed00276e41bf5ef0594f503d"
+      "sha256": "sha256:95f462d5b4374464f83d3ec438c2966ec01ee795613d4212e0631fad9aaebf20"
     },
     {
       "path": "apps/operator-backend/test/sheet_candidate_classifier.test.ts",
@@ -8261,15 +9053,39 @@
     },
     {
       "path": "apps/operator-backend/test/speed_config.test.ts",
-      "sha256": "sha256:289d45a142d84ae658f7e649354e76159a431b5d65199d2385eb5e50598647f5"
+      "sha256": "sha256:5f758612557f37a78081991a02e97c3a527e42214d53ff2f3876b0a6496bc444"
     },
     {
       "path": "apps/operator-backend/test/sqlite_store.test.ts",
       "sha256": "sha256:f93b680614c854c970533f08fcbb36f1e3b1b104a385f4c5b4e887c001e35aac"
     },
     {
+      "path": "apps/operator-backend/test/stacked_outlets.test.ts",
+      "sha256": "sha256:cb6df0f4762b0fd78b297fc495c6553cf89eacff0ce1de6924f416bb05c08a02"
+    },
+    {
       "path": "apps/operator-backend/test/standalone_engineering.fixtures.ts",
       "sha256": "sha256:0bc6b6c0b633d2f5c9de5761ab624cf84d8c66aaf99113d701d4060fd23f5921"
+    },
+    {
+      "path": "apps/operator-backend/test/station_alignment.test.ts",
+      "sha256": "sha256:06370cc26e49d8607b12bbd608d51060c76339f291509d863b44cdf22d48e639"
+    },
+    {
+      "path": "apps/operator-backend/test/station_capacity.test.ts",
+      "sha256": "sha256:52358ea11e12b6a8b37adb57f7679289f235c9454c77130ca33acad2ecb21ba8"
+    },
+    {
+      "path": "apps/operator-backend/test/station_inventory.test.ts",
+      "sha256": "sha256:fbf29c1073db6d75cff205f535f1febd7f5b98c95f0ce76f402912b41c1e074b"
+    },
+    {
+      "path": "apps/operator-backend/test/storage_frontage.test.ts",
+      "sha256": "sha256:4d629777bdce705e890e2eb7c4e636989dd4fa7e3db57afb48ce9a346379dd54"
+    },
+    {
+      "path": "apps/operator-backend/test/strobe.test.ts",
+      "sha256": "sha256:e1d570c1dc1148ddf8c992ba5cfe8e46524b873ef56d2774e6fc302982dc420e"
     },
     {
       "path": "apps/operator-backend/test/structured_existing_conditions_interpretation.test.ts",
@@ -8278,6 +9094,14 @@
     {
       "path": "apps/operator-backend/test/structured_interpretation_tool.test.ts",
       "sha256": "sha256:6d800b75cf2a53d27f935ffe237d6d3383e32aec88362b665ea70f6c87422ce6"
+    },
+    {
+      "path": "apps/operator-backend/test/support_program.test.ts",
+      "sha256": "sha256:5fba15b8c6a141ba2946455ac762692a772e299af76204fe94499c8590b39f3a"
+    },
+    {
+      "path": "apps/operator-backend/test/supported_span.test.ts",
+      "sha256": "sha256:76621affb6a7b4ea8409475f28aa143a74f0ffbfe56ac6e6e5fa5741bba8ff40"
     },
     {
       "path": "apps/operator-backend/test/supported_tool_inventory.test.ts",
@@ -8294,6 +9118,10 @@
     {
       "path": "apps/operator-backend/test/tag_scope_readback_v1.test.ts",
       "sha256": "sha256:3c2817de5e79ab070657c181ca172157fdd9ac2898fd5f52b13215a66f265abc"
+    },
+    {
+      "path": "apps/operator-backend/test/task_contract.test.ts",
+      "sha256": "sha256:6947bc97e32c3cd925d028bb45c08bf9f9c3f753561fb4b7ffe7360f95a922fd"
     },
     {
       "path": "apps/operator-backend/test/task_memory_prompt.test.ts",
@@ -8368,6 +9196,30 @@
       "sha256": "sha256:172b6a7409e9c29c4e97cffa96e96e81df60597b67eb9cedd65769b110afa86b"
     },
     {
+      "path": "apps/operator-backend/test/telecom.test.ts",
+      "sha256": "sha256:5f855549cfdf056737e8cf1f8485542ff3bb04877f935c30b3ea25a6a1032e0d"
+    },
+    {
+      "path": "apps/operator-backend/test/telecom_catalog.test.ts",
+      "sha256": "sha256:b0b874c211e2aa9557e8313a2f02e3c2f8ca4bd471f7cd693fbcfed9cd57f058"
+    },
+    {
+      "path": "apps/operator-backend/test/telecom_display.test.ts",
+      "sha256": "sha256:196e1334902283ffac2c791b9675ee6a34a2254172c51015f78073926f66b640"
+    },
+    {
+      "path": "apps/operator-backend/test/telecom_handset.test.ts",
+      "sha256": "sha256:d96c6f2a2860397ba93e84f391e1435e08e481be2063cc022b0b456daacf4c69"
+    },
+    {
+      "path": "apps/operator-backend/test/telecom_projection.test.ts",
+      "sha256": "sha256:2ee10a9ace3fd729988b7119d90089bfba43d84fa7e2011a5e643c926906dace"
+    },
+    {
+      "path": "apps/operator-backend/test/telecom_seating.test.ts",
+      "sha256": "sha256:ac03063b25604a92031204ff0c2f010291a2878197304c1d7daf0d5139ce397c"
+    },
+    {
       "path": "apps/operator-backend/test/template_assignment_plan_v2.test.ts",
       "sha256": "sha256:f72157b1971b7545314cc502273eead8a429118af2a47ac871748f5d8e82c031"
     },
@@ -8381,7 +9233,7 @@
     },
     {
       "path": "apps/operator-backend/test/test_runner_isolation.test.ts",
-      "sha256": "sha256:2e140da6ee5bc2431299aafd48517d5e1630d3adf3ec93918d92c96fb09159d1"
+      "sha256": "sha256:88c619a656b59407ccd2338b41ae976843df371a14dbbe9bd4cc9c4ed04d0234"
     },
     {
       "path": "apps/operator-backend/test/text_anchor_move_postcondition_v2.test.ts",
@@ -8394,6 +9246,58 @@
     {
       "path": "apps/operator-backend/test/text_move_schedule_preservation.test.ts",
       "sha256": "sha256:0ffced139848e2bc1f259cec1f02f82449242f28837709906733119d6f431ffa"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal.test.ts",
+      "sha256": "sha256:d4e04e5a73853ddb03e16ea468ac46ed8932c749958784c448736633cdd24286"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_control_survey.test.ts",
+      "sha256": "sha256:278664a2400fd8021c7578ba41e9435454126138c7d38d31e2d3fa48a82539ff"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_economy.test.ts",
+      "sha256": "sha256:d9b03f22f20d209a6ce02d9151a0bdf98836d187b738ce270c1f624fbeaa2522"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_envelope.test.ts",
+      "sha256": "sha256:1641f87d9b3232f975f4930f3be5daea7e2fd2fb35950be8bb316ec73a04c97d"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_landing.test.ts",
+      "sha256": "sha256:0cfb36d30c9fe97ad455d216ef6c2c3669fcafeccf5eec58938f2f890849caa1"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_layout_review.test.ts",
+      "sha256": "sha256:e914d5146822a104b4e883c8df38799173da5fd0b37200d0cb05c0c50cef7cef"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_offices.test.ts",
+      "sha256": "sha256:569fe267bb9017e42e8f1884e9f2e8d8f55108b25fff4a6fd78e177135bb6be4"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_open.test.ts",
+      "sha256": "sha256:a71424148055a7287079209689e4f4677b9e79ce6b2eebb3219d13d7e8238ac5"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_review.test.ts",
+      "sha256": "sha256:77223e279c146c2627db88491778f9e519cdd16dd455cfe43388ceaad200567b"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_sensor_margin.test.ts",
+      "sha256": "sha256:3092c4c4ad2b33894dbfc153944fb0d3a55602d968fd47a0aed63dc58f2e140b"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_suite.test.ts",
+      "sha256": "sha256:ccea5e7ca400e7c870d0f0e0b42e9bdb4a66557874bbbfeb50ea41e48e4404ff"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_trace.test.ts",
+      "sha256": "sha256:5ebf5a623c019d5d39f1eeefff8e7a025c4e19c27c4dbff4c1e401cf803a9f61"
+    },
+    {
+      "path": "apps/operator-backend/test/thermal_workpoint.test.ts",
+      "sha256": "sha256:f1f7f043e4aeacf12d7752b85125dfe1d2122e56ba5e3ce17cac95ecd5a7e8e2"
     },
     {
       "path": "apps/operator-backend/test/thin_reference_dynamic_boundary.test.ts",
@@ -8413,7 +9317,7 @@
     },
     {
       "path": "apps/operator-backend/test/tool_certification_evidence_compiler.test.ts",
-      "sha256": "sha256:58db39a4de98a909d8cdbe88818bb6e39ad95d4386f919d833159c5440d3e284"
+      "sha256": "sha256:4e241a889775185eee8fc35770fde0e021369715de453d83a359d41fdd684b5d"
     },
     {
       "path": "apps/operator-backend/test/tool_progress_delivery.test.ts",
@@ -8585,7 +9489,7 @@
     },
     {
       "path": "apps/operator-backend/test/work_plan_projection.test.ts",
-      "sha256": "sha256:331c4b4cf2424b9f9a93c48f1240d5cf523bdb5222aff164286ec63432249230"
+      "sha256": "sha256:1a249b6b7f51105e7b4f28400e86372dc75ba4925f6b04c7803343c5974d95e6"
     },
     {
       "path": "apps/operator-backend/test/work_return_terminal_result_http.test.ts",
@@ -8602,6 +9506,10 @@
     {
       "path": "apps/operator-backend/test/workspace_directory_cache.test.ts",
       "sha256": "sha256:4694f1c1fff6110d007c2f9a547dc970c1fa0bf9e83e302aa24108abb0d1a7ed"
+    },
+    {
+      "path": "apps/operator-backend/test/worktop_paths.test.ts",
+      "sha256": "sha256:706c238b574ecb6ab7281f176be4446995bbab0c18dc957ef210aa9ab011d925"
     },
     {
       "path": "apps/operator-backend/test/write_probe_plan.test.ts",
@@ -8837,11 +9745,11 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/FamilyPlacementRecoveryTests.cs",
-      "sha256": "sha256:81900f70a412cde4699d3faca5117e9b4ec05a8fe2867fb0b0f31838946a205a"
+      "sha256": "sha256:8ff4d44bef6a0dc745c981d0fa614362b1c681b96f4a550ef4e9789a5d5373de"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/FamilyPlacementWorkPlaneContractTests.cs",
-      "sha256": "sha256:fcd0c89156dbc13c33d86cce5b2170bc8f0fcfa7901781e7d2c3190e42fda592"
+      "sha256": "sha256:b471f5c67f84439cd94cba337baa21a5e20240b68517ec7e9804645e4cc2e856"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/FindElementsGeometryContractTests.cs",
@@ -8993,7 +9901,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/HostedPlacementDryRunContractTests.cs",
-      "sha256": "sha256:15ccfbdf39e9749a254f29c49798671b43048a9ea75a7b0f51fb8d60b15a2561"
+      "sha256": "sha256:15bdd6d3d216354b5586f98bec9d71b389289550cb15dcc9af76f0bcde0ef9db"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/HostedPlacementPreflightTests.cs",
@@ -9549,11 +10457,11 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/OperatorUnifiedAgentSettingsContractTests.cs",
-      "sha256": "sha256:532c78c89556672135bf3638abd697c696b564ed6e8343051aefac579af8d86b"
+      "sha256": "sha256:72b0878fddea6594e5693f928ce83452d557dbfc5cfc674e0d9eaf7f5f9b4e27"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/OperatorUnifiedAgentSettingsUi.test.mjs",
-      "sha256": "sha256:d6be29d64dccd45859a202bc94c6db35b95751b1168fbe9278b0ade03668a3fe"
+      "sha256": "sha256:828abd8a392b95930381f40affd7fda063136d7da897d32a95d4171928e40c35"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/OperatorViewImageContractTests.cs",
@@ -10153,7 +11061,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/FamilyPlacementContract.cs",
-      "sha256": "sha256:9cae78504307aba4411e85da6c3a2f1d3d1147bd22c7839bfea70704f97b121e"
+      "sha256": "sha256:3ab134e1c16a933fb3fae390633309bd7252a6113f63e888ca159ff854e3ab02"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/HostedPlacementPreflight.cs",
@@ -10545,7 +11453,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorLaboratoryExecutionReceiptAuthority.cs",
-      "sha256": "sha256:f7a385320621d6da8cd47b20a8da66d3ba31a78c0711d256a6cb10634b23719c"
+      "sha256": "sha256:290bedc997d13917cb156fd147ca6e3b7d7d9901807d31e7733a6f9ea72a6259"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorLaboratoryMoveEvidenceAdmission.cs",
@@ -10691,6 +11599,10 @@
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorProjectCloseFocus.cs",
       "sha256": "sha256:11dd6f8ccf98c0d191d9ab8872c223496f464950104b28cdcd54a814a2da0c1a"
+    },
+    {
+      "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorReasoningEffort.cs",
+      "sha256": "sha256:10947e0e01b48b4e175f37fc93a20b95901fd12e0db7768efdd13f9bbcfc8a25"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/OperatorRequestPropertyPresence.cs",
@@ -11662,7 +12574,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/Handlers/PlaceFamiliesHandler.cs",
-      "sha256": "sha256:f009c434ff16ba56e7f55f07256379fe12040c4547074a5e1818fc8c4e998b17"
+      "sha256": "sha256:76b40d20db8d3d0ccf2039a3f0036620dafb9b0f7ec3d116aee6136872f4e3a9"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/Handlers/PlaceViewOnSheetHandler.cs",
@@ -12590,7 +13502,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge/Operator/OperatorPaneControl.cs",
-      "sha256": "sha256:fce85cc6579c90806b8b7e54d21d35d0b2748be4907fdaa0fcd7717ad3509f82"
+      "sha256": "sha256:1163c560d5976f8e5023412d3f5764018b8f8753383ddc220d94b7f05dea98d1"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge/Operator/OperatorPaneIds.cs",
@@ -12634,7 +13546,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge/Operator/OperatorWebUiHtml.cs",
-      "sha256": "sha256:2d4d624cc1bddde54ba43eb41b9649e8ef564a2518e5c459d5c81ad0c8605c1a"
+      "sha256": "sha256:91c50f20593765f7ef77c4d5fb8096c55707c58e03d316e39681b35ca7d16e2f"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge/Operator/ShowOperatorPaneCommand.cs",
@@ -12901,7 +13813,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:7baa909e2edf1552a5de62dda0686bfbf729c4d9f80b5ddd649bff888ab66a87",
+  "inputs_hash": "sha256:958cdb4e4dbae2215354a5175bdf63760612ac5bef1a0d0d1a8ce1f36eb5d299",
   "result": {
     "passed": true,
     "checks": [

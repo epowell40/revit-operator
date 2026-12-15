@@ -38,6 +38,18 @@ internal sealed record NativeProgramCompilation(NativeProgramArtifact? Artifact,
 /// </summary>
 internal static class NativeProgramCompiler
 {
+    // A read can construct a temporary section, service volume or rigid body
+    // without creating an element. Match the exact RevitAPI overload. The name
+    // heuristic still applies to every model factory and to unlisted overloads.
+    private static bool IsDetachedGeometryFactory(IMethodSymbol method, string id)
+        => method.IsStatic && method.MethodKind == MethodKind.Ordinary
+            && method.ContainingAssembly.Name == "RevitAPI"
+            && id is "M:Autodesk.Revit.DB.Line.CreateBound(Autodesk.Revit.DB.XYZ,Autodesk.Revit.DB.XYZ)"
+                or "M:Autodesk.Revit.DB.GeometryCreationUtilities.CreateExtrusionGeometry(System.Collections.Generic.IList{Autodesk.Revit.DB.CurveLoop},Autodesk.Revit.DB.XYZ,System.Double)"
+                or "M:Autodesk.Revit.DB.SolidUtils.CreateTransformed(Autodesk.Revit.DB.Solid,Autodesk.Revit.DB.Transform)"
+                or "M:Autodesk.Revit.DB.Transform.CreateRotationAtPoint(Autodesk.Revit.DB.XYZ,System.Double,Autodesk.Revit.DB.XYZ)"
+                or "M:Autodesk.Revit.DB.Transform.CreateTranslation(Autodesk.Revit.DB.XYZ)";
+
     private static readonly string[] DocumentLifecycle = {
         "Save", "SaveAs", "SaveAsCloudModel", "SaveCloudModel", "Close", "Export", "Print", "SubmitPrint",
         "LoadFamily", "LoadFamilySymbol", "EditFamily", "SynchronizeWithCentral", "ReloadLatest",
@@ -169,15 +181,17 @@ internal static class NativeProgramCompiler
                 syntaxDiagnostics.Add(Diagnostic("NATIVE_HOST_OWNED_LIFECYCLE", "This call needs host-managed lifecycle outside the C# transaction: " + typeName + "." + name + ". " + LifecycleAlternative(name)));
             if (symbol is not (IMethodSymbol or IPropertySymbol or IFieldSymbol)) continue;
             var id = symbol.GetDocumentationCommentId() ?? symbol.ToDisplayString();
-            var mutation = symbol is IMethodSymbol && NativeApiMutationNames.IsMutating(name);
+            var mutation = symbol is IMethodSymbol method && NativeApiMutationNames.IsMutating(name)
+                && !IsDetachedGeometryFactory(method, id);
             // A property write may mutate the model. An initializer selecting
-            // the view on a new detached geometry query options object only
+            // a view or detail level on a new geometry query options object only
             // configures extraction. All other property writes keep the guard.
             if (symbol is IPropertySymbol && (node.Parent is AssignmentExpressionSyntax assignment && assignment.Left == node
                 || node.Parent is PrefixUnaryExpressionSyntax prefix && (prefix.IsKind(SyntaxKind.PreIncrementExpression) || prefix.IsKind(SyntaxKind.PreDecrementExpression))
                 || node.Parent is PostfixUnaryExpressionSyntax postfix && (postfix.IsKind(SyntaxKind.PostIncrementExpression) || postfix.IsKind(SyntaxKind.PostDecrementExpression))))
             {
-                var initializesFreshGeometryOptionsView = id == "P:Autodesk.Revit.DB.Options.View"
+                var initializesFreshGeometryOptions =
+                    (id is "P:Autodesk.Revit.DB.Options.View" or "P:Autodesk.Revit.DB.Options.DetailLevel")
                     && symbol.ContainingAssembly.Name == "RevitAPI"
                     && node.Parent is AssignmentExpressionSyntax initializerAssignment
                     && initializerAssignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
@@ -185,7 +199,7 @@ internal static class NativeProgramCompiler
                     && initializer.IsKind(SyntaxKind.ObjectInitializerExpression)
                     && initializer.Parent is BaseObjectCreationExpressionSyntax creation
                     && SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(creation).Type, symbol.ContainingType);
-                mutation = !initializesFreshGeometryOptionsView;
+                mutation = !initializesFreshGeometryOptions;
             }
             members[id] = new(id, typeName, name, mutation || members.TryGetValue(id, out var old) && old.MutationHint);
             if (mode == "read" && mutation)

@@ -290,6 +290,32 @@ public sealed class NativeProgramCompilerTests
     }
 
     [NativeCompileFact]
+    public void DetachedSurveyGeometryCompilesButModelFactoriesAndAssignmentsStayGuarded()
+    {
+        var shape = "var opts=new Options { DetailLevel=ViewDetailLevel.Fine };" +
+            "var a=XYZ.Zero;var b=XYZ.BasisX;var line=Line.CreateBound(a,b);" +
+            "var loops=new System.Collections.Generic.List<CurveLoop>();" +
+            "var s=GeometryCreationUtilities.CreateExtrusionGeometry(loops,XYZ.BasisZ,1);" +
+            "var map=Transform.CreateTranslation(a).Multiply(Transform.CreateRotationAtPoint(b,1,a));" +
+            "var moved=SolidUtils.CreateTransformed(s,map);";
+        var result = Compile(Program(shape+"return moved.Volume.ToString();"), "read");
+        Assert.NotNull(result.Artifact);
+        Assert.False(result.Artifact!.ExecutionAuthorized);
+        Assert.DoesNotContain(result.Artifact.DirectNativeMembers, member => member.MutationHint);
+        foreach(var change in new[]{
+            "doc.ActiveView.DetailLevel=ViewDetailLevel.Fine;",
+            "opts.DetailLevel=ViewDetailLevel.Coarse;",
+            "var other=new Options { IncludeNonVisibleObjects=true };",
+            "map.Origin=XYZ.Zero;",
+            "map.BasisX=XYZ.BasisY;",
+            "var alt=Line.CreateUnbound(a,b);",
+            "var alt=GeometryCreationUtilities.CreateExtrusionGeometry(loops,b,1,null);",
+            "var alt=DirectShape.CreateElement(doc,new ElementId(123));",
+            "doc.Create.NewDetailCurve(doc.ActiveView,line);"})
+            Reject(Program(shape+change+"return \"\";"), "NATIVE_READ_HAS_MUTATION", "read");
+    }
+
+    [NativeCompileFact]
     public void ExternalIoReflectionStaticInitializationAndWrongEntryDoNotProduceAnArtifact()
     {
         Assert.Null(Compile("using F=System.IO.File;"+Program("F.WriteAllText(\"C:/never.txt\",\"x\");return \"\";")).Artifact);

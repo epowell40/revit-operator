@@ -35,7 +35,9 @@ public sealed class PackagedWorkerExecutionTests
 
     private static async Task Run(bool throwFromProgram, bool nativeCompile = false, bool installedFramework = false)
     {
-        var evidenceRoot = Path.Combine(Path.GetTempPath(), "DynamicWorkerTests", Guid.NewGuid().ToString("N"), new string('a', 80), new string('b', 80));
+        var owned = Path.Combine(Path.GetTempPath(), "dw-" + Guid.NewGuid().ToString("N"));
+        var evidenceRoot = Path.Combine(owned, new string('a', 80), new string('b', 80));
+        Directory.CreateDirectory(owned);
         string? taskRoot = null;
         try
         {
@@ -48,7 +50,7 @@ public sealed class PackagedWorkerExecutionTests
                         :Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"Microsoft.NET","assembly","GAC_MSIL",name,"v4.0_4.0.0.0__b77a5c561934e089",name+".dll");
                 return new NativeReferenceSource(name,file,DynamicWire.Sha256(File.ReadAllBytes(file)));
             }).ToArray() : null;
-            using var workspace = TaskWorkspace.Create(Path.Combine(evidenceRoot, "evidence.json"), "tests",
+            using var workspace = TaskWorkspace.CreateForTest(owned, Path.Combine(evidenceRoot, "evidence.json"), "tests",
                 Environment.GetEnvironmentVariable("OPERATOR_TEST_PACKAGED_WORKER")!, nativeReferences);
             if(nativeCompile)
             {
@@ -142,7 +144,7 @@ public sealed class PackagedWorkerExecutionTests
         finally
         {
             if (taskRoot != null && Directory.Exists(taskRoot)) TaskRetention.SafeDeleteTree(taskRoot);
-            if (Directory.Exists(evidenceRoot)) TaskRetention.SafeDeleteTree(evidenceRoot);
+            if (Directory.Exists(owned)) TaskRetention.SafeDeleteTree(owned);
         }
     }
 }

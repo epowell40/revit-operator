@@ -99,7 +99,7 @@ export function profileBody(q:DesignSurveyQuery){
     }
     var list=new List<Point>();
     var other=new List<long>();
-    var options=new Options{DetailLevel=ViewDetailLevel.Fine,IncludeNonVisibleObjects=false};
+    var options=new Options{DetailLevel=ViewDetailLevel.Fine};
     var range=selected.Skip(Offset).Take(Limit);
     foreach(var e in range){
       Point p=null;
@@ -114,7 +114,7 @@ export function profileBody(q:DesignSurveyQuery){
       ",\"unlocated\":"+unlocated+",\"offset\":"+Offset+",\"next\":"+(next<selected.Count?next.ToString():"null")+
       ",\"sampled\":"+list.Count+",\"other\":"+other.Count+",\"otherIds\":"+List(other.Take(8).Select(x=>x.ToString()))+
       ",\"groupLimit\":"+(large?"true":"false")+",\"groups\":"+List(groups.Take(48).Select(Stats))+
-      ",\"scope\":\"Compare across nominal sizes and repeated diameters. Check details and content before interpreting a discrepancy. Open means at least one port reports disconnected. Other includes non-cylinders or incomplete shapes. Reread a smaller limit at this offset for a group limit. No family adjustments.\"}");
+      ",\"scope\":\"Fine visible geometry only. Hidden bodies may be absent. Compare across nominal sizes and repeated diameters. Check details and content before interpreting a discrepancy. Open means at least one port reports disconnected. Other includes non-cylinders or incomplete shapes. Reread a smaller limit at this offset for a group limit. No family adjustments.\"}");
   }
 }
 `;

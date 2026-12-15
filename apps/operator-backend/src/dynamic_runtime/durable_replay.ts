@@ -16,7 +16,7 @@ export class DurableDynamicAdmissionReplayAuthority implements DynamicAdmissionR
     const directory = path.dirname(path.resolve(this.filePath));
     fs.mkdirSync(directory, { recursive: true });
     requireNoSymlink(directory);
-    const database = new Database(path.resolve(this.filePath));
+    const database = new Database(path.toNamespacedPath(path.resolve(this.filePath)));
     try {
       database.pragma("journal_mode = DELETE");
       database.pragma("synchronous = FULL");

@@ -11,6 +11,7 @@ import { ceilingBody } from "./ceiling_survey.js";
 import { controlBody } from "./control_survey.js";
 import { facadeBody } from "./facade.js";
 import { mountFaceBody } from "./mount_face.js";
+import { panelFacesBody } from "./panel_faces.js";
 import type { DesignSurveyQuery } from "./survey.js";
 
 // Only validated numeric literals, bounded collections and closed enums reach
@@ -158,6 +159,7 @@ function roomGeometry(q:DesignSurveyQuery){
       owners.Insert(0,owners[main]);owners.RemoveAt(main+1);
     }
     var provenance=shell?",\"footprintSource\":\"closed_shell\"":"";
+    if(Step=="panel_faces")return List(rings);
     if(Step=="zone_rooms"){
       string department=Value(room,BuiltInParameter.ROOM_DEPARTMENT).Trim();
       string label=Value(room,BuiltInParameter.ROOM_NAME).Trim();
@@ -182,6 +184,7 @@ export function roomProgram(q:DesignSurveyQuery){
   if(q.step==="light_web")return preamble(q)+deviceScope(q)+webBody(q);
   if(q.step==="light_instances"||q.step==="light_types")return preamble(q)+deviceScope(q)+lightBody(q);
   if(q.step==="sightlines")return preamble(q)+sightBody(q);
+  if(q.step==="panel_faces")return roomGeometry(q)+panelFacesBody(q);
   if(q.step==="ceiling_context")return roomGeometry(q)+ceilingBody(q);
   if(q.step==="zone_controls")return roomGeometry({...q,step:"zone_rooms"})+controlBody(q);
   return roomGeometry(q)+String.raw`
