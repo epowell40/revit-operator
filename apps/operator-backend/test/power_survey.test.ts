@@ -84,6 +84,9 @@ test("only a bounded nonmutating native read can be generated, same contract on 
   }
   assert.match(expandPowerSurvey(tv).source,/GetTotalTransform\(\)/);
   assert.match(expandPowerSurvey(tv).source,/RoomPhase=9L/);
+  const index=expandPowerSurvey(sources).source;
+  assert.match(index,/type\.GetPhaseMap\(\)/);
+  assert.match(index,/map=hostPhase>linkPhase/);
   assert.match(expandPowerSurvey(tv).source,/GetElectricalSystems/);
   const generated=expandPowerSurvey(tv).source;
   assert.match(generated,/center\+dir\*\.25/);

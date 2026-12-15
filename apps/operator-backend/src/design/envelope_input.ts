@@ -82,7 +82,7 @@ export function joinEnvelope(series:string, floorFt:unknown, shared:Record<strin
     else exterior++;
     return {...r,exposure:b.directions.map(bearing)};
   });
-  const facade={source,shell:shell<0?null:shell,checked,fullFloor,neighborBounds:obstructions?.length??0,gaps,complete,runs:count,
+  const facade={source,phase:numbers[2],shell:shell<0?null:shell,shellPhase:shellPhase<0?null:shellPhase,checked,fullFloor,neighborBounds:obstructions?.length??0,gaps,complete,runs:count,
     panels:runs.filter(x=>x.kind==="panel").length,closed:screened.closedRooms,interior,exterior,
     unknown:review.length,review:review.slice(0,12),possible,
     basis:"Geometric screen at floor +4 ft. Plan bearings clockwise from +Y. Possible bearings require review. No load or solar calculation."};

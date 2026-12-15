@@ -17,14 +17,18 @@ const packet=(overrides={})=>({part:1,parts:1,shell:7,shellPhase:2,scope:[8,9],
 const join=(pages:unknown[],rs:Record<string,unknown>[]=rooms)=>joinEnvelope("2:3:4:5",0,{floor:"1"},rs,pages);
 
 test("envelope is an optional final group in a measured room series",()=>{
-  for(const q of [block(),block({room_ids:[4]}),block({shell_source:0}),block({envelope_parts:2,pages:3}),
+  for(const q of [block(),block({room_ids:[4]}),block({shell_source:0}),block({shell_phase:undefined}),block({envelope_parts:2,pages:3}),
      block({shell_source:undefined,shell_phase:undefined,envelope_complete:true})]){
     const s=expandDesignSurvey(q);
     assert.equal(s.mode,"read");
     for(const t of ["GetPhaseMap","GetTotalTransform","GetPanelIds","MatchesRoom","CrossSection","GetPhaseStatus"])
       assert.ok(s.source.includes(t),t);
   }
-  for(const patch of [{shell_phase:undefined},{shell_source:undefined},{shell_source:2},{pages:1},
+  const auto=expandDesignSurvey(block({shell_phase:undefined})).source;
+  for(const part of ["complete=matched.SetEquals(active)","RequestedShellPhase=-1L",
+                     "shellPhase<0&&complete&&options.Count==1","!options.Contains(shellPhase)"])
+    assert.ok(auto.includes(part),part);
+  for(const patch of [{shell_phase:0},{shell_source:undefined},{shell_source:2},{pages:1},
     {series:undefined},{floor_number:undefined},{page:1},{page:3},{room_ids:[5,5]},{envelope_parts:2},
     {target_revit_year:"2023",shell_phase:2147483648},{envelope_complete:1},{envelope_parts:5}])
     assert.throws(()=>expandDesignSurvey(block(patch)));
@@ -35,6 +39,8 @@ test("complete floor measures bearings from room side across two mapped sources"
   assert.deepEqual(result.rooms[0].exposure?.sort(),[180,270]);
   assert.deepEqual(result.rooms[1].exposure,[]);
   assert.equal(result.facade.closed,2);
+  assert.equal(result.facade.phase,4);
+  assert.equal(result.facade.shellPhase,2);
   assert.equal(result.facade.unknown,0);
   const parts=[packet({parts:2,runs:walls.slice(0,2)}),packet({parts:2,part:2,runs:walls.slice(2)})];
   assert.deepEqual(join(parts),result);

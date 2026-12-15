@@ -4,7 +4,7 @@ import type { DesignSurveyQuery } from "./survey.js";
 // actual link instance (including a nested link exposed in the host).
 export function facadeBody(q:DesignSurveyQuery){
   return String.raw`
-  const long Shell=${q.shell_source??-1}L, ShellPhase=${q.shell_phase??-1}L;
+  const long Shell=${q.shell_source??-1}L, RequestedShellPhase=${q.shell_phase??-1}L;
   const int Pages=${q.pages}, Page=${q.page}, Parts=${q.envelope_parts??1};
   static bool Upright(Transform t){
     return t.BasisZ.DistanceTo(XYZ.BasisZ)<.000001&&Math.Abs(t.Scale-1)<.000001;
@@ -18,6 +18,23 @@ export function facadeBody(q:DesignSurveyQuery){
     if(link==null)return ids;
     foreach(var pair in link.GetPhaseMap())
       if(Key(pair.Value)==phase)ids.Add(Key(pair.Key));
+    return ids;
+  }
+  // A room phase may represent several host phases. An implicit shell phase
+  // requires a complete and unambiguous host-to-shell mapping for all of them.
+  static HashSet<long> ShellPhases(Document host,RevitLinkInstance inst,HashSet<long> active,out bool complete){
+    complete=false;
+    if(Shell==0){complete=true;return new HashSet<long>(active);}
+    var ids=new HashSet<long>();
+    if(inst==null||inst.DesignOption!=null||inst.GetLinkDocument()==null)return ids;
+    var type=host.GetElement(inst.GetTypeId()) as RevitLinkType;
+    if(type==null)return ids;
+    var matched=new HashSet<long>();
+    foreach(var pair in type.GetPhaseMap()){
+      long h=Key(pair.Key),p=Key(pair.Value);
+      if(active.Contains(h)&&p>0){matched.Add(h);ids.Add(p);}
+    }
+    complete=matched.SetEquals(active);
     return ids;
   }
   // One bounded section at +4 ft and lower wall/sill witnesses. Straight
@@ -164,16 +181,22 @@ export function facadeBody(q:DesignSurveyQuery){
     var panels=new List<Tuple<XYZ,XYZ,string>>();
     int gaps=0;
     var limit="Envelope too large. Measure the service area in a scoped read instead.";
-    if(!Scan(d,ph,xf,0,floor,local,outer,panels,ref gaps))return limit;
+    long shellPhase=RequestedShellPhase;
     if(Shell>=0){
       var link=Shell==0?null:doc.GetElement(Id(Shell)) as RevitLinkInstance;
       var other=Shell==0?doc:link==null?null:link.GetLinkDocument();
       var otherXf=link==null?Transform.Identity:link.GetTotalTransform();
-      var phase=other==null?null:other.GetElement(Id(ShellPhase)) as Phase;
-      if(phase==null||!Upright(otherXf)||!active.Overlaps(Mapped(doc,Shell,ShellPhase)))
-        return "Check actual shell instance and shared host phase mapping.";
+      bool complete;
+      var options=ShellPhases(doc,link,active,out complete);
+      if(options.Count==0||other==null||!Upright(otherXf))return "Check loaded shell instance, orientation, option and shared host phase mapping.";
+      if(shellPhase<0&&complete&&options.Count==1)shellPhase=options.Single();
+      if(!options.Contains(shellPhase))return "Check the project phase. Specify shell_phase using a verified mapped phase in shell_source. Candidates: "+
+        string.Join(",",options.OrderBy(k=>k).Take(24))+(options.Count>24?" (first 24)":"");
+      var phase=other.GetElement(Id(shellPhase)) as Phase;
+      if(phase==null)return "Mapped phase missing from shell_source.";
       if(!Scan(other,phase,otherXf,1,floor,local,outer,panels,ref gaps))return limit;
     }
+    if(!Scan(d,ph,xf,0,floor,local,outer,panels,ref gaps))return limit;
     if(outer.Count==0)return "No exterior runs at this floor. Check shell, type function and phase.";
     if((long)outer.Count*local.Count>5000000)return limit;
     var rows=outer.Concat(panels.Where(w=>Nearby(targets,w))).Concat(local.Where(w=>Nearby(targets,w)&&outer.Any(t=>CloseTo(w.Item1,w.Item2,t.Item1,t.Item2))))
@@ -184,7 +207,7 @@ export function facadeBody(q:DesignSurveyQuery){
     if(rows.Count>4096||start>=end)return limit;
     var payload="{\"schema\":\"operator.design-input.v1\",\"method\":\"zone_layout\",\"series\":\"${q.source}:${q.level}:${q.phase}:${q.series}\","+
       "\"page\":"+Page+",\"pages\":"+Pages+",\"floorFt\":"+N(floor)+",\"shared\":{\"floor\":\"${q.floor_number}\"},"+
-      "\"items\":[{\"facade\":{\"part\":"+part+",\"parts\":"+Parts+",\"shell\":"+Shell+",\"shellPhase\":"+ShellPhase+
+      "\"items\":[{\"facade\":{\"part\":"+part+",\"parts\":"+Parts+",\"shell\":"+Shell+",\"shellPhase\":"+shellPhase+
       ",\"checked\":${q.envelope_complete?"true":"false"},\"gaps\":"+gaps+",\"count\":"+rows.Count+
       ",\"scope\":"+scope+guards+",\"runs\":"+List(rows.Skip(start).Take(end-start))+"}}]}";
     return payload.Length<=30000?payload:"Envelope has "+rows.Count+" runs. Increase envelope_parts up to four and repeat the complete series.";

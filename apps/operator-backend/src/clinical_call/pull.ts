@@ -60,6 +60,15 @@ const eps = 1e-7;
 const inRange = (value: number, r: Interval) => value >= r[0] - eps && value <= r[1] + eps;
 const clamp = (v: number, r: Interval) => Math.min(r[1], Math.max(r[0], v));
 
+// World-coordinate subtraction can turn a single allowable center into a
+// tiny reversed interval. Collapse only numerical noise in plan (inches).
+function nonempty(span: Interval) {
+  if (span[0] <= span[1]) return true;
+  if (span[0] - span[1] > eps) return false;
+  span[0] = span[1] = (span[0] + span[1]) / 2;
+  return true;
+}
+
 // Clip an allowed span by a linear half-plane f(x) >= 0. All calculations in inches.
 function clip(span: Interval, f: (x: number) => number) {
   const k = f(1) - f(0);
@@ -67,7 +76,7 @@ function clip(span: Interval, f: (x: number) => number) {
   const cut = -f(0) / k;
   if (k > 0) span[0] = Math.max(span[0], cut);
   else span[1] = Math.min(span[1], cut);
-  return span[0] <= span[1] + eps;
+  return nonempty(span);
 }
 
 function constrain(p: Pull, x: Interval, axis: Point, xy: (t: number) => Point) {
@@ -76,15 +85,15 @@ function constrain(p: Pull, x: Interval, axis: Point, xy: (t: number) => Point) 
   const across = (pt: Point) => Math.abs(cross(minus(pt, p.faceFt[0]), axis)) * 12;
   const withinReach = (target: z.infer<typeof reach>) => {
     const v = across(target.fromFt);
-    if (v > target.maxIn) return false;
-    const radius = Math.sqrt(target.maxIn ** 2 - v ** 2);
+    if (v > target.maxIn + eps) return false;
+    const radius = Math.sqrt(Math.max(0, target.maxIn ** 2 - v ** 2));
     x[0] = Math.max(x[0], along(target.fromFt) - radius);
     x[1] = Math.min(x[1], along(target.fromFt) + radius);
-    return x[0] <= x[1];
+    return nonempty(x);
   };
   if (f.kind === "toilet") {
     const orientation = dot(axis, f.forward) / Math.hypot(...f.forward);
-    if (Math.abs(orientation) < 0.995 || across(f.frontFt) < eps || across(f.frontFt) > f.maxSideIn)
+    if (Math.abs(orientation) < 0.995 || across(f.frontFt) < eps || across(f.frontFt) > f.maxSideIn + eps)
       return "side_wall";
     const sign = Math.sign(orientation);
     const center = along(f.frontFt);
@@ -92,7 +101,7 @@ function constrain(p: Pull, x: Interval, axis: Point, xy: (t: number) => Point) 
     const limits = f.offsetIn.map(dx => center + dx * sign);
     x[0] = Math.max(x[0], Math.min(...limits) + inset);
     x[1] = Math.min(x[1], Math.max(...limits) - inset);
-    if (x[0] > x[1]) return "bowl_front_offset";
+    if (!nonempty(x)) return "bowl_front_offset";
     if (f.reach && !withinReach(f.reach)) return "reach";
     return null;
   }
@@ -143,7 +152,7 @@ function solve(p: Pull) {
   if (depth && depth.cordIn > depth.plateIn) return stop("verify_drop_geometry");
   if (depth && depth.cordIn + eps < p.cordHalfWidthIn + depth.wallClearIn) return stop("cord_wall_clearance");
   if (!inRange(p.endIn, p.endRangeIn)) return stop("cord_end_range");
-  if (x[0] > x[1] || y[0] > y[1]) return stop("insufficient_mounting_space");
+  if (!nonempty(x) || y[0] > y[1]) return stop("insufficient_mounting_space");
   const problem = constrain(p, x, axis, xy);
   if (problem) return stop(problem);
 
@@ -201,6 +210,9 @@ function solve(p: Pull) {
   }
   const best = nearest(exclusions);
   if (!best) {
+    // The submitted point can be on a different face even when every
+    // alternative is blocked. Keep both reasons in a single disposition.
+    const failed = p.check && check.length ? { ...inspected, check } : inspected;
     // A projected grab bar may overstate a physical collision. Preserve the specific hold and
     // a point to inspect in section. Never treat this point as a viable installation.
     const physicalGap = depth && exclusions.length !== collisions.length ? nearest(collisions) : undefined;
@@ -209,11 +221,11 @@ function solve(p: Pull) {
       const section = detail(inspect.u, inspect.v);
       const reason = physicalGap ? "access_review" :
         section.some(r => r.part === "cord" && r.effect === "envelope") ? "cord_envelope" : "cord_projection";
-      return { ...stop(reason), ...inspected, blockedBy: contacts(inspect.u, inspect.v),
+      return { ...stop(reason), ...failed, blockedBy: contacts(inspect.u, inspect.v),
         ...(depth ? { section } : {}),
         inspectSectionAt: { centerFt: xy(inspect.u).map(rounded), centerIn: rounded(inspect.v) } };
     }
-    return { ...stop("obstructed"), ...inspected, blockedBy: unique(housings.filter(r =>
+    return { ...stop("obstructed"), ...failed, blockedBy: unique(housings.filter(r =>
       r.x[0] <= x[1] && r.x[1] >= x[0] && r.y[0] <= y[1] && r.y[1] >= y[0]).map(r => r.id)) };
   }
   const center = xy(best.u);

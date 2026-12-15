@@ -108,6 +108,25 @@ const shower = {
   ...wc, fixture: { kind: "shower", curtainFt: [[4, 0], [4, 4]], insideFt: [1, 2], staff: { fromFt: [5, 1], maxIn: 24 } },
 };
 
+test("an exact-width plate keeps the face and cord findings after translation", () => {
+  for (const x of [0, 20, -30, 75]) {
+    const half = 2.5 / 12;
+    const q = {
+      ...wc, faceFt: [[x - half, 0], [x + half, 0]], plateIn: [5, 4], clearIn: 0,
+      fixture: { ...wc.fixture, frontFt: [x, 1.5] }, check: { xyFt: [x, 0.05], affIn: 40 },
+    };
+    const actual = pull(q);
+    assert.ok("check" in actual && actual.result === "relocate");
+    assert.deepEqual(actual.check, ["wrong_face"]);
+    const rail = { id: "rail", alongIn: [1, 4], affIn: [25, 26] };
+    const held = pull({ ...q, obstacles: [rail] });
+    assert.ok("reason" in held && held.reason === "cord_projection" && "check" in held);
+    assert.deepEqual(held.check, ["wrong_face", "obstructed"]);
+    const short = pull({ ...q, plateIn: [5.001, 4] });
+    assert.ok("reason" in short && short.reason === "insufficient_mounting_space");
+  }
+});
+
 test("toilet elevation and side-wall window survive mirroring and rotation", () => {
   const a = pull(wc);
   assert.ok("xyFt" in a);
