@@ -11,6 +11,7 @@ import { immutableEvidenceRetryReason } from "./immutable_evidence_retry.mjs";
 import { unresolvedSheetTarget, executionFailureMessage } from "./target_resolution_failure.mjs";
 import {executionOrientationInput} from './execution_orientation.mjs';
 import {retainedPdfInput,summarizeInputEnvelope} from './retained_pdf_input.mjs';
+import {rasterDelivery} from './raster_delivery.mjs';
 import { computerDragArguments, summarizeComputerDrag } from './computer_drag.mjs';
 import { nonAllowlistedShellCommandMessage } from './shell_command_diagnostic.mjs';
 import { WORK_REPORT_TOOL, submitWorkReportForReview, retainedWorkReportMessage, nativeStoppedWorkReportMessage, assertDesktopHandoffNativeReady, missingWorkReportContinuation, retainedRetrievalStallContinuation, retainedDraftingProgressContinuation, retainedExecutionReserveContinuation, retainedCheckedPdfContinuation, retainOwnerWrittenFindings, ownerWrittenFindingsReceipt, ownerWrittenFindingsMessage } from "./work_report.mjs";
@@ -11012,12 +11013,12 @@ function toComputerInputMessage(message, options = {}) {
   const retainedPdfs = new Map(includeBinaryAttachments ? attachments.map(attachment =>
     [attachment,retainedPdfInput(attachment,options.attachmentDelivery)]).filter(([,input])=>input) : []);
   const retainedTexts = new Map(includeBinaryAttachments ? attachments.map(attachment =>
-    [attachment, retainedTextAttachmentInput(attachment, options.attachmentDelivery)]).filter(([, input]) => input) : []);
+    [attachment, retainedTextAttachmentInput(attachment, options.attachmentDelivery ?? undefined)]).filter(([, input]) => input) : []);
   const originalReferences = attachments.flatMap(attachment => {
     if (isCadDrawingAttachment(attachment) || retainedTexts.has(attachment)) return [];
     const reference = attachment?.backendAttachment;
     if (!reference?.id || !reference?.relative_path || !reference?.sha256) return [];
-    const hint = includeBinaryAttachments ? retainedWorkbookInspectionHint(attachment, options.attachmentDelivery) : null;
+    const hint = includeBinaryAttachments ? retainedWorkbookInspectionHint(attachment, options.attachmentDelivery ?? undefined) : null;
     return [{ id: reference.id, filename: reference.filename || attachment.filename,
       relative_path: reference.relative_path, sha256: reference.sha256, bytes: reference.bytes,
       original_access_verified: false, ...(hint ? { inspection_hint: hint } : {}) }];
@@ -11060,20 +11061,25 @@ function toComputerInputMessage(message, options = {}) {
         continue;
       }
       if (attachment.isImage) {
+        const {detail,read} = rasterDelivery(attachment, options.attachmentDelivery, options.model);
         if (imageAttached) {
           content.push({
             type: "input_text",
-            text:
-              `Additional image attachment '${attachment.filename}' was not re-sent because the computer tool only accepts one inline image input per request. ` +
-              "Ask the user to attach it again in a dedicated turn if it becomes necessary."
+            text: `Additional image reference ${JSON.stringify(attachment.filename)} has no inline pixels in this message. ` +
+              (read ? "Inspect this source as needed with native__operator_read_attachment " + JSON.stringify(read) +
+                ". Check the returned source hash and visual coverage. This reference alone does not establish inspection."
+              : "Check available source tools and prior evidence before asking for another copy if needed.")
           });
           continue;
         }
         content.push({
           type: "input_image",
           image_url: `data:${attachment.mime};base64,${attachment.dataBase64}`,
-          detail: "high"
+          detail
         });
+        if (detail==="high" && read) content.push({type:"input_text",
+          text:"For small labels use native__operator_read_attachment " + JSON.stringify(read) +
+            " with a detail region. Inline pixels can be downscaled."});
         imageAttached = true;
         continue;
       }
@@ -11129,6 +11135,7 @@ function buildComputerInput(screenshotDataUrl, options = {}) {
       includeCurrentScreen: includeCurrentScreen && index === latestUserIndex && message.role === "user",
       includeBinaryAttachments: index === latestUserIndex && message.role === "user",
       attachmentDelivery: options.attachmentDelivery,
+      model: options.model,
       currentScreenDataUrl: screenshotDataUrl
     })
   );
@@ -13863,7 +13870,7 @@ async function executeComputerLoop(options = {}) {
   let response;
   while (!response) {
     try {
-      let initialInput = buildComputerInput(screenshotDataUrl, { includeCurrentScreen: !deterministicDelegateOnly,attachmentDelivery });
+      let initialInput = buildComputerInput(screenshotDataUrl, { includeCurrentScreen: !deterministicDelegateOnly,attachmentDelivery,model:requestedModel });
       let previousResponseId;
       if (computerState.restoreProviderContext && nativeContext) {
         const savedContext = await nativeRequest('/desktop/computer/result',{method:'POST',body:JSON.stringify(
