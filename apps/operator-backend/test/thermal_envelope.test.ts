@@ -17,7 +17,7 @@ const packet=(overrides={})=>({part:1,parts:1,shell:7,shellPhase:2,scope:[8,9],
 const join=(pages:unknown[],rs:Record<string,unknown>[]=rooms)=>joinEnvelope("2:3:4:5",0,{floor:"1"},rs,pages);
 
 test("envelope is an optional final group in a measured room series",()=>{
-  for(const q of [block(),block({shell_source:0}),block({envelope_parts:2,pages:3}),
+  for(const q of [block(),block({room_ids:[4]}),block({shell_source:0}),block({envelope_parts:2,pages:3}),
      block({shell_source:undefined,shell_phase:undefined,envelope_complete:true})]){
     const s=expandDesignSurvey(q);
     assert.equal(s.mode,"read");
@@ -25,7 +25,7 @@ test("envelope is an optional final group in a measured room series",()=>{
       assert.ok(s.source.includes(t),t);
   }
   for(const patch of [{shell_phase:undefined},{shell_source:undefined},{shell_source:2},{pages:1},
-    {series:undefined},{floor_number:undefined},{page:1},{page:3},{room_ids:[5]},{envelope_parts:2},
+    {series:undefined},{floor_number:undefined},{page:1},{page:3},{room_ids:[5,5]},{envelope_parts:2},
     {target_revit_year:"2023",shell_phase:2147483648},{envelope_complete:1},{envelope_parts:5}])
     assert.throws(()=>expandDesignSurvey(block(patch)));
 });
@@ -78,4 +78,16 @@ test("only actual panel and low sill contact can bridge an offset, including a m
   assert.equal(v.rooms[0].directions.length,2);
   assert.ok(v.rooms[0].directions.some(([x,y])=>x===-.6&&y===-.8));
   assert.ok(v.rooms[0].directions.some(([x,y])=>x===-.8&&y===.6));
+});
+
+test("scoped surveys require every omitted room to be bounded and can only withdraw exposures",()=>{
+  const p={scope:[8,9,11],guards:[[11,30,6,36,10]]};
+  const pass=join([packet(p)]);
+  assert.equal(pass.facade.fullFloor,false);
+  assert.equal(pass.facade.complete,true);
+  assert.deepEqual(pass.rooms[0].exposure?.sort(),[180,270]);
+  const blocker=join([packet({...p,guards:[[11,0,-4,22,-.5]]})]);
+  assert.equal(blocker.rooms[0].checkedEnvelope,false);
+  for(const guards of [[],[[12,30,6,36,10]],[[8,30,6,36,10]],[[11,36,6,30,10]],[...p.guards,...p.guards]])
+    assert.throws(()=>join([packet({...p,guards})]));
 });

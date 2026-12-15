@@ -11,7 +11,8 @@ const packet=z.strictObject({
   part:z.int().min(1).max(4), parts:z.int().min(1).max(4),
   shell:z.int().min(-1), shellPhase:z.int().min(-1),
   checked:z.boolean(), gaps:z.int().nonnegative(), count:z.int().min(1).max(4096),
-  scope:z.array(key).max(256), runs:z.array(run).min(1).max(4096)
+  guards:z.array(z.tuple([key,finite,finite,finite,finite])).max(2048).optional(),
+  scope:z.array(key).max(2048), runs:z.array(run).min(1).max(4096)
 });
 const bad=()=>new Error("Check the room source, closed scope, mapped shell, floor elevation and complete ordered envelope pages.");
 const bearing=([x,y]:XY)=>Math.round((Math.atan2(x,y)*180/Math.PI+360)*100)%36000/100;
@@ -55,9 +56,17 @@ export function joinEnvelope(series:string, floorFt:unknown, shared:Record<strin
   if(rooms.some(r=>!r.id.startsWith(source+":")||!/^(0|[1-9]\d*):[1-9]\d*$/.test(r.id)||
                    active.size>0&&!active.has(r.id)))throw bad();
   const fullFloor=active.size===rooms.length;
-  const complete=checked&&fullFloor&&gaps===0;
+  const seen=new Set(rooms.map(r=>r.id));
+  const obstructions=info.guards?.map(([k,x,y,r,s]):[number,number,number,number]=>{
+    const id=source+":"+k;
+    if(!active.has(id)||seen.has(id)||x>=r||y>=s)throw bad();
+    seen.add(id);
+    return [x,y,r,s];
+  });
+  if(obstructions&&seen.size!==active.size)throw bad();
+  const complete=checked&&gaps===0&&(fullFloor||!!obstructions);
   const screened=screenEdges({rooms:rooms.map(r=>({id:r.id,ringsFt:r.loops})),
-    floorZ:floorFt as number,runs,complete});
+    floorZ:floorFt as number,runs,obstructions,complete});
   const review:string[]=[];
   const possible:{id:string, degrees:number[]}[]=[];
   let interior=0,exterior=0;
@@ -73,7 +82,7 @@ export function joinEnvelope(series:string, floorFt:unknown, shared:Record<strin
     else exterior++;
     return {...r,exposure:b.directions.map(bearing)};
   });
-  const facade={source,shell:shell<0?null:shell,checked,fullFloor,gaps,complete,runs:count,
+  const facade={source,shell:shell<0?null:shell,checked,fullFloor,neighborBounds:obstructions?.length??0,gaps,complete,runs:count,
     panels:runs.filter(x=>x.kind==="panel").length,closed:screened.closedRooms,interior,exterior,
     unknown:review.length,review:review.slice(0,12),possible,
     basis:"Geometric screen at floor +4 ft. Plan bearings clockwise from +Y. Possible bearings require review. No load or solar calculation."};

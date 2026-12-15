@@ -29,7 +29,9 @@ for (const target_revit_year of years) {
   check("openings-vector",expandDesignSurvey,{ step:"openings", ...room, element_ids:[733], room_ids:[23], inward:[0.8,-0.6] });
   check("zones",expandDesignSurvey,{ step:"zone_rooms", ...room, room_ids:[18,23],
     floor_number:4, page:1, pages:2, series:1 });
-  check("envelope",expandDesignSurvey,{step:"zone_envelope",...room,shell_source:22,shell_phase:80,
+  check("numbers",expandDesignSurvey,{step:"rooms",...room,room_numbers:["A-154","B.14"]});
+  check("controls",expandDesignSurvey,{step:"zone_controls",...room,room_ids:[18,23],control_height_in:46});
+  check("envelope",expandDesignSurvey,{step:"zone_envelope",...room,shell_source:22,shell_phase:80,room_ids:[18,23],
     floor_number:2,series:78,page:2,pages:2,envelope_complete:true});
   check("types",expandPowerSurvey,{ step:"types", source:42 });
   check("instances",expandPowerSurvey,{ step:"instances", source:42, type_ids:[233] });

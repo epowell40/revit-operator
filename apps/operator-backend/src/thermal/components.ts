@@ -130,6 +130,35 @@ export function sensor(x:SensorInput) {
   };
 }
 
+// A blocked location is not a dead end. Distinguish physical clearance
+// from a promising wall section. Never turn an unresolved approach into
+// a verified point by shrinking the tested footprint.
+export type LocalBlock={id:string,kind:string,label:string,box:Box,bottom:number,top:number};
+
+export function wallInspection(x:SensorInput,height:number,bodies:LocalBlock[]){
+  const full=sensor(x);
+  if(full.status!=="hold" || !x.walls.length)return;
+  const half=(x.widthFt??2)/2,depth=x.depthFt??2.5,margin=x.bufferFt??.25;
+  const fixed=(b:LocalBlock)=>b.kind==="heat"||b.kind==="door"||b.kind==="window";
+  const relevant=bodies.filter(b=>fixed(b)||b.top>=height-.375&&b.bottom<=height+.375);
+  for(const check of ["plate","section"] as const){
+    const trial=sensor({...x,widthFt:.75,depthFt:.5,setbackFt:1,
+      blocked:relevant.filter(b=>check==="plate"||fixed(b)).map(b=>b.box)});
+    if(!("xy" in trial)||!trial.xy||!trial.inward)continue;
+    const [a,b]=trial.xy,[n,m]=trial.inward;
+    const e=line([a,b,a+m,b-n]);
+    const hits=bodies.filter(q=>{
+      const [l,t,r,u]=q.box, pad=margin+.002;
+      return obstruction(e,-half,half,depth,[l-pad,t-pad,r+pad,u+pad]);
+    });
+    return {wall:trial.wall,originFt:trial.xy,inward:trial.inward,nearEntryFt:trial.nearEntryFt,
+      study:check==="plate"?"Wall band only. Approach unresolved.":"Inspect section only. Plate and approach unresolved.",
+      intersections:hits.length,check:hits.slice(0,6).map(q=>({id:q.id,type:q.label,
+        affIn:[Math.floor(12*q.bottom),Math.ceil(12*q.top)]})),
+      next:"Hold. Check the section, full plate, actual cabinet shape, heat, opening and access at this wall before proposing a location."};
+  }
+}
+
 /** Read-only preview of labels for persistent identity links. Never infer
  * equipment from stale text or reassign an orphan to a nearby terminal.
  */

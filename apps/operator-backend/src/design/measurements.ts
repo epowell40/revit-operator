@@ -1,10 +1,14 @@
+import { controlBody } from "./control_survey.js";
 import { facadeBody } from "./facade.js";
 import { mountFaceBody } from "./mount_face.js";
 import type { DesignSurveyQuery } from "./survey.js";
 
 // Only validated numeric literals, bounded collections and closed enums reach
-// the generated program. Model names are data serialized inside Revit.
+// the generated program. Exact room numbers become numeric character codes.
+// Model names are data serialized inside Revit.
 const ids=(a:number[]|undefined)=>(a??[]).map(k=>k+"L").join(",");
+const roomNumberLiterals=(a:string[]|undefined)=>(a??[]).map(s=>
+  "new string(new char[]{"+[...s].map(c=>"(char)"+c.charCodeAt(0)).join(",")+"})").join(",");
 const point=(a:number[]|undefined)=>"new XYZ("+(a??[]).map(n=>String(n)+"d").join(",")+")";
 function preamble(q:DesignSurveyQuery){
   const legacy=q.target_revit_year==="2023";
@@ -56,7 +60,7 @@ export function facadeProgram(q:DesignSurveyQuery){
   return preamble(q)+facadeBody(q);
 }
 
-export function roomProgram(q:DesignSurveyQuery){
+function roomGeometry(q:DesignSurveyQuery){
   return preamble(q)+String.raw`
   const string Step="${q.step}";
   static long RoomPhase(Room r){
@@ -156,6 +160,12 @@ export function roomProgram(q:DesignSurveyQuery){
     var raw=ShapeFrom(room,xf,opt,prefix,false);
     return raw??ShapeFrom(room,xf,opt,prefix,true);
   }
+`;
+}
+
+export function roomProgram(q:DesignSurveyQuery){
+  if(q.step==="zone_controls")return roomGeometry({...q,step:"zone_rooms"})+controlBody(q);
+  return roomGeometry(q)+String.raw`
   static void Include(Room r,List<ElementFilter> filters) {
     var b=r.get_BoundingBox(null);
     if(b!=null)filters.Add(new BoundingBoxIntersectsFilter(new Outline(b.Min-new XYZ(.75,.75,.25),b.Max+new XYZ(.75,.75,.25))));
@@ -245,8 +255,9 @@ export function roomProgram(q:DesignSurveyQuery){
     var header="{\"source\":"+Source+",\"level\":"+LevelKey+",\"phase\":"+PhaseKey+
       ",\"floorFt\":"+N(map.OfPoint(new XYZ(0,0,level.ProjectElevation)).Z);
     if(Step=="rooms"){
+      var numbers=new HashSet<string>(new string[]{${roomNumberLiterals(q.room_numbers)}},StringComparer.OrdinalIgnoreCase);
       var rooms=new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_Rooms)
-        .WhereElementIsNotElementType().OfType<Room>().Where(InScope).OrderBy(r=>r.Id.${q.target_revit_year==="2023"?"IntegerValue":"Value"}).ToList();
+        .WhereElementIsNotElementType().OfType<Room>().Where(InScope).Where(r=>numbers.Count==0 || numbers.Contains((r.Number??"").Trim())).OrderBy(r=>r.Id.${q.target_revit_year==="2023"?"IntegerValue":"Value"}).ToList();
       var page=rooms.Skip(Offset).Take(Limit).Select(r=>Row(r)+"}").ToList();
       int next=Offset+page.Count;
       return Bound(header+",\"count\":"+rooms.Count+",\"offset\":"+Offset+",\"next\":"+(next<rooms.Count?next.ToString():"null")+

@@ -394,3 +394,20 @@ test("a retained enclosing shell follows the room packets on the same revision o
   assert.throws(()=>analyzeDesignInput(args,()=>stale));
   assert.throws(()=>analyzeDesignInput({method,readOperationId:"shell"},()=>second()));
 }));
+
+test("only a current room-side control read can supply placement evidence",()=>workspace(()=>{
+  const packet={schema:"operator.control-survey.v1",source:0,level:8,phase:7,floorFt:4,heightFt:4,
+    rooms:[{number:"Q",room:{id:"0:123",name:"Exam",loops:[[0,0,10,0,10,10,0,10]]}}],
+    faces:[[222,0,0,10,0,0,1]],skipped:0,obstacles:[]};
+  const valid=read(initial(),"finish",[apiA],{output:JSON.stringify(packet)});
+  const query={method:"zone_sensor",readOperationId:"finish"};
+  const res:any=analyzeDesignInput(query,()=>valid);
+  assert.equal(res.rows[0].status,"provisional");
+  assert.equal(res.context.rooms[0].number,"Q");
+  assert.equal(res.rows[0].wall,"0:222");
+  for(const q of [{method:"zone_layout"},{items:[]},{verified:true},{resultOffset:0}])
+    assert.throws(()=>analyzeDesignInput({...query,...q},()=>valid));
+  const stale=structuredClone(valid);
+  stale.input_invalidated_operation_ids=["finish"];
+  assert.throws(()=>analyzeDesignInput(query,()=>stale));
+}));

@@ -103,6 +103,23 @@ export function facadeBody(q:DesignSurveyQuery){
     }
     return true;
   }
+  static Tuple<XYZ,XYZ> Projection(Room r,Transform xf){
+    var b=r.get_BoundingBox(null);
+    if(b==null)return null;
+    var p=b.Min;
+    var q=b.Max;
+    var v=new[]{p,new XYZ(p.X,q.Y,p.Z),q,new XYZ(q.X,p.Y,p.Z)}.Select(a=>xf.OfPoint(b.Transform.OfPoint(a))).ToList();
+    var lo=new XYZ(v.Min(x=>x.X),v.Min(x=>x.Y),0);
+    var hi=new XYZ(v.Max(x=>x.X),v.Max(x=>x.Y),0);
+    if(hi.X-lo.X<.001||hi.Y-lo.Y<.001)return null;
+    return Tuple.Create(lo,hi);
+  }
+  // A positive face probe extends at most 1.5 + 10/2 + 1 ft beyond
+  // the boundary. Prune local obstructions only beyond a 10 ft margin.
+  static bool Nearby(List<Tuple<XYZ,XYZ>> targets,Tuple<XYZ,XYZ,string> w){
+    return targets.Count==0||targets.Any(t=>w.Item1.X<=t.Item2.X+10 && w.Item1.Y<=t.Item2.Y+10 &&
+         t.Item1.X<=w.Item2.X+10&&t.Item1.Y<=w.Item2.Y+10);
+  }
   static bool MatchesRoom(Room r){
     if(Key(r.LevelId)!=LevelKey || r.DesignOption!=null)return false;
     var p=r.get_Parameter(BuiltInParameter.ROOM_PHASE_ID);
@@ -119,10 +136,29 @@ export function facadeBody(q:DesignSurveyQuery){
     double floor=level.ProjectElevation+xf.Origin.Z;
     // Neighboring occupancies can invalidate a facade contact. Require the
     // measured floor cohort, not just a checked box or matching room count.
-    var roomIds=new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_Rooms)
+    var floorRooms=new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_Rooms)
       .WhereElementIsNotElementType().OfType<Room>().Where(MatchesRoom)
-      .Select(r=>Key(r.Id)).Take(257).OrderBy(k=>k).ToList();
-    var scope=roomIds.Count>256?"[]":List(roomIds.Select(k=>k.ToString(CultureInfo.InvariantCulture)));
+      .Take(2049).OrderBy(r=>Key(r.Id)).ToList();
+    var wanted=new HashSet<long>(new long[]{${(q.room_ids??[]).map(id=>id+"L").join(",")}});
+    var targets=new List<Tuple<XYZ,XYZ>>();
+    string guards="";
+    if(wanted.Count>0){
+      if(floorRooms.Count>2048)return "Too many active rooms. Inspect a smaller service area separately.";
+      var other=new List<string>();
+      foreach(var r in floorRooms){
+        var bounds=Projection(r,xf);
+        if(bounds==null)return "No bounds for neighboring room "+Key(r.Id)+". Check omitted occupancy.";
+        if(wanted.Contains(Key(r.Id)))targets.Add(bounds);
+        else if(other.Count<2048){
+          var a=bounds.Item1;
+          var b=bounds.Item2;
+          other.Add("["+Key(r.Id)+","+N(a.X)+","+N(a.Y)+","+N(b.X)+","+N(b.Y)+"]");
+        }
+      }
+      if(targets.Count!=wanted.Count)return "Requested rooms missing from the selected level and phase.";
+      guards=",\"guards\":"+List(other);
+    }
+    var scope=floorRooms.Count>2048?"[]":List(floorRooms.Select(r=>Key(r.Id).ToString(CultureInfo.InvariantCulture)));
     var outer=new List<Tuple<XYZ,XYZ,string>>();
     var local=new List<Tuple<XYZ,XYZ,string>>();
     var panels=new List<Tuple<XYZ,XYZ,string>>();
@@ -140,7 +176,7 @@ export function facadeBody(q:DesignSurveyQuery){
     }
     if(outer.Count==0)return "No exterior runs at this floor. Check shell, type function and phase.";
     if((long)outer.Count*local.Count>5000000)return limit;
-    var rows=outer.Concat(panels).Concat(local.Where(w=>outer.Any(t=>CloseTo(w.Item1,w.Item2,t.Item1,t.Item2))))
+    var rows=outer.Concat(panels.Where(w=>Nearby(targets,w))).Concat(local.Where(w=>Nearby(targets,w)&&outer.Any(t=>CloseTo(w.Item1,w.Item2,t.Item1,t.Item2))))
       .Select(b=>b.Item3).OrderBy(s=>s,StringComparer.Ordinal).ToList();
     int part=Page-(Pages-Parts);
     int start=(part-1)*rows.Count/Parts;
@@ -150,7 +186,7 @@ export function facadeBody(q:DesignSurveyQuery){
       "\"page\":"+Page+",\"pages\":"+Pages+",\"floorFt\":"+N(floor)+",\"shared\":{\"floor\":\"${q.floor_number}\"},"+
       "\"items\":[{\"facade\":{\"part\":"+part+",\"parts\":"+Parts+",\"shell\":"+Shell+",\"shellPhase\":"+ShellPhase+
       ",\"checked\":${q.envelope_complete?"true":"false"},\"gaps\":"+gaps+",\"count\":"+rows.Count+
-      ",\"scope\":"+scope+",\"runs\":"+List(rows.Skip(start).Take(end-start))+"}}]}";
+      ",\"scope\":"+scope+guards+",\"runs\":"+List(rows.Skip(start).Take(end-start))+"}}]}";
     return payload.Length<=30000?payload:"Envelope has "+rows.Count+" runs. Increase envelope_parts up to four and repeat the complete series.";
   }
 }`;

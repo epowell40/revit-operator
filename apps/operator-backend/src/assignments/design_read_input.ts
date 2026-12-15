@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
 import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_program_result_presentation_v2.js";
+import { controlInput } from "../design/control_input.js";
 import { joinEnvelope } from "../design/envelope_input.js";
 import { catalogFromRooms, spaceInventory } from "../design/space_input.js";
 import { analyzeDesignStudy } from "../design/study.js";
@@ -118,6 +119,10 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   }
   if (!validId(readOperationId)) throw Error(missing);
   const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
+  if (record(data) && data.schema==="operator.control-survey.v1" && method==="zone_sensor") {
+    const {context,input}=controlInput(data);
+    return {...analyzeDesignStudy(input),context,readOperationId};
+  }
   if (record(data) && data.schema==="operator.space-survey.v1") {
     const {context,input}=spaceInventory(method,data);
     return {...analyzeDesignStudy(input),context,readOperationId};

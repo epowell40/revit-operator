@@ -8,13 +8,15 @@ const axis=z.number().min(-1e7).max(1e7);
 
 const spec=z.strictObject({
   target_revit_year:z.enum(["2023","2024","2025","2026","2027"]),
-  step:z.enum(["sources","rooms","room_context","zone_rooms","zone_envelope","section","openings","mount_face"]),
+  step:z.enum(["sources","rooms","room_context","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face"]),
   source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   level:id.optional(),phase:id.optional(),
   focus:z.enum(["call","data","all"]).optional(),
+  room_numbers:z.array(z.string().trim().min(1).max(32).regex(/^[a-zA-Z0-9 ._\/-]+$/)).min(1).max(24).optional(),
   room_ids:z.array(id).min(1).max(48).optional(),
   element_ids:z.array(id).min(1).max(64).optional(),
   offset:index.optional(),limit:z.int().min(1).max(160).optional(),
+  control_height_in:z.number().min(12).max(84).optional(),
   shell_source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),shell_phase:id.optional(),
   envelope_parts:z.int().min(1).max(4).optional(),envelope_complete:z.boolean().optional(),
   floor_number:z.int().min(-20).max(999).optional(),
@@ -32,9 +34,10 @@ export const DESIGN_SURVEY_TOOL={
   type:"function",name:"operator_survey_design",deferLoading:true,
   description:[
     "Read-only native Revit room survey. Use step sources for direct link, level and phase IDs. Host=0. For other steps specify source, level and phase from that document. IDs are integers, never sequence guesses.",
-    "rooms lists room IDs, names and areas (optional offset, limit). room_context takes 1–12 room_ids. It returns room outlines, edge owners and nearby model instances including doors, equipment and accessories in host feet. Use focus call or data to screen likely families (up to 64). Check omissions with focus all (default) on a smaller scope, or element_ids to isolate measured items. A closed_shell outline uses the base face when finish segments are incomplete. Owner -1 is unknown. Verify host, exposure and service separately. Use the returned operation_id with operator_design_study readOperationId for call_inventory or data_inventory.",
+    "rooms lists room IDs, names and areas (optional offset, limit, exact room_numbers for a short list including suffixes). room_context takes 1–12 room_ids. It returns room outlines, edge owners and nearby model instances including doors, equipment and accessories in host feet. Use focus call or data to screen likely families (up to 64). Check omissions with focus all (default) on a smaller scope, or element_ids to isolate measured items. A closed_shell outline uses the base face when finish segments are incomplete. Owner -1 is unknown. Verify host, exposure and service separately. Use the returned operation_id with operator_design_study readOperationId for call_inventory or data_inventory.",
     "zone_rooms takes up to 48 room_ids and integer floor_number for zone_layout. For a split floor supply the same positive integer series, pages, and 1-based page per disjoint part. Missing exposure stays unknown.",
-    "zone_envelope adds measured facade evidence to a zone_rooms series. Use the SAME source, level, phase, floor_number, series and pages. Reserve the LAST envelope_parts (1–4, default one) pages for this step. If a separate shell is loaded, include its actual shell_source instance and mapped shell_phase. Use envelope_complete true only after confirming all enclosing sources, level, phases and adjacent occupancy. A partial room set cannot establish interior. Send ordered operation IDs together to zone_layout via readOperationIds.",
+    "zone_envelope adds measured facade evidence to a zone_rooms series. Use the SAME source, level, phase, floor_number, series and pages. Reserve the LAST envelope_parts (1–4, default one) pages for this step. If a separate shell is loaded, include its actual shell_source instance and mapped shell_phase. Use envelope_complete true only after confirming all enclosing sources, level, phases and adjacent occupancy. For a smaller assignment pass the exact same set of room_ids to zone_envelope to include conservative bounds for all other occupied rooms. A partial room set alone cannot establish interior. Send ordered operation IDs together to zone_layout via readOperationIds.",
+    "zone_controls takes 1–4 room_ids. Study internal wall spans, connected doors, heat sources and obstructions at provisional control_height_in above level (default 48). Reuse its operation_id with zone_sensor for a preliminary TT position and door or equipment evidence. Check actual approach and plan before placement.",
     "openings reads a prefab or casework face. Supply one element_ids entry for the assembly, one room_ids entry for its serving room, and either anchor_id (bed or other serving point) or inward (unit XY normal into room). Returns the outer facing planes and inner loops in elevation, with host XYZ. Check actual cutout assignments against an enlarged elevation. Multiple layers can repeat an opening.",
     "section measures projected geometry bounds in inches for 1–8 element_ids. Provide origin_ft [host X,Y,Z at floor on finish], inward [unit X,Y into room], optional width_in centered on origin (36), height_in above origin (84), reach_in (18). +along points right when looking into room. Optional offset,limit select bodies, including meshes. Inspect the bounds and real form before relying on clearance.",
     "mount_face samples the mounting surface under a proposed plate. Supply 1–8 wall/assembly element_ids, origin_ft at the intended plate center in host XYZ including height, inward unit XY into the room, width_in and height_in (up to 48). reach_in (default 4, max 24) bounds the plane search and front screen. Optional clear_below_in [drop below plate, strip width, projection from finish] checks a straight path for obstructions. Check uncovered holes, supposed support and moving equipment separately.",
@@ -52,10 +55,11 @@ export function expandDesignSurvey(args:unknown) {
   const q=v.data;
   const base=["target_revit_year","step","source","level","phase"];
   const options={
-    sources:["offset","limit"],rooms:["offset","limit"],
+    sources:["offset","limit"],rooms:["offset","limit","room_numbers"],
     room_context:["room_ids","element_ids","focus"],
     zone_rooms:["room_ids","floor_number","series","page","pages"],
-    zone_envelope:["floor_number","series","page","pages","shell_source","shell_phase","envelope_parts","envelope_complete"],
+    zone_controls:["room_ids","control_height_in"],
+    zone_envelope:["room_ids","floor_number","series","page","pages","shell_source","shell_phase","envelope_parts","envelope_complete"],
     openings:["element_ids","room_ids","anchor_id","inward"],
     mount_face:["element_ids","origin_ft","inward","width_in","height_in","reach_in","clear_below_in"],
     section:["element_ids","origin_ft","inward","width_in","height_in","reach_in","offset","limit"]
@@ -69,7 +73,9 @@ export function expandDesignSurvey(args:unknown) {
       [q.element_ids,q.room_ids].some(a=>a&&new Set(a).size!==a.length) ||
       q.target_revit_year==="2023"&&[q.source,q.level,q.phase,q.shell_source??0,q.shell_phase??0,q.anchor_id??0,...(q.room_ids??[]),...(q.element_ids??[])].some(x=>x>2147483647))
     throw invalid();
+  if(q.room_numbers&&new Set(q.room_numbers.map(s=>s.toUpperCase())).size!==q.room_numbers.length)throw invalid();
   if(q.step==="room_context"&&(!q.room_ids||q.room_ids.length>12||q.element_ids&&q.focus))throw invalid();
+  if(q.step==="zone_controls"&&(!q.room_ids||q.room_ids.length>4))throw invalid();
   if(q.step==="zone_rooms"&&(!q.room_ids||q.floor_number===undefined||
       [q.page,q.pages,q.series].some(x=>x!==undefined)&&(!q.page||!q.pages||!q.series||q.page>q.pages)))throw invalid();
   if(q.step==="zone_envelope" && (q.floor_number===undefined || !q.page || !q.pages || !q.series ||

@@ -13,6 +13,9 @@ export type EdgeInput = {
   floorZ: number;
   rooms: { id: string; ringsFt: number[][] }[];
   runs: Run[];
+  /** Other occupied rooms in a targeted read. These boxes can only veto
+   * a contact, never contribute an exposure or a perimeter segment. */
+  obstructions?: Box[];
   complete: boolean;
 };
 type Box = [number, number, number, number];
@@ -252,6 +255,11 @@ export function screenEdges(input:EdgeInput):{rooms:EdgeResult[];closedRooms:num
   const separate=(rows:{id:string}[])=>rows.every(r=>r.id) && new Set(rows.map(r=>r.id)).size===rows.length;
   if(!separate(input.rooms)||!separate(input.runs))throw new Error("Duplicate or missing qualified IDs");
   const rooms=input.rooms.map(asRoom);
+  if((input.obstructions?.length??0)>2048)throw new Error("Excessive occupancy bounds");
+  const neighbors=rooms.concat((input.obstructions??[]).map(([x,y,r,s],i)=>{
+    if(!(x<r&&y<s))throw new Error("Invalid occupancy bounds");
+    return asRoom({id:"other "+i,ringsFt:[[x,y,r,y,r,s,x,s]]});
+  }));
   const runs=input.runs.map(asBand).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   const active=(w:Band)=>w.zMin<=z && z<=w.zMax;
   const ext=runs.filter(w=>active(w)&&(w.kind==="outer"||w.kind==="curtain"));
@@ -270,7 +278,7 @@ export function screenEdges(input:EdgeInput):{rooms:EdgeResult[];closedRooms:num
   const results=rooms.map(r=>{
     const closed=enclosed(r.seed);
     if(closed)closedRooms++;
-    return examine(r,rooms,ext,local,panels,z,closed,input.complete===true,enclosed);
+    return examine(r,neighbors,ext,local,panels,z,closed,input.complete===true,enclosed);
   });
   return {rooms:results,closedRooms};
 }
