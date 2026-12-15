@@ -19,13 +19,13 @@ export const confirmed=z.array(z.strictObject({
   source:z.int().nonnegative(),typeId:id,role:z.enum(["manual","other"]),ref:z.string().trim().min(1).max(160)
 })).min(1).max(16);
 
-const invalid=()=>new Error("Use all pages of the same current air_branch read in order. Supply only applicable notes, evidence and criteria in shared.");
+const invalid=()=>new Error("Use all pages of the same current air_branch read in order. Supply only applicable notes, evidence, connection rules and criteria in shared.");
 
 // The rolling stamp detects a changed graph between sequential reads. Native
 // read ownership and active-document binding are checked by the caller.
 export function airFromReads(packets:unknown[],settings:Record<string,unknown>){
   if(!packets.length||packets.length>8||
-      Object.keys(settings).some(k=>!["notes","evidence","criteria","readFaceRemarks","confirmedTypes","singleUnitPolicy"].includes(k)))throw invalid();
+      Object.keys(settings).some(k=>!["notes","evidence","criteria","readFaceRemarks","confirmedTypes","singleUnitPolicy","connectionRules"].includes(k)))throw invalid();
   const rows:z.output<typeof node>[]=[];
   const ids=new Set<number>();
   let base:Omit<z.output<typeof packet>,"nodes"|"page">|undefined;

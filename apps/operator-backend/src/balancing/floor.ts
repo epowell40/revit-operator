@@ -25,7 +25,7 @@ const settings=z.strictObject({
   confirmedTypes:confirmed.optional().describe("Applicable project catalog for this source. Validate each type and function first. Unseen type IDs are reported."),
   readFaceRemarks:z.boolean().optional().describe("Read exact OBD remarks on measured terminal types only, with explicit project support."),
   notes:balancingInput.shape.notes,singleUnitPolicy:balancingInput.shape.singleUnitPolicy,
-  report:z.enum(["priority","all"]).optional(),start:n.max(320).optional()
+  report:z.enum(["priority","all","connections"]).optional(),start:n.max(320).optional()
 });
 const input=settings.extend({packets:z.array(page).min(1).max(8)});
 type Floor=z.output<typeof input>;
@@ -147,13 +147,21 @@ function calculate(cfg:Floor){
   // primary counts and do not bury the schedule question on a later page.
   const heldByPriority=[...options,...evidenceHolds.filter(t=>!t.volumeOption),...upstreamHolds.filter(t=>!t.volumeOption)];
   const priority=[...groups.propose,...heldByPriority];
-  const detail=cfg.report==="all"?results:priority;
+  const routes=counts(results,t=>t.connection.route);
+  const legs=[...new Set(results.map(t=>t.connection.duty))].sort().map(duty=>{
+    const rows=results.filter(t=>t.connection.duty===duty);
+    return {duty,count:rows.length,observed:counts(rows,t=>t.connection.leg),
+      flexSeen:rows.filter(t=>t.connection.flex).length};
+  });
+  const detail=cfg.report==="all"?results:cfg.report==="connections"?
+    [...results].sort((a,b)=>Number(a.connection.leg==="flex")-Number(b.connection.leg==="flex")):priority;
   const start=cfg.start??0;
   if(start>detail.length)throw Error("Resume at the returned next start for the same report.");
   const cases=detail.slice(start,start+12).map(t=>({
     terminal:t.terminalId,typeId:index.get(t.terminalId)!.typeId,provision:t.provision,status:t.status,
     typeRemarks:index.get(t.terminalId)!.remark||undefined,reason:t.reason,boundary:t.boundary,manualIds:t.manualIds.slice(0,8),manualCount:t.manualCount,
-    nextCheck:t.nextCheck,volumeOption:t.volumeOption,checkSegment:t.suggestion?.segmentId
+    nextCheck:t.nextCheck,volumeOption:t.volumeOption,checkSegment:t.suggestion?.segmentId,
+    duty:t.connection.duty,leg:t.connection.leg,route:t.connection.route,flexPosition:t.connection.position,compareSegment:t.connection.manual?.compareSegmentId
   }));
   const next=base.offset+base.selected;
   const manuals=groups.local.flatMap(r=>r.manualIds);
@@ -168,6 +176,10 @@ function calculate(cfg:Floor){
       incompleteRoutes:incomplete.length,
       manualIds:new Set(manuals).size,repeatedManualIds:new Set(manuals).size!==manuals.length,
       uncertainReason:counts(groups.hold,t=>t.reason),boundary:counts(results,q=>q.boundary.kind)},
+    connections:{
+      legs,routes,position:counts(results.filter(t=>!!t.connection.flex),t=>t.connection.position!),
+      scope:"Legs stop at first tap or equipment. flexSeen counts observed flex on traced runs even with an upstream gap. Routes require a shared branch or equipment. Rigid legs prompt review when permitted. For length, approach, access or damper location use air_branch. No automatic replacements."
+    },
     upstream:{
       alreadyLocal:groups.local.filter(t=>!t.routeComplete).length,held:upstreamHolds.length,
       repeatedBoundaries:recurring.length,mostFrequent:recurring.slice(0,6).map(([id,devices])=>({id,devices}))
@@ -186,6 +198,6 @@ function calculate(cfg:Floor){
 
 export const airFloorStudy={
   single:true,
-  note:"One level or selected range of physical air-device connections. Use retained air_floor pages. Optional report all for per-terminal evidence. Use next as shared.start on those same reads. nextOffset requests a new survey for the remaining inventory.",
+  note:"One level or selected range of physical air-device connections. Use retained air_floor pages. Optional report all for per-terminal evidence or connections for a flex and rigid overview with unconfirmed and rigid routes first. Use next as shared.start on those same reads. nextOffset requests a new survey for the remaining inventory.",
   input,calculate
 };

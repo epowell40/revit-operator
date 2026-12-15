@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { connectionRule } from "../design/air_preferences.js";
 
 const elementId = z.number().int().positive();
 const portId = z.number().int().nonnegative();
@@ -32,6 +33,8 @@ export const balancingInput = z.strictObject({
   })).max(24).optional().describe("One applicable clause per record. Verify drawing leader or schedule row and type, then supply the exact selected IDs."),
   evidence: z.array(z.strictObject({ id: elementId, ref, role: z.enum(["manual", "other"]) })).max(64).optional()
     .describe("Verified function of an individual accessory or fitting. Cite the family definition or project detail."),
+  connectionRules: z.array(z.strictObject({terminalIds,rule:connectionRule})).max(6).optional()
+    .describe("Verified project detail for each group of selected terminals. Cite flex permission and any stricter limit, or a requirement for rigid connections. Omit unverified rules."),
   singleUnitPolicy: z.enum(["one_device","note_only","require_damper"]).optional()
     .describe("Default one_device lets the serving terminal unit balance one proven air device. Require a scoped exception with note_only, or override with require_damper for a stricter project."),
   criteria: z.strictObject({

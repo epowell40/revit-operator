@@ -1,3 +1,4 @@
+import { reviewRead } from "../air_layout/runout_read.js";
 import { layoutFromReads } from "../air_layout/reads.js";
 import { floorFromReads } from "../balancing/floor.js";
 import { dropsFromReads } from "../design/drop_input.js";
@@ -119,6 +120,13 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   const control=Object.hasOwn(args,"controlReadOperationId");
   const controlId=validId(args.controlReadOperationId)?args.controlReadOperationId:undefined;
   if(control&&(!controlId||method!=="zone_layout"||!Object.hasOwn(args,"readOperationIds")))throw Error(incomplete);
+  if(method==="air_runout"){
+    if(!validId(readOperationId)||Object.keys(args).length!==2)throw Error(missing);
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
+    return boundedStudy({...reviewRead(data),readOperationId});
+  }
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
   if(method==="air_layout"||method==="air_floor"||method==="air_balance"||method==="pipe_isolation"||method==="pipe_endpoints"||method==="pipe_drops"||method==="service_access"||method==="lighting_grid"){

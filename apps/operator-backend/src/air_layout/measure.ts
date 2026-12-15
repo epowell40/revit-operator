@@ -85,6 +85,7 @@ export function neighbors(s:Space,index:number,frame:string){
 
 export function inRoom(s:Space,r:Room,shapes:Map<number,ReturnType<typeof footprint>>){
   const shape=shapes.get(r.id)!;
+  const existingAirIds:string[]=[];
   const doors:NonNullable<Request["doors"]>=[],anchors:NonNullable<Request["anchors"]>=[],
     obstacles:NonNullable<Request["obstacles"]>=[];
   for(const v of s.bodies){
@@ -105,7 +106,10 @@ export function inRoom(s:Space,r:Room,shapes:Map<number,ReturnType<typeof footpr
           basis:"Door nominal width, joined room, insertion and facing. Check actual jambs."});
       }
     }
+    // A low transfer or wall grille can already serve the room. It is a
+    // reconciliation cue even when it cannot obstruct a ceiling module.
+    if(v.kind==="existing_air")existingAirIds.push(id);
     if(hi[2]>=s.floorFt+5)obstacles.push({id,kind:v.kind,boxFt:v.boxFt});
   }
-  return {doors,anchors,obstacles,obstaclesComplete:false};
+  return {doors,anchors,obstacles,...(existingAirIds.length?{existingAirIds}:{}),obstaclesComplete:false};
 }

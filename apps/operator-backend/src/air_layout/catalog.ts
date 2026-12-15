@@ -51,20 +51,36 @@ function extract(row:Row){
   const mount=mountData.length===1?mountData[0]:undefined;
   if(mountData.length>1||/\b(?:floor|baseboard|underfloor)\b/i.test(name))conflicts.add("mounting");
   if(forms.length>1)conflicts.add("face_style");
-  const product=field("MODEL")||row.type;
-  const faceIn=dimensions(field("NOMINALSIZE","FACESIZE"));
+  const model=field("MODEL");
+  const product=model||row.type;
+  // Keep even one measured axis. A partial measurement can disprove a
+  // schedule size, although it cannot establish a complete face by itself.
+  function panel(kind:string,label:string,width:string,length:string){
+    const stated=dimensions(label);
+    const axes=[inch(width),inch(length)].map((n,i)=>{
+      if(n!==undefined&&stated&&n!==stated[i])conflicts.add(kind+"_parameters");
+      return n??stated?.[i];
+    });
+    return {axes,size:axes.every(n=>n!==undefined)?axes:undefined};
+  }
+  const face=panel("face",field("NOMINALSIZE","FACESIZE"),field("FACEWIDTH"),field("FACELENGTH"));
+  const faceIn=face.size;
   const stated=dimensions(field("INLETNECKSIZEINCHES"),true)??dimensions(field("NECKSIZE"));
   const w=inch(field("INLETWIDTH")),l=inch(field("INLETLENGTH"));
   const measured=dimensions(field("INLETDIAMETER"))??(w&&l?[w,l]:undefined);
   if(measured&&stated&&!eq(measured,stated))conflicts.add("inlet_parameters");
   const neckIn=measured??stated;
-  const width=inch(field("MODULARSIZEWIDTH","MODULEWIDTH","MODULARWIDTH"));
-  const length=inch(field("MODULARSIZE","MODULELENGTH","MODULARLENGTH"));
-  const moduleIn=width&&length?[width,length]:dimensions(field("MODULESIZE"));
-  const minCfm=flow(field("MINFLOW","MINAIRFLOW","MINIMUMFLOW"))??flow(field("MINCFM"),true);
-  const max=flow(field("MAXFLOW","MAXAIRFLOW","MAXIMUMFLOW")), cap=flow(field("MAXCFM"),true);
-  const maxCfm=max??cap;
-  if(max!==undefined&&cap!==undefined&&Math.abs(max-cap)>.01)conflicts.add("capacity");
+  const module=panel("module",field("MODULESIZE"),field("MODULARSIZEWIDTH","MODULEWIDTH","MODULARWIDTH"),
+    field("MODULARSIZE","MODULELENGTH","MODULARLENGTH"));
+  const moduleIn=module.size;
+  function limit(label:string,...keys:string[]){
+    const rated=flow(field(...keys)),numeric=flow(field(label),true);
+    if(rated!==undefined&&numeric!==undefined&&rated!==numeric)conflicts.add("capacity");
+    return rated??numeric;
+  }
+  const minCfm=limit("MINCFM","MINFLOW","MINAIRFLOW","MINIMUMFLOW");
+  const maxCfm=limit("MAXCFM","MAXFLOW","MAXAIRFLOW","MAXIMUMFLOW");
+  if(minCfm!==undefined&&maxCfm!==undefined&&minCfm>maxCfm)conflicts.add("capacity");
   const nc=field("MAXNCLEVEL","NCRATING","NOISECRITERIA").match(/^(?:NC\s*)?(\d{1,2})$/i);
   const ncLimit=nc?Number(nc[1]):undefined;
   const flags=["confirm_project_schedule"];
@@ -86,7 +102,7 @@ function extract(row:Row){
     ref:"Host type "+row.id+" values. Verify the scheduled assembly and model.",flags
   });
   const ok=proposed.success&&!row.held&&!conflicts.size;
-  return {row,mark,role,style,mount,faceIn,neckIn,moduleIn,minCfm,maxCfm,ncLimit,conflicts:[...conflicts],
+  return {row,mark,role,style,mount,model,face,neckIn,module,minCfm,maxCfm,ncLimit,conflicts:[...conflicts],
     grade:ok?proposed.data:undefined};
 }
 
@@ -127,21 +143,36 @@ export function readTypes(raw:unknown[],given:Grade[]|undefined,room:Scope,
   // An explicitly supplied set is the full approved shortlist. Never insert
   // an unrequested loaded alternative with a similar designation.
   const wanted=given??parsed.flatMap(p=>p.grade?[p.grade]:[]);
+  const combine=(a:number|undefined,b:number|undefined,fn:typeof Math.min)=>
+    a===undefined?b:b===undefined?a:fn(a,b);
   const choices=wanted.map(g=>{
     if(!g.typeId)return g;
     const p=parsed.find(v=>String(v.row.id)===g.typeId);
     if(!p||p.row.held||p.conflicts.length||p.mark&&normalized(p.mark)!==normalized(g.mark)||
        p.role&&p.role!==g.role||p.style&&p.style!==g.style||p.mount&&p.mount!==g.mount||
-       p.faceIn&&!eq(p.faceIn,g.faceIn)||p.neckIn&&!eq(p.neckIn,g.neckIn))
+       p.face.axes.some((n,i)=>n!==undefined&&n!==g.faceIn[i])||p.neckIn&&!eq(p.neckIn,g.neckIn))
       throw Error("Unresolved host type or conflicting schedule for "+g.typeId+". Check measured values or leave typeId null.");
     let t=g;
-    if(!p.mark||!p.role||!p.style||!p.mount||!p.faceIn||!p.neckIn)t=add(t,"check_host_fields");
-    if(p.moduleIn&&!eq(p.moduleIn,g.moduleIn))t=add(t,"verify_module_change");
-    if((p.maxCfm!==undefined&&g.maxCfm!==undefined&&g.maxCfm!==p.maxCfm)||
-       (p.ncLimit!==undefined&&g.ncLimit!==undefined&&g.ncLimit!==p.ncLimit))t=add(t,"verify_performance_limits");
+    if(!p.mark||!p.role||!p.style||!p.mount||!p.face.size||!p.neckIn||g.performance&&!p.model)
+      t=add(t,"check_host_fields");
+    // A type ID and mark do not transfer another product's acoustic or
+    // pressure table. A generic Revit type name is not a model number.
+    if(p.model&&p.model.toUpperCase()!==g.product.toUpperCase()){
+      t=add({...t,product:p.model,performance:undefined,
+        minCfm:p.minCfm===undefined?undefined:t.minCfm,
+        maxCfm:p.maxCfm===undefined?undefined:t.maxCfm},"verify_product_model");
+    }
+    if(p.module.axes.some((n,i)=>n!==undefined&&n!==g.moduleIn[i])){
+      const [w,h]=p.module.axes;
+      t=add({...t,moduleIn:[Math.max(w??0,g.moduleIn[0]),Math.max(h??0,g.moduleIn[1])]},"verify_module_change");
+    }
+    const minCfm=combine(t.minCfm,p.minCfm,Math.max),maxCfm=combine(t.maxCfm,p.maxCfm,Math.min);
+    if(minCfm!==undefined&&maxCfm!==undefined&&minCfm>maxCfm)
+      throw Error("No overlapping flow range for host type "+g.typeId+". Resolve the schedule or leave typeId null.");
+    if((["minCfm","maxCfm","ncLimit"] as const).some(k=>p[k]!==undefined&&g[k]!==undefined&&p[k]!==g[k]))
+      t=add(t,"verify_performance_limits");
     if(parsed.filter(v=>v.mark&&normalized(v.mark)===normalized(t.mark)).length>1)t=add(t,"multiple_types");
-    const min=(a?:number,b?:number)=>a===undefined?b:b===undefined?a:Math.min(a,b);
-    return {...t,maxCfm:min(t.maxCfm,p.maxCfm),minCfm:t.minCfm??p.minCfm,ncLimit:min(t.ncLimit,p.ncLimit)};
+    return {...t,minCfm,maxCfm,ncLimit:combine(t.ncLimit,p.ncLimit,Math.min)};
   });
   const info={hostLevel:scope.level,hostPhase:scope.phase,loaded:rows.length,choices:choices.length,
     selection:given?"supplied shortlist":"loaded candidates only",

@@ -1,4 +1,5 @@
 import {z} from "zod";
+import { flexLimitFt } from "../design/air_preferences.js";
 import {ceilingPacket} from "../design/ceiling_input.js";
 import {catalog,duties,grid,policy,service,airInput,type Request} from "./schema.js";
 import {readTypes} from "./catalog.js";
@@ -66,6 +67,20 @@ function overhead(s:Space,i:number,c:Ceiling|undefined,settings:Settings){
 function matches(input:unknown,schema:string){
   return !!input&&typeof input==="object"&&"schema" in input&&input.schema===schema;
 }
+function forRoom(shared:Request["policy"],room:Request["policy"]){
+  const out={...shared,...room};
+  if(!shared?.finalConnections||!room?.finalConnections)return out;
+  const rules={...shared.finalConnections};
+  for(const duty of ["supply","return","exhaust"] as const){
+    const general=shared.finalConnections[duty],local=room.finalConnections[duty];
+    if(!local)continue;
+    if(general&&local.flex==="permitted"&&(general.flex==="rigid_required"||
+       (local.maxFlexFt??flexLimitFt)>(general.maxFlexFt??flexLimitFt)))
+      throw Error("Reconcile the "+duty+" connection detail. A room setting cannot relax the common limit.");
+    rules[duty]=local;
+  }
+  return {...out,finalConnections:rules};
+}
 export function layoutFromReads(series:unknown[],shared:unknown){
   if(!series.length||series.length>8)throw Error("Use 1–8 current reads.");
   const s=readContext(series[0]);
@@ -93,12 +108,12 @@ export function layoutFromReads(series:unknown[],shared:unknown){
   const items=s.rooms.map((r,i)=>{
     const {pref,planes,ceilingStatus,pending,blocked:partial}=overhead(s,i,c,o);
     for(const k of partial)blocked.add(k);
-    const {anchors,obstacles,doors}=inRoom(s,r,shapes);
+    const {anchors,obstacles,doors,existingAirIds}=inRoom(s,r,shapes);
     const base={frame,id:s.source+":"+r.id,name:r.name,department:r.department||undefined,floorFt:s.floorFt,
       areaFt2:r.areaSqFt,ringsFt:r.ringsFt,loads:pref?.loads,service:pref?.service};
-    return {...base,anchors,doors,obstacles:[...obstacles,...pending],obstaclesComplete:false,
+    return {...base,anchors,doors,...(existingAirIds?{existingAirIds}:{}),obstacles:[...obstacles,...pending],obstaclesComplete:false,
       ceilingStatus,ceilings:planes,supports:pref?.supports,
-      connection:chooseAirNeighbor(base,neighbors(s,i,frame)),policy:{...o.policy,...pref?.policy}};
+      connection:chooseAirNeighbor(base,neighbors(s,i,frame)),policy:forRoom(o.policy,pref?.policy)};
   });
   const context={source:s.source,level:s.level,phase:s.phase,floorFt:s.floorFt,layers:s.layers,
     ceilingExcluded:c?.excluded??null,blockedCeilings:[...blocked],inventory:info,

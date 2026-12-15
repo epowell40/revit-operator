@@ -1,3 +1,4 @@
+import { runoutReaders,runoutWalk } from "../air_layout/runout_survey.js";
 import { floorWalk } from "./air_floor.js";
 import { branchWalk,connectorBody } from "./connector_survey.js";
 import type { DesignSurveyQuery } from "./survey.js";
@@ -31,6 +32,7 @@ export function airBody(q:DesignSurveyQuery){
     return string.Join(" | ",notes);
   }
   ${connectorBody(false)}
+  ${q.step==="air_runouts"?runoutReaders:""}
   public static string Execute(Document doc){
     Transform map;
     var d=Resolve(doc,out map);
@@ -39,7 +41,7 @@ export function airBody(q:DesignSurveyQuery){
     var phase=d.GetElement(Id(PhaseKey)) as Phase;
     if(level==null||phase==null)return "Wrong level or phase in this source. Check sources.";
     var header="{\"source\":"+Source+",\"level\":"+LevelKey+",\"phase\":"+PhaseKey+",\"bandFt\":${q.band_ft?JSON.stringify(q.band_ft):"null"}";
-    ${q.step==="air_floor"?floorWalk(q):q.step==="air_devices"?String.raw`
+    ${q.step==="air_runouts"?runoutWalk:q.step==="air_floor"?floorWalk(q):q.step==="air_devices"?String.raw`
     var terminals=new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_DuctTerminal)
       .WhereElementIsNotElementType().ToElements().Where(e=>Current(e,phase)).ToList();
     var picks=terminals.Where(e=>Selected(e,map)).OrderBy(e=>Key(e.Id)).ToList();

@@ -49,6 +49,11 @@ test("one floor series preserves the proven one-device rule, local provision and
   assert.deepEqual(result.summary.localBasis,{manual:1,face:1});
   assert.equal(result.nextOffset,15);
   assert.deepEqual(result.cases.map((v:any)=>v.terminal),[13,14]);
+  const connections=run(example(),{confirmedTypes:known,readFaceRemarks:true,report:"connections"});
+  assert.deepEqual(connections.summary,result.summary);
+  assert.equal(connections.cases.length,5);
+  assert.equal(connections.connections.routes.unresolved,2);
+  assert.ok(connections.cases.every((x:any)=>x.route&&!x.flexPosition));
   const strict=run(example(),{confirmedTypes:known,singleUnitPolicy:"require_damper",report:"all"});
   assert.equal(strict.summary.oneDevice,0);
   assert.deepEqual(strict.missingIds,[11,13]);

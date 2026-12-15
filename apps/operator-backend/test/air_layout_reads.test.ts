@@ -20,7 +20,7 @@ const ceiling={...data,schema:"operator.ceiling-survey.v1",roomIds:[10],excluded
   ceilings:[{id:20,level:14,partial:false,boundsFt:[0,0,20,12],faces:[{zFt:39,ringsFt:[ring]}]}]};
 const row={id:50,family:"Supply Air_Ceiling Diffuser",type:"Square diffuser",held:0,
   fields:[["Service","Supply"],["DESIG.","X1"],["DESCRIPTION","Louvered ceiling diffuser"],
-    ["Inlet/Neck Size (Inches)",'8"Ø'],["Nominal Size",'18"x18"'],["Min Flow","75 CFM"],
+    ["Inlet/Neck Size (Inches)",'10"Ø'],["Nominal Size",'18"x18"'],["Min Flow","75 CFM"],
     ["Max Flow","280 CFM"],["Modular Size Width","24 in"],["Modular Size","24 in"],["MAX N.C. LEVEL","20"]]};
 const host={level:15,phase:3};
 const page={schema:"operator.air-catalog.v1",source:0,...host,offset:0,total:1,next:null,types:[row]};
@@ -61,7 +61,8 @@ test("registered layout uses actual host type, source doors, measured ceiling an
   assert.equal(s.typeId,"50");
   assert.equal(s.mark,"X1");
   assert.equal(s.cfm,230);
-  assert.deepEqual(s.neckIn,[8]);
+  assert.deepEqual(s.neckIn,[10]);
+  assert.equal(s.runout.diameterIn,10);
   assert.deepEqual(s.moduleIn,[24,24]);
   assert.equal(s.acoustic.limit,20);
   assert.equal(s.acoustic.status,"missing");
@@ -112,6 +113,93 @@ test("type identity survives paging. Ambiguous, truncated or dimensionally incom
   const metric={...row,fields:row.fields.map(a=>a[0]==="Max Flow"?["Max Flow","110 L/s"]:a)};
   assert.equal(readTypes([{...page,types:[metric]}],undefined,scope,host).choices![0].maxCfm,undefined);
 });
+test("room-specific connection details keep other services and cannot relax the common restrictions",()=>{
+  const permitted={flex:"permitted",ref:"Plan"};
+  const design=(settings:unknown)=>dispatch([space,ceiling,page],{...opts,policy:{finalConnections:{
+    supply:{flex:"rigid_required",ref:"Common detail"},return:{...permitted,maxFlexFt:4}}},
+    roomSettings:[{id:10,loads:{...loads,supplyCfm:145,returnCfm:120,exhaustCfm:0},
+      policy:{finalConnections:settings}}]});
+  const result=design({return:{...permitted,maxFlexFt:3}});
+  assert.deepEqual(result.rows[0].finalConnections.map((x:any)=>x.maxFlexFt),[0,3]);
+  assert.throws(()=>design({supply:permitted}),/common limit/);
+  assert.throws(()=>design({return:{...permitted,maxFlexFt:5}}),/common limit/);
+});
+
+test("a supplied range cannot relax either host limit, including disjoint and conflicting evidence",()=>{
+  const g=readTypes([page],undefined,scope,host).choices![0];
+  const broad={...g,minCfm:50,maxCfm:350,ncLimit:25};
+  const narrow={...g,minCfm:90,maxCfm:250,ncLimit:18};
+  for(const [input,expected] of [[broad,g],[narrow,narrow]]){
+    const choice=readTypes([page],[input],scope,host).choices![0];
+    assert.deepEqual([choice.minCfm,choice.maxCfm,choice.ncLimit],
+      [expected.minCfm,expected.maxCfm,expected.ncLimit]);
+    assert.ok(choice.flags?.includes("verify_performance_limits"));
+  }
+  const small={...page,types:[{...row,fields:row.fields.map(f=>f[0].startsWith("Inlet/Neck")?[f[0],'6"Ø']:f)}]};
+  const smallRoom={...opts,roomSettings:[{id:10,loads:{...loads,supplyCfm:65,returnCfm:0}}]};
+  const mismatched=dispatch([space,ceiling,page],{...smallRoom,catalog:[broad]}).rows[0].devices[0];
+  assert.equal(mismatched.typeId,null);
+  assert.ok(mismatched.checks.includes("match_runout_neck"));
+  const result=dispatch([space,ceiling,small],{...smallRoom,catalog:[{...broad,neckIn:[6]}]});
+  assert.ok(result.rows[0].devices[0].checks.includes("below_family_range"));
+  assert.equal(result.rows[0].devices[0].typeId,null);
+  assert.ok(result.rows[0].holds.includes("below_supply_minimum"));
+  for(const outside of [{minCfm:281,maxCfm:300},{minCfm:50,maxCfm:74}])
+    assert.throws(()=>readTypes([page],[{...g,...outside}],scope,host),/overlapping flow range/);
+  for(const extra of [["Min CFM","55"],["Max CFM","310"]]){
+    const bad={...page,types:[{...row,fields:[...row.fields,extra]}]};
+    assert.equal(readTypes([bad],undefined,scope,host).choices?.length,0);
+    assert.throws(()=>readTypes([bad],[g],scope,host));
+  }
+});
+test("only the selected model can inherit the supplied curve, even with identical marks and sizes",()=>{
+  const types=["Unit-A","Unit-B"].map((model,i)=>({...row,id:50+i,fields:[...row.fields,["Model",model]]}));
+  const sheet={...page,total:2,types};
+  const g=readTypes([sheet],undefined,scope,host).choices![0];
+  const performance={ref:"Unit-A",points:[{cfm:230,nc:17,pressureInWg:.06}]};
+  const select=(typeId:string|null)=>({...g,product:"unit-a",performance,typeId,flags:[]});
+  const report=(id:string|null)=>dispatch([space,ceiling,sheet],{...opts,catalog:[select(id)]}).rows[0].devices[0];
+  const same=report("50"),different=report("51"),unbound=report(null);
+  assert.equal(same.acoustic.status,"exact");
+  assert.equal(same.samplePressureInWg,.06);
+  assert.ok(same.selectionNotes.includes("multiple_types"));
+  assert.equal(different.product,"Unit-B");
+  assert.equal(different.acoustic.status,"missing");
+  assert.equal(different.samplePressureInWg,null);
+  assert.ok(different.selectionNotes.includes("verify_product_model"));
+  assert.equal(unbound.typeId,null);
+  assert.equal(unbound.acoustic.status,"exact");
+  assert.ok(unbound.checks.includes("bind_loaded_type"));
+  const unverified=readTypes([page],[select("50")],scope,host).choices![0];
+  assert.deepEqual(unverified.performance,performance);
+  assert.ok(unverified.flags?.includes("check_host_fields"));
+  const unrated={...types[1],fields:types[1].fields.filter(([k])=>!k.endsWith("Flow"))};
+  const conflict=readTypes([{...page,types:[unrated]}],[select("51")],scope,host).choices![0];
+  assert.equal(conflict.maxCfm,undefined);
+  assert.equal(conflict.minCfm,undefined);
+  assert.equal(conflict.performance,undefined);
+});
+test("measured panel dimensions constrain both catalog imports and occupied ceiling area",()=>{
+  const g=readTypes([page],undefined,scope,host).choices![0];
+  for(const extra of [["Face Width","24 in"],["Face Length","24 in"],["Module Size",'18"x18"']]){
+    const bad={...page,types:[{...row,fields:[...row.fields,extra]}]};
+    assert.equal(readTypes([bad],undefined,scope,host).choices?.length,0);
+    assert.throws(()=>readTypes([bad],[g],scope,host));
+  }
+  const split={...page,types:[{...row,fields:[...row.fields.filter(a=>a[0]!=="Nominal Size"),
+    ["Face Width","18 in"],["Face Length","18 in"]]}]};
+  assert.deepEqual(readTypes([split],undefined,scope,host).choices![0].faceIn,[18,18]);
+  assert.throws(()=>readTypes([split],[{...g,faceIn:[16,16]}],scope,host));
+  assert.deepEqual(readTypes([page],[{...g,moduleIn:[18,30]}],scope,host).choices![0].moduleIn,[24,30]);
+  const light={source:0,id:1,kind:"light",boxFt:[[10.9,5,38.8],[12,7,39.5]]};
+  const result=dispatch([{...space,bodies:[light]},ceiling,page],{host,catalog:[{...g,moduleIn:[18,18]}],
+    roomSettings:[{id:10,loads:{...loads,returnCfm:0}}]});
+  const d=result.rows[0].devices[0];
+  assert.deepEqual(d.moduleIn,[24,24]);
+  assert.ok(d.selectionNotes.includes("verify_module_change"));
+  const [x,y]=d.positionFt;
+  assert.ok(x+1<=10.9||x-1>=12||y+1<=5||y-1>=7);
+});
 test("room separators must coincide on the same owner. Common wall IDs alone never transfer loads",()=>{
   const hall={...r,name:"Hall",areaSqFt:176,ringsFt:[[[0,0],[20,0],[20,10],[14,10],[14,7],[6,7],[6,10],[0,10]]],
     edgeOwners:[[1,2,3,501,502,503,4,5]]};
@@ -157,4 +245,13 @@ test("a retained overlay with existing service requires reconciliation, and host
   assert.deepEqual(report.context.existingDevices,["0:15"]);
   assert.ok(report.rows[0].holds.includes("check_existing_air_terminals"));
   assert.throws(()=>dispatch([surveyed,ceiling,{...page,phase:6}],{...opts,host:{...host,phase:6}}));
+});
+test("a low return grille requires room reconciliation without blocking the ceiling",()=>{
+  const grille={source:0,id:15,kind:"existing_air",boxFt:[[1,.1,31],[3,.6,32]]};
+  const {input,context,rows}=dispatch([{...space,bodies:[grille]},ceiling,page],opts);
+  assert.deepEqual(context.existingDevices,["0:15"]);
+  assert.deepEqual(input.items[0].existingAirIds,["0:15"]);
+  assert.deepEqual(input.items[0].obstacles,[]);
+  assert.deepEqual(rows[0].existingAirIds,["0:15"]);
+  assert.ok(rows[0].holds.includes("check_existing_air_terminals"));
 });

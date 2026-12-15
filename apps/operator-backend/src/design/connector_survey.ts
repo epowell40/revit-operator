@@ -14,7 +14,7 @@ export function connectorBody(piping:boolean){
       (c.ConnectorType==ConnectorType.End||c.ConnectorType==ConnectorType.Curve||
        c.ConnectorType==ConnectorType.Physical||c.ConnectorType==ConnectorType.EndSurface);
   }
-  static string End(Connector c,Transform map,SortedSet<long> peers){
+  static string End(Connector c,Transform map,SortedSet<long> peers${piping?"":",ref bool portGap"}){
     string xyz="null",flow="",system="";
     bool incomplete=false;
     try{xyz=Pt(map.OfPoint(c.Origin));}catch{incomplete=true;}
@@ -32,11 +32,13 @@ export function connectorBody(piping:boolean){
         ${piping?'if(InService(c,false)&&InService(other,false))':""}peers.Add(k);
       }
       if(c.IsConnected!=(links.Count>0)||links.Count>8)incomplete=true;
-    }catch{incomplete=true;}
+    }catch{incomplete=true;}${piping?"":`
+    portGap|=incomplete;`}
     return "["+c.Id+","+List(links.Take(8))+","+xyz+","+Q(flow)+","+Q(system)+","+(incomplete?"1":"0")+"]";
   }
   static string Node(Document d,Element e,Transform map,SortedSet<long> peers){
-    var ports=new List<string>();
+    var ports=new List<string>();${piping?"":`
+    bool portGap=false;`}
     bool incomplete=false;
     var type=d.GetElement(e.GetTypeId()) as ElementType;
     string part="",length="null",kind=Part(e);
@@ -46,7 +48,7 @@ export function connectorBody(piping:boolean){
       else{
         var sorted=m.Connectors.Cast<Connector>().Where(Physical)${piping?'.Where(p=>AtRoot(e,p)&&(!IsEndpoint(e)||InService(p,false)))':""}.OrderBy(c=>c.Id).ToList();
         if(sorted.Count==0||sorted.Count>64)incomplete=true;
-        foreach(var c in sorted.Take(64))ports.Add(End(c,map,peers));
+        foreach(var c in sorted.Take(64))ports.Add(End(c,map,peers${piping?"":",ref portGap"}));
       }
     }catch{incomplete=true;}
     var curve=e.Location as LocationCurve;
@@ -59,7 +61,18 @@ export function connectorBody(piping:boolean){
     string desc=Value(type,BuiltInParameter.ALL_MODEL_DESCRIPTION),mark=Value(e,BuiltInParameter.ALL_MODEL_MARK);
     // A plumbing fixture is an endpoint by category. Its specification text
     // may be long. Keep the clipping marker without hiding intact topology.
-    if(type==null||family.Length>240||name.Length>240||${piping?'(kind!="fixture"&&desc.Length>240)':'desc.Length>240'})incomplete=true;
+    if(type==null||family.Length>240||name.Length>240||${piping?'(kind!="fixture"&&desc.Length>240)':'desc.Length>240'})incomplete=true;${piping?"":`
+    // Flex length is a model measurement, never a rigid placement span.
+    if(kind=="flex"&&!incomplete&&!portGap&&ports.Count==2&&e is Autodesk.Revit.DB.Mechanical.FlexDuct){
+      try{
+        var p=e.get_Parameter(BuiltInParameter.CURVE_ELEM_LENGTH);
+        if(p!=null&&p.HasValue&&p.StorageType==StorageType.Double&&p.Definition!=null&&
+           p.Definition.GetDataType()==SpecTypeId.Length){
+          double feet=p.AsDouble();
+          if(feet>0&&feet<=1000000)length=feet.ToString("R",CultureInfo.InvariantCulture);
+        }
+      }catch{length="null";}
+    }`}
     return "["+Key(e.Id)+","+Q(kind)+","+Key(e.GetTypeId())+","+Q(family,240)+","+Q(name,240)+","+
       Q(mark,80)+","+Q(desc,240)+","+Q(part,80)+","+length+","+(incomplete?"1":"0")+","+List(ports)+","+${piping?'OnLevel(e)+","+Q(SystemText(e),180)':'Q(kind=="terminal"?Remarks(type):"",240)'}+"]";
   }

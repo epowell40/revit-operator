@@ -68,6 +68,23 @@ export function overlap(a:Rect,b:Rect) {
   const delta:XY=[a.xy[0]-b.xy[0],a.xy[1]-b.xy[1]];
   return [a.u,a.v,b.u,b.v].every(n=>Math.abs(dot(delta,n))<reach(a,n)+reach(b,n)-1e-9);
 }
+// Disjoint rectangles have a closest vertex-to-edge pair, including the
+// parallel case. Project both ways to handle corner and oblique clearances.
+export function edgeGap(a:Rect,b:Rect) {
+  if(overlap(a,b))return 0;
+  function nearest(r:Rect,s:Rect){
+    const x=r.xy[0]-s.xy[0],y=r.xy[1]-s.xy[1];
+    let best=Infinity;
+    for(const u of [-r.a,r.a])for(const v of [-r.b,r.b]){
+      const dx=x+u*r.u[0]+v*r.v[0],dy=y+u*r.u[1]+v*r.v[1];
+      const du=Math.max(0,Math.abs(dx*s.u[0]+dy*s.u[1])-s.a);
+      const dv=Math.max(0,Math.abs(dx*s.v[0]+dy*s.v[1])-s.b);
+      best=Math.min(best,du*du+dv*dv);
+    }
+    return best;
+  }
+  return Math.sqrt(Math.min(nearest(a,b),nearest(b,a)));
+}
 export function obstructed(body:Rect,z:number|null,boxes:NonNullable<Request["obstacles"]>,halfHeightFt?:number){
   return boxes.some(({boxFt:[a,b]})=>{
     if(z!==null&&(b[2]<z-(halfHeightFt??.25)||a[2]>z+(halfHeightFt??1)))return false;

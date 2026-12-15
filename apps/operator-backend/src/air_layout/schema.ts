@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { connectionRule,grilleUpperCfm,supplyTargetCfm } from "../design/air_preferences.js";
 
 const ref=z.string().trim().min(1).max(180);
 const id=z.string().trim().min(1).max(96);
@@ -50,12 +51,23 @@ export const policy=z.strictObject({
   grilleScreen:z.strictObject({
     grossFpm:z.number().min(50).max(1500),ref
   }).optional().describe("Optional gross rectangular neck velocity for preliminary reservations when no flow rating is known. Not a tested capacity or core velocity."),
+  grillePlan:z.strictObject({limitCfm:pos.max(grilleUpperCfm),ref}).optional().describe("600 CFM default per return or exhaust grille even when a larger unit is rated. Give a reason for a project adjustment up to 800 CFM."),
+  finalConnections:z.strictObject({
+    supply:connectionRule.optional(),return:connectionRule.optional(),exhaust:connectionRule.optional()
+  }).optional().describe("Verified service-specific flex permissions, stricter length limits or rigid-only details. Use a project reference. Omit if unknown."),
   compactCleanFt2:z.number().min(0).max(500).optional().describe("Rough single-supply allowance in small clean support only. Zero disables."),
-  supplyLimitCfm:pos.optional(),ncLimit:nc.optional(),pressureLimitInWg:pos.optional(),pressureBasis:pressureBasis.optional(),
+  supplyReturnSeparation:z.strictObject({
+    minFt:z.number().positive().max(100),basis:z.enum(["centers","edges"]),ref
+  }).optional().describe("Documented minimum supply-to-return spacing in plan. State whether measured between centers or edges. Do not infer a default."),
+  supplyLimitCfm:pos.max(supplyTargetCfm).optional(),ncLimit:nc.optional(),pressureLimitInWg:pos.optional(),pressureBasis:pressureBasis.optional(),
   supplyStyle:z.enum(["louvered","perforated"]).optional(),
   marginIn:z.number().min(0).max(24).optional()
 });
-export const service=z.strictObject({use:z.enum(["ordinary","supply_only","supply_exhaust","exhaust_only","special","exclude"]),ref});
+export const service=z.strictObject({
+  use:z.enum(["ordinary","supply_only","supply_exhaust","exhaust_only","special","exclude"]),
+  basis:z.enum(["documented","inferred"]).optional().describe("Use inferred for a preliminary interpretation of a previously unresolved room. A designer or project direction is documented."),
+  ref
+}).refine(s=>s.basis!=="inferred"||s.use!=="exclude","Do not omit an area on the strength of an inference.");
 export const airInput=z.strictObject({
   frame:ref.describe("Stable host coordinate frame, including source, level and phase."),
   id,name:ref,department:ref.optional(),areaFt2:z.number().positive().max(100000).optional(),floorFt:coord,ringsFt:rings,
@@ -73,6 +85,7 @@ export const airInput=z.strictObject({
   supports:z.array(z.strictObject({
     id,mount:z.enum(["sidewall","duct"]),faceFt:xyz,inwardDeg:angle,clearIn:size,roles:z.array(role).min(1).max(3),ref
   })).max(96).optional().describe("Measured feasible centers, clear dimensions and discharge directions for an open ceiling."),
+  existingAirIds:z.array(id).max(144).optional().describe("Existing terminals in or beside this space, including low outlets. Reconcile service before adding any devices."),
   loads:duties.optional(),
   service:service.optional(),
   catalog:catalog.optional(),policy:policy.optional()
@@ -91,6 +104,11 @@ export type Device={
   neckIn:number[]|null,faceIn:XY|null,moduleIn:XY|null,angleDeg:number,ceilingId:string|null,
   supportId:string|null,checks:string[],selectionRef:string|null,
   acoustic:{limit:number,testCfm:number|null,nc:number|null,status:"missing"|"exact"|"upper_sample"|"below_range"|"over_limit"|"straddles_target",lowerCfm:number|null,lowerNc:number|null,ref:string|null},
+  runout?:{diameterIn:number,preferredNeckIn:number,velocityFpm:number,frictionInWgPer100Ft:number|null,
+    match:"selected"|"schedule_only"|"review_selection",reviewMark?:string,
+    splitReview?:{outlets:number,highCfm:number,lowCfm:number,reason:"verify_noise_at_split_flow"},
+    acousticConflict?:{limit:number,sampleCfm:number|null,sampleNc:number|null}},
+  grillePlan?:{limitCfm:number,ref:string,largerInlet?:"preferred"|"verify_alternative",quantityBasis?:"estimated_supply"},
   grilleScreen?:{grossFpm:number,targetFpm:number,ref:string},
   samplePressureInWg:number|null,samplePressureBasis:string|null,selectionNotes:string[]
 };

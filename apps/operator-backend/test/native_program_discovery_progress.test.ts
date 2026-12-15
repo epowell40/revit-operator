@@ -161,6 +161,32 @@ test('power study reuses only the named same-task read and never exposes source 
  }
 }));
 
+test("retained runout pages pin service, flow, actual ports and excluded devices",()=>workspace(()=>{
+ const method="air_runout",args={method,readOperationId:"one"};
+ const x={id:1,typeId:8,family:"Supply diffuser",type:"C1",description:"Louvered ceiling diffuser",
+   cfm:150,system:"SupplyAir",neckIn:6,branch:{id:10,kind:"flex",diameterIn:8},transitionId:21};
+ const y={...x,id:2,typeId:9,description:"HEPA louvered ceiling diffuser",branch:{...x.branch,id:11},transitionId:22};
+ const z={...x,id:3,cfm:null,branch:undefined,issue:"inspect_local_link",transitionId:undefined};
+ const page={source:14,level:21,phase:9,schema:"operator.air-runouts.v1",bandFt:[20,32],limit:3,
+   total:4,noLevelInSource:3,unlocatedInSource:2,offset:0,devices:[x,y,z]};
+ const one=(patch:object={})=>read(initial(),"one",[apiA],{output:JSON.stringify({...page,...patch})});
+ const a=one();
+ const result:any=analyzeDesignInput(args,()=>a);
+ assert.equal(result.readOperationId,"one");
+ assert.equal(result.context.nextOffset,3);
+ assert.equal(result.rows.length,1);
+ assert.equal(result.rows[0].target.observedMatch,false);
+ assert.equal(result.rows[0].branchId,10);assert.equal(result.rows[0].transitionId,21);
+ assert.equal(result.rows[0].target.neckMatchesOffice,false);
+ assert.equal(result.rows[0].target.branchMatchesOffice,true);
+ assert.deepEqual(result.holds.map((h:any)=>h.id),[2,3]);
+ for(const patch of [{items:[]},{shared:{cfm:10}},{readOperationId:"absent"},{readOperationIds:["one"]}])
+   assert.throws(()=>analyzeDesignInput({...args,...patch},()=>a));
+ for(const patch of [{total:2},{offset:2},{devices:[x,x,z]},{devices:[x,{...y,branch:x.branch},z]},
+   {devices:[{...x,issue:"check_fitting"},y,z]},{devices:[z,y,x]},{schema:"other"},{bandFt:[32,20]}])
+   assert.throws(()=>analyzeDesignInput(args,()=>one(patch)));
+ assert.throws(()=>analyzeDesignInput(args,()=>null));
+}));
 test("registered air layout consumes the retained room and ceiling at the same revision",()=>workspace(()=>{
  const scope={source:14,level:21,phase:9,floorFt:0,maxHeightFt:12};
  const ring=[[0,0],[10,0],[10,8],[0,8]];

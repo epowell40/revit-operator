@@ -184,7 +184,7 @@ export function roomProgram(q:DesignSurveyQuery){
   if(q.step==="pipe_devices"||q.step==="pipe_branch"||q.step==="pipe_coils"||q.step==="pipe_fixtures"||q.step==="pipe_drops")return preamble(q)+deviceScope(q)+pipeBody(q);
   if(q.step==="air_context")return roomGeometry(q)+airContextBody(q);
   if(q.step==="air_catalog")return preamble(q)+airCatalogBody();
-  if(q.step==="air_floor"||q.step==="air_devices"||q.step==="air_branch")return preamble(q)+deviceScope(q)+airBody(q);
+  if(q.step==="air_floor"||q.step==="air_runouts"||q.step==="air_devices"||q.step==="air_branch")return preamble(q)+deviceScope(q)+airBody(q);
   if(q.step==="light_web")return preamble(q)+deviceScope(q)+webBody(q);
   if(q.step==="light_instances"||q.step==="light_types")return preamble(q)+deviceScope(q)+lightBody(q);
   if(q.step==="sightlines")return preamble(q)+sightBody(q);

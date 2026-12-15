@@ -411,9 +411,12 @@
     "desktop_prompt_cache.test.ts",
     "desktop_prompt_cache_transport.test.ts",
     "access_survey.test.ts",
+    "air_connections.test.ts",
     "air_floor.test.ts",
     "air_layout.test.ts",
     "air_layout_reads.test.ts",
+    "air_layout_spacing.test.ts",
+    "air_runout.test.ts",
     "air_survey.test.ts",
     "balancing.test.ts",
     "call_checked_center.test.ts",
@@ -6055,10 +6058,51 @@
       ]
     },
     {
+      "id": "air_connection_dedicated_length_permissions_and_damper_distance",
+      "coverage": [
+        "backend:air_connections.test.ts",
+        "backend:air_survey.test.ts",
+        "backend:air_floor.test.ts",
+        "backend:balancing.test.ts"
+      ]
+    },
+    {
+      "id": "air_runout_inclusive_ranges_neck_identity_and_friction_screen",
+      "coverage": [
+        "backend:air_runout.test.ts",
+        "backend:air_layout_reads.test.ts",
+        "backend:air_layout.test.ts"
+      ]
+    },
+    {
+      "id": "air_layout_distribution_limits_and_grille_inlet_selection",
+      "coverage": [
+        "backend:air_layout.test.ts",
+        "backend:air_layout_reads.test.ts",
+        "backend:air_connections.test.ts"
+      ]
+    },
+    {
       "id": "air_layout_balance_priority_single_service_and_room_coverage",
       "coverage": [
         "backend:air_layout.test.ts",
         "backend:air_layout_reads.test.ts",
+        "backend:design_study.test.ts"
+      ]
+    },
+    {
+      "id": "air_layout_measured_spacing_and_full_module_clearance",
+      "coverage": [
+        "backend:air_layout_spacing.test.ts",
+        "backend:air_layout.test.ts",
+        "backend:air_layout_reads.test.ts"
+      ]
+    },
+    {
+      "id": "air_layout_inferred_service_and_catalog_conflict_resolution",
+      "coverage": [
+        "backend:air_layout_reads.test.ts",
+        "backend:air_layout.test.ts",
         "backend:design_study.test.ts"
       ]
     },

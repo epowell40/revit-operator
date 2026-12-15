@@ -10,7 +10,7 @@ const port=z.int().min(0).max(2147483647);
 const poses=z.array(z.tuple([z.number().min(.01).max(2400),z.union([z.literal(-90),z.literal(0),z.literal(90),z.literal(180)])])).min(1).max(8);
 const spec=z.strictObject({
   target_revit_year:z.enum(["2023","2024","2025","2026","2027"]),
-  step:z.enum(["sources","rooms","room_context","air_context","air_catalog","air_floor","air_devices","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","round_profile","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options","panel_faces"]),
+  step:z.enum(["sources","rooms","room_context","air_context","air_catalog","air_floor","air_devices","air_runouts","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","round_profile","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options","panel_faces"]),
   source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   level:id.optional(),phase:id.optional(),
   floor_ft:axis.optional(),
@@ -61,6 +61,7 @@ export const DESIGN_SURVEY_TOOL={
     "air_context takes 1–4 room_ids. Reads boundaries and separator owners, door widths, workstations, existing terminals and likely overhead obstructions. Optionally add overlays as [source,phase] pairs for the host and direct links with the relevant MEP. Omit the original source from overlays. Use matching ceiling_context and height_in for underside geometry. Family screen only, inspect other trades.",
     "air_catalog reads loaded air terminal types including unused ones in host 0. Level and phase verify context only. Page all project types by next offset, limit 1–12. Check SERVICE, designation, module, neck, flow, noise and duplicate remarks against schedules before air_layout.",
     "air_floor reads physical HVAC topology for an entire selected level or verified band_ft. Use page 1 then each remaining page with identical scope. For large floors select successive ranges by offset and limit, up to 320 devices. Send one complete ordered series to operator_design_study air_floor. unlocated counts active devices anywhere in this source without usable level or position for this filter. Reconcile with the plan. Use smaller air_branch for placement geometry only where needed.",
+    "air_runouts reads up to 20 current air devices by offset and limit at level or band_ft. Measure instance CFM, service, round neck and the first round duct or flex directly or across one transition. Pass this readOperationId to air_runout. Use air_branch for unresolved paths.",
     "air_devices lists active air terminals on that level with type remarks, offset and limit up to 48. For unreliable levels use a verified host insertion band_ft [low,high) instead of level filtering on both air steps, and check unresolved positions. air_branch takes element_ids of 1 to 6 of those devices. Repeat the identical query with page=2 through pages for multi-part graphs. Pass the ordered operations to operator_design_study air_balance. Do not infer absence at cuts.",
     "rooms lists room IDs, names and areas (optional offset, limit, exact room_numbers for a short list including suffixes). room_context takes 1–12 room_ids. It returns room outlines, edge owners and nearby model instances including doors, equipment and accessories in host feet. Use focus call or data to screen likely families (up to 64). Check omissions with focus all (default) on a smaller scope, or element_ids to isolate measured items. A closed_shell outline uses the base face when finish segments are incomplete. Owner -1 is unknown. Verify host, exposure and service separately. Use the returned operation_id with operator_design_study readOperationId for call_inventory or data_inventory.",
     "ceiling_context measures flat ceiling undersides and cutouts near 1–4 room_ids in the selected source. Set height_in for the search above level (72–240, default 144). Partial, curved or sloping faces do not establish support. Check other links and conflicts.",
@@ -88,7 +89,7 @@ export function expandDesignSurvey(args:unknown) {
   const base=["target_revit_year","step","source","level","phase"];
   const options={
     air_context:["room_ids","height_in","overlays"],air_catalog:["offset","limit"],air_floor:["offset","limit","page","band_ft"],
-    sources:["offset","limit"],air_devices:["offset","limit","band_ft"],air_branch:["element_ids","page","band_ft"],
+    sources:["offset","limit"],air_devices:["offset","limit","band_ft"],air_runouts:["offset","limit","band_ft"],air_branch:["element_ids","page","band_ft"],
     round_profile:["element_ids","band_ft","offset","limit"],
     inline_examples:["element_ids","band_ft"],
     inline_fit:["element_ids","port_id","example_port_id","band_ft","poses","mate"],
@@ -163,6 +164,10 @@ export function expandDesignSurvey(args:unknown) {
   if(q.step==="air_branch"&&(!q.element_ids||q.element_ids.length>6)||
      q.step==="air_devices"&&q.limit!==undefined&&q.limit>48)throw invalid();
   if(q.step==="air_devices"&&!q.limit)q.limit=32;
+  if(q.step==="air_runouts"){
+    if(q.limit!==undefined&&q.limit>20)throw invalid();
+    q.limit??=20;
+  }
   if(q.step==="room_context"&&(!q.room_ids||q.room_ids.length>12||q.element_ids&&q.focus))throw invalid();
   if(q.step==="sightlines"){
     if(!q.walk_ft||!q.targets_ft||!q.height_in||q.height_in<12||q.height_in>120||
