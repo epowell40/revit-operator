@@ -1,3 +1,4 @@
+import {analyzeDesignInput} from '../src/assignments/design_read_input.js';
 import {analyzePowerInput} from '../src/assignments/power_read_input.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -161,6 +162,62 @@ test('power study reuses only the named same-task read and never exposes source 
 }));
 
 // Exercise the real read resolver with synthetic, source-bound receipts.
+test("design reads reject substitutions and keep complete split surveys on one revision",()=>workspace(()=>{
+  const method="zone_layout";
+  const common={schema:"operator.design-input.v1",method,shared:{floor:"1",ahu:"A",smoke:"S"}};
+  const room=(id:string,x:number)=>({id,name:"Office",exposure:[],loops:[[x,0,x+10,0,x+10,10,x,10]]});
+  const rooms=[room("a",0),room("b",10.4)];
+  const packet={...common,items:[{rooms}]};
+  const a={...common,series:"batch",page:1,pages:2,items:[{rooms:[rooms[0]]}]};
+  const b={...common,series:"batch",page:2,pages:2,items:[{rooms:[rooms[1]]}]};
+  const one=read(initial(),"one",[apiA],{output:JSON.stringify(packet)});
+  const first=read(one,"first",[apiA],{output:JSON.stringify(a)});
+  const second=(body:any,mutate?:(p:any)=>void)=>read(first,"second",[apiA],{output:JSON.stringify(body),mutate});
+  const both=second(b);
+  const original=structuredClone(both);
+  const args={method,readOperationIds:["first","second"]};
+  const result:any=analyzeDesignInput(args,()=>both);
+  const whole:any=analyzeDesignInput({method,readOperationId:"one"},()=>both);
+  assert.deepEqual(result.rows,whole.rows);
+  assert.equal(JSON.stringify(result).includes("native-session"),false);
+  assert.deepEqual(original,both);
+  for(const bad of [
+    {...args,readOperationIds:["second","first"]},{...args,readOperationIds:["first","first"]},
+    {...args,readOperationIds:["one","second"]},{...args,method:"call_plan"},
+    {...args,shared:{floor:"2"}},{...args,readOperationId:"one"},
+    {method,readOperationId:"first"},{method,readOperationId:"__proto__"},
+    {method,readOperationId:"one",items:[{rooms}]},{method:"data_inventory",readOperationId:"one"}
+  ]) assert.throws(()=>analyzeDesignInput(bad,()=>both));
+  for(const change of [
+    {method:"data_inventory"},{schema:"operator.power-input.v1"},{page:3},{pages:3},
+    {series:"wrong"},{shared:{floor:"one"}},{items:a.items},{items:[{rooms:[]}]},
+    {items:[{rooms:[rooms[1]],floor:"2"}]},{filename:"unknown"}
+  ]) assert.throws(()=>analyzeDesignInput(args,()=>second({...b,...change})));
+  for (const revision of [null,1]) {
+    const other=second(b,p=>{
+      const receipt=JSON.parse(p.evidence.nativeExecutionReceipt);
+      const prep=JSON.parse(p.evidence.snapshotReceipt);
+      receipt.document_revision_before=revision;
+      prep.Scope.DocumentRevision=revision;
+      p.evidence.nativeExecutionReceipt=JSON.stringify(receipt);
+      p.evidence.snapshotReceipt=JSON.stringify(prep);
+    });
+    assert.throws(()=>analyzeDesignInput(args,()=>other));
+  }
+  for(const mutate of [
+    (s:any)=>s.operations.first.input.source+=" changed",
+    (s:any)=>s.operations.second.result.raw_payload_hash="changed",
+    (s:any)=>s.operations.first.persistent_effect="unknown",
+    (s:any)=>s.execution_control={state:"paused"},
+    (s:any)=>s.terminal=true,
+    (s:any)=>s.input_invalidated_operation_ids=["first"]
+  ]){
+    const changed=structuredClone(both);
+    mutate(changed);
+    assert.throws(()=>analyzeDesignInput(args,()=>changed));
+  }
+}));
+
 function sampleCorridor() {
  const tag="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
  const seen:number[]=[];
@@ -232,4 +289,44 @@ test("compact corridor packets cannot override normal study limits or supply par
    assert.throws(()=>analyzePowerInput({method:copy.method,readOperationId:id},()=>fixture),
      (e:any)=>!e.message.includes("not-an-id")&&!e.message.includes("site-"),String(edit));
  }
+}));
+
+test("registered supply paths can cross packet boundaries and cannot splice surveys",()=>workspace(()=>{
+  const method="zone_trace";
+  const shared={focusOutlet:"d"};
+  const up={id:"u",kind:"unit",mark:"2-01",ports:[["supply","out","d"]],cfm:160};
+  const down={id:"d",kind:"outlet",room:"Office",ports:[["supply","in","u"]],cfm:160};
+  const common={schema:"operator.design-input.v1",method,shared};
+  const whole=read(initial(),"unit",[apiA],{output:JSON.stringify({...common,items:[{nodes:[up,down]}]})});
+  const page={...common,series:"supply",page:1,pages:2,items:[{nodes:[up]}]};
+  const first=read(whole,"up",[apiA],{output:JSON.stringify(page)});
+  const readPair=(patch:object={})=>read(first,"down",[apiA],{
+    output:JSON.stringify({...page,page:2,items:[{nodes:[down]}],...patch})
+  });
+  const pieces={method,readOperationIds:["up","down"]};
+  const result:any=analyzeDesignInput(pieces,()=>readPair());
+  assert.deepEqual(result.rows,(analyzeDesignInput({method,readOperationId:"unit"},()=>whole) as any).rows);
+  for (const bad of [{items:[{nodes:[up]}]},{series:"other"}, {pages:3}, {shared:{}}, {items:[{rooms:[down]}]}])
+    assert.throws(()=>analyzeDesignInput(pieces,()=>readPair(bad)));
+}));
+
+test("retained room context can inform only a matching inventory through a valid native read",()=>workspace(()=>{
+  const packet={schema:"operator.space-survey.v1",source:14,level:21,phase:9,floorFt:0,
+    rooms:[{id:20,name:"Office",department:"",number:"8",areaSqFt:64,
+      ringsFt:[[[0,0],[8,0],[8,8],[0,8]]],edgeOwners:[[12,13,14,15]]}],
+    instances:[{id:71,type:81,label:"Computer",category:"Furniture",parent:-1,
+      position:[4,3,0],center:[4,3,2],description:"",facing:[0,1],joins:null}],
+    adjacent:[],focus:"data",screened:6,excluded:0,outside:3,restricted:false
+  };
+  const survey=read(initial(),"space",[apiB],{output:JSON.stringify(packet)});
+  const q={method:"data_inventory",readOperationId:"space"};
+  const a:any=analyzeDesignInput(q,()=>survey);
+  assert.equal(a.rows[0].endpoint,"14:71");
+  assert.equal(a.context.screened,6);
+  assert.equal(a.readOperationId,"space");
+  for(const method of ["call_inventory","zone_layout","data_rough_in"])assert.throws(()=>analyzeDesignInput({...q,method},()=>survey));
+  assert.throws(()=>analyzeDesignInput({...q,items:[]},()=>survey));
+  const stale=structuredClone(survey);
+  stale.input_invalidated_operation_ids=["space"];
+  assert.throws(()=>analyzeDesignInput(q,()=>stale));
 }));

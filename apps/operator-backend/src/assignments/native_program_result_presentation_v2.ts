@@ -50,7 +50,12 @@ function readProgramOutput(snapshot:AssignmentSnapshotV2,op:OperationV2,limit:40
      ||typeof n.program_result!=='string'||!n.program_result.trim()||n.program_result.length>limit)continue;
 
     const api=prep.References?.find((v:any)=>v.Name==='RevitAPI');
-    return {oid,year:args.target_revit_year,apiVersion:api?.Version,title:prep.Document.Title,output:String(n.program_result)};
+    // Never expose session/revision metadata to the model. It only binds split surveys.
+    const stamp=typeof n.document_session_id==="string" && Number.isSafeInteger(n.document_revision_before)
+      && n.document_revision_before>=0 && prep.Scope?.DocumentRevision===n.document_revision_before
+      && prep.Scope?.DocumentSessionId===n.document_session_id && prep.Scope?.DocumentFingerprint===n.document_fingerprint
+      ? JSON.stringify([n.document_session_id,n.document_revision_before,api?.Version]) : null;
+    return {oid,year:args.target_revit_year,apiVersion:api?.Version,title:prep.Document.Title,output:String(n.program_result),stamp};
    }catch{/* Missing or malformed native receipts do not become a result. */}
   }
   return null;
@@ -58,7 +63,7 @@ function readProgramOutput(snapshot:AssignmentSnapshotV2,op:OperationV2,limit:40
 
 /** Only for a computation over an active task's own bounded prior result.
  * The program was authored by the caller. Its output remains unverified. */
-export function retainedNativeReadTextV2(snapshot:AssignmentSnapshotV2,operationId:string):string|null {
+function retainedRead(snapshot:AssignmentSnapshotV2,operationId:string) {
   if (snapshot.terminal || snapshot.completion_proposal || snapshot.execution_control?.state==="paused"
       || snapshot.unresolved_unknown_operation_ids?.length || !Object.hasOwn(snapshot.operations,operationId)) return null;
   const op=snapshot.operations[operationId];
@@ -72,7 +77,26 @@ export function retainedNativeReadTextV2(snapshot:AssignmentSnapshotV2,operation
           other.persistent_effect==="applied" && !(Date.parse(other.result?.completed_at??"")<Date.parse(op.opened_at))))) return null;
   const hit=readProgramOutput(snapshot,op,32768);
   if (!hit || typeof hit.apiVersion!=="string" || String(Number(hit.apiVersion.split('.')[0])+2000)!==String(hit.year))return null;
-  return hit.output;
+  return hit;
+}
+
+export function retainedNativeReadTextV2(snapshot:AssignmentSnapshotV2,operationId:string):string|null {
+  return retainedRead(snapshot,operationId)?.output ?? null;
+}
+
+/** Every part must pass the individual source checks and share the same native
+ * document session and revision. Never expose this metadata in tool responses. */
+export function retainedNativeReadBatchV2(snapshot:AssignmentSnapshotV2,ids:string[]):string[]|null {
+  if (ids.length<2 || ids.length>8 || new Set(ids).size!==ids.length) return null;
+  const texts:string[]=[];
+  let stamp:string|undefined;
+  for (const id of ids) {
+    const hit=retainedRead(snapshot,id);
+    if (!hit?.stamp || stamp!==undefined && stamp!==hit.stamp) return null;
+    stamp=hit.stamp;
+    texts.push(hit.output);
+  }
+  return texts;
 }
 
 /** Delivery only: program-return text remains explicitly labelled output,

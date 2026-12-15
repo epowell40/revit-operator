@@ -1,3 +1,4 @@
+import { designStudyGuidance } from '../design/study.js';
 import { powerStudyGuidance } from '../equipment/analyze_power.js';
 import { fireAlarmGuidance } from '../equipment/fire_alarm.js';
 import { strobeGuidance } from '../equipment/strobe.js';
@@ -139,6 +140,7 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
     prompt: prompt ? [prompt,
       TASK_DISCRETION_GUIDANCE,
       scopedHelper ? "" : powerStudyGuidance(progression.snapshot.spec.source_user_request,false),
+      scopedHelper ? "" : designStudyGuidance(progression.snapshot.spec.source_user_request,false),
       scopedHelper ? "" : fireAlarmGuidance(progression.snapshot.spec.source_user_request),
       scopedHelper ? "" : strobeGuidance(progression.snapshot.spec.source_user_request),
       scopedHelper ? "" : equipmentInventoryGuidance(progression.snapshot.spec.source_user_request),

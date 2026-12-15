@@ -1,0 +1,83 @@
+import { isDeepStrictEqual } from "node:util";
+import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
+import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_program_result_presentation_v2.js";
+import { spaceInventory } from "../design/space_input.js";
+import { analyzeDesignStudy } from "../design/study.js";
+
+const missing = "Use a current completed C# read in this task returning a matching operator.design-input.v1 batch. Do not mix measured items and operation IDs.";
+const incomplete = "Use complete, ordered zone_layout or zone_trace reads with distinct IDs, identical shared fields and the same series. Otherwise measure a smaller area.";
+type Row = Record<string,unknown>;
+
+function record(q:unknown):q is Row {
+  return !!q && typeof q === "object" && !Array.isArray(q);
+}
+
+function validId(id:unknown):id is string {
+  return typeof id==="string" && !!id.trim() && id.length<=512;
+}
+
+function parseRead(raw:string|null) {
+  if (!raw) throw Error(missing);
+  let data:unknown;
+  try { data=JSON.parse(raw); }
+  catch { throw Error(missing); }
+  return data;
+}
+
+function packet(method:string, data:unknown) {
+  if (!record(data) || data.schema !== "operator.design-input.v1" || data.method !== method || !Array.isArray(data.items))
+    throw Error(missing);
+  const { schema, ...body }=data;
+  return body;
+}
+
+// Preserve adjacency across measurement batches. Only concatenate complete,
+// disjoint room or connector node arrays. The last read cannot amend settings.
+function readParts(snapshot:AssignmentSnapshotV2, method:"zone_layout"|"zone_trace", ids:unknown) {
+  const key=method==="zone_layout" ? "rooms" : "nodes";
+  if (!Array.isArray(ids) || ids.length < 2 || ids.length > 8 || !ids.every(validId))
+    throw Error(incomplete);
+  let series:string|undefined, shared:Row|undefined;
+  const seen=new Set<string>();
+  const records:Row[]=[];
+  const raw=retainedNativeReadBatchV2(snapshot,ids);
+  if (!raw) throw Error(incomplete);
+  for (const [i,text] of raw.entries()) {
+    const part=packet(method,parseRead(text));
+    const rows=Array.isArray(part.items) && part.items.length===1 && record(part.items[0]) &&
+      Object.keys(part.items[0]).length===1 ? part.items[0][key] : null;
+    if (Object.keys(part).some(k=>!["method","items","shared","series","page","pages"].includes(k)) ||
+        !record(part.shared) || !Array.isArray(rows) || !rows.length ||
+        part.page !== i+1 || part.pages !== ids.length ||
+        typeof part.series !== "string" || !part.series.trim() || part.series.length > 100 ||
+        i>0 && (part.series!==series || !isDeepStrictEqual(part.shared,shared))) throw Error(incomplete);
+    series=part.series;
+    shared=part.shared;
+    for (const row of rows) {
+      if (!record(row) || typeof row.id!=="string" || seen.has(row.id.trim())) throw Error(incomplete);
+      seen.add(row.id.trim());
+      records.push(row);
+    }
+  }
+  return {method,shared,items:[{[key]:records}]};
+}
+
+export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2|null) {
+  if (!record(args) || !(Object.hasOwn(args,"readOperationId") || Object.hasOwn(args,"readOperationIds")))
+    return analyzeDesignStudy(args);
+  const {method, readOperationId, readOperationIds}=args;
+  if (Object.keys(args).length!==2 || typeof method!=="string") throw Error(missing);
+  const snapshot=active();
+  if (!snapshot) throw Error(missing);
+  if (Object.hasOwn(args,"readOperationIds")) {
+    if (method!=="zone_layout" && method!=="zone_trace") throw Error(incomplete);
+    return {...analyzeDesignStudy(readParts(snapshot,method,readOperationIds)),readOperationIds};
+  }
+  if (!validId(readOperationId)) throw Error(missing);
+  const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
+  if (record(data) && data.schema==="operator.space-survey.v1") {
+    const {context,input}=spaceInventory(method,data);
+    return {...analyzeDesignStudy(input),context,readOperationId};
+  }
+  return {...analyzeDesignStudy(packet(method,data)),readOperationId};
+}

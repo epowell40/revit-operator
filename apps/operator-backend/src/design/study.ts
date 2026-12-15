@@ -1,0 +1,121 @@
+import { z } from "zod";
+import { studies as call, guidance as callGuidance } from "../clinical_call/index.js";
+import { studies as data, guidance as dataGuidance } from "../telecom/index.js";
+import { studies as zones, guidance as zoneGuidance } from "../thermal/index.js";
+
+const maxItems = 64;
+const maxBytes = 256 * 1024;
+const maxReply = 24 * 1024;
+const maxFields = 64;
+const methods = { ...call, ...data, ...zones };
+type Method = keyof typeof methods;
+type Row = Record<string, unknown>;
+
+export const DESIGN_STUDY_TOOL = {
+  type: "function",
+  name: "operator_design_study",
+  deferLoading: true,
+  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use the exact operation ID of an operator_survey_design room_context read for call_inventory or data_inventory, or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  inputSchema: {
+    type: "object", required: ["method"], additionalProperties: false,
+    properties: {
+      method: {type:"string", enum:Object.keys(methods)},
+      items: {type:"array", minItems:1, maxItems, items:{type:"object", maxProperties:maxFields}},
+      shared: {type:"object", maxProperties:maxFields},
+      readOperationId: {type:"string", minLength:1, maxLength:512},
+      readOperationIds: {type:"array", minItems:2, maxItems:8, uniqueItems:true, items:{type:"string", minLength:1, maxLength:512}}
+    }
+  }
+} as const;
+
+export function designScope(request:string) {
+  return [callGuidance(request), dataGuidance(request), zoneGuidance(request)].filter(Boolean).join(" ");
+}
+
+export function designStudyGuidance(request:string, desktop:boolean) {
+  const focus = designScope(request);
+  if (!focus) return "";
+  return [
+    focus,
+    desktop ? "Use native__operator_design_study when available or describe and invoke operator_design_study." :
+      "Discover operator_design_study with tool search.",
+    "For model work use operator_survey_design sources, rooms then room_context with the relevant focus, or zone_rooms for zoning. Reuse the full operation_id with operator_design_study readOperationId to avoid copying coordinates. Use section to measure complex obstacles. For custom work get the method schema first and return operator.design-input.v1 from a current C# read.",
+    "Check linked transforms, phase, enclosure, duplicates and service side. If rooms are open, check for an unloaded shell. Keep project instructions, observed examples and verified requirements distinct.",
+    "Review a rendered sample and exceptions when doing layout. Verify any edits independently. Stop at the requested stage with a concise account of what remains unresolved."
+  ].join(" ");
+}
+
+function record(q:unknown):q is Row {
+  return !!q && typeof q === "object" && !Array.isArray(q) &&
+    [Object.prototype, null].includes(Object.getPrototypeOf(q)) && Object.keys(q).length <= maxFields;
+}
+
+function bytes(value:unknown) {
+  return Buffer.byteLength(JSON.stringify(value, (k,x)=>{
+    if (["constructor","prototype","__proto__"].includes(k) ||
+        typeof x === "number" && !Number.isFinite(x)) throw Error("Invalid study data");
+    return x;
+  }));
+}
+
+// Bind each function to its own parser at the point where the registry is built.
+function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>unknown; single?:boolean}) {
+  return {
+    max:study.single ? 1 : maxItems,
+    describe:()=>({
+      note:study.note, itemSchema:z.toJSONSchema(study.input, { io:"input", target:"draft-7" }),
+      limits:{ maxItems:study.single ? 1 : maxItems, expandedBytes:maxBytes, replyBytes:maxReply }
+    }),
+    run:(item:Row)=>{
+      const q=study.input.safeParse(item);
+      if (!q.success) {
+        const msg=q.error.issues.slice(0,3).map(i=>i.path.join(".")+" "+i.message).join(". ");
+        throw Error(msg.slice(0,360));
+      }
+      return study.calculate(q.data);
+    }
+  };
+}
+
+const bound = {
+  call_fit:bindStudy(call.call_fit), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
+  call_pull:bindStudy(call.call_pull), call_route:bindStudy(call.call_route),
+  data_station:bindStudy(data.data_station), data_inventory:bindStudy(data.data_inventory), data_transfer:bindStudy(data.data_transfer),
+  data_rough_in:bindStudy(data.data_rough_in), data_reconcile:bindStudy(data.data_reconcile),
+  zone_trace:bindStudy(zones.zone_trace), zone_layout:bindStudy(zones.zone_layout), zone_sensor:bindStudy(zones.zone_sensor),
+  zone_split:bindStudy(zones.zone_split), zone_tags:bindStudy(zones.zone_tags)
+} satisfies Record<Method,unknown>;
+
+/** Calculations on supplied data only. No client, Revit handles or arbitrary file paths. */
+export function analyzeDesignStudy(input:unknown) {
+  if (!record(input) || Object.keys(input).some(k=>!["method","items","shared"].includes(k)) ||
+      typeof input.method !== "string" || !Object.hasOwn(bound,input.method))
+    throw Error("Choose a listed design method");
+  const method=input.method as Method;
+  const study=bound[method];
+  if (!Object.hasOwn(input,"items") && !Object.hasOwn(input,"shared"))
+    return {method,...study.describe(), ...(method==="zone_trace" ? {
+      retainedSurvey:"Pass readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_trace',series:'one unique survey ID',page:1,pages:2,shared:{},items:[{nodes:[...]}]}. Keep the same series, page count and shared settings. Measure each node once. Retain all ports across pages."
+    } : method==="zone_layout" ? {
+      retainedSurvey:"For floors over 32768 characters, pass method with readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_layout',series:'one unique survey ID',page:1,pages:2,shared:{floor,...other common settings},items:[{rooms:[...]}]}. Number pages from 1. Keep the same series, page count and shared settings. Measure each room once. Hold incomplete scopes."
+    } : method==="call_inventory" || method==="data_inventory" ? {
+      retainedSurvey:"Pass the operation ID of a current operator_survey_design room_context read as readOperationId. Check the focus, screened and excluded counts. Verify mounting side, proximity and cross-source equipment separately."
+    } : {})};
+  const shared=Object.hasOwn(input,"shared") ? input.shared : {};
+  const items=input.items;
+  if (!record(shared) || !Array.isArray(items) || !items.length || items.length > study.max ||
+      bytes(input)+(items.length-1)*bytes(shared) > maxBytes)
+    throw Error("Supply 1 to "+study.max+" items within 256 KiB expanded");
+  const rows=items.map((item,i)=>{
+    if (!record(item) || Object.keys(item).some(k=>Object.hasOwn(shared,k)))
+      throw Error("Supply separate item and shared fields at index "+i);
+    try { return study.run({...shared,...item}); }
+    catch(e) {
+      const reason=e instanceof Error ? e.message.slice(0,360) : "Check measurements";
+      throw Error("Check "+method+" item "+i+". "+reason);
+    }
+  });
+  const result={method,rows,scope:"Preliminary study of supplied inputs. Verify sources, applicability, and actual placements separately."};
+  if (bytes(result)>maxReply) throw Error("Study result exceeds 24 KiB. Use a smaller scope or available page controls.");
+  return result;
+}

@@ -11,6 +11,9 @@ import type { AssignmentKernelOperationLeaseV2 } from "../assignments/assignment
 import { McpInputValidator } from "./mcp_input_validation.js";
 import { POWER_SURVEY_TOOL, surveyTools } from "../equipment/power_survey.js";
 import { ANALYZE_POWER_TOOL } from "../equipment/analyze_power.js";
+import { DESIGN_SURVEY_TOOL } from "../design/survey.js";
+import { DESIGN_STUDY_TOOL } from "../design/study.js";
+import { analyzeDesignInput } from "../assignments/design_read_input.js";
 import { analyzePowerInput } from "../assignments/power_read_input.js";
 import { assignmentKernelV2ForBinding } from "../assignments/assignment_kernel_v2_factory.js";
 import { READ_ATTACHMENT_TOOL, readRegisteredPdfAttachment } from "../attachments/read_attachment.js";
@@ -247,7 +250,9 @@ export class CodexMcpToolRuntime {
     assignmentKernelV2Binding?: AssignmentKernelTurnBindingV2;
     onMcpAccepted?: () => void;
   }): Promise<any> {
+    if (String(tool)===DESIGN_SURVEY_TOOL.name) throw Error("Design surveys require the host native executor.");
     if (String(tool)===POWER_SURVEY_TOOL.name) throw Error("Power surveys require the host native executor.");
+    if (String(tool)===DESIGN_STUDY_TOOL.name) throw Error("Design studies only run on the assignment host.");
     if (String(tool)===ANALYZE_POWER_TOOL.name) throw Error("Power analysis only runs on the assignment host.");
     await this.ensureStarted();
     const client = this.client;
@@ -287,6 +292,15 @@ export class CodexMcpToolRuntime {
     this.inputValidator.validate(tool, args, namespace.tools);
   }
 
+  analyzeDesignForTurn(args:unknown, binding:{turnId:unknown; sessionId:string}) {
+    this.backendAuthLeases.resolve(binding.turnId,binding.sessionId);
+    const result=analyzeDesignInput(args,()=>{
+      const task=this.assignmentKernelV2Binding(binding.turnId,binding.sessionId);
+      return task?.session_id===binding.sessionId ? assignmentKernelV2ForBinding(task)?.snapshot??null : null;
+    });
+    return {content:[{type:"text",text:JSON.stringify(result)}]};
+  }
+
   analyzePowerForTurn(args:unknown, binding:{turnId:unknown; sessionId:string}) {
     this.backendAuthLeases.resolve(binding.turnId,binding.sessionId);
     const result=analyzePowerInput(args,()=>{
@@ -320,12 +334,14 @@ export class CodexMcpToolRuntime {
     if (!client) throw new Error("Revit Operator MCP runtime is not connected.");
     const timeout = toolTimeoutMs(this.opts.spawnEnv);
     const listed = await client.listTools(undefined, { timeout, maxTotalTimeout: timeout });
+    const survey=surveyTools(listed.tools);
     this.dynamicNamespace = {
       type: "namespace",
       name: "revit_operator",
       description: "Use native Revit C# for custom reads and useful edit batches. Basic document, navigation, sheet/view creation and PDF export tools remain directly available. For saving, printing and other supported native operations, use revit_tool_doc and revit_call_tool with the exact route, including POST /revit/save-as, /revit/print or /revit/create-view. Supported native API and MCP tools remain available; retrieve other exact contracts on demand. Inspect actual results and correct remaining discrepancies. No separate execution strategy declaration or task-specific planning program is required. Existing authorization, settlement, review and task-completion rules still apply.",
-      tools: [READ_ATTACHMENT_TOOL, READ_OUTPUT_PDF_TOOL, ANALYZE_POWER_TOOL, ...surveyTools(listed.tools), ...listed.tools.filter(tool =>
-        tool.name !== POWER_SURVEY_TOOL.name && tool.name !== ANALYZE_POWER_TOOL.name && tool.name !== READ_ATTACHMENT_TOOL.name && tool.name !== READ_OUTPUT_PDF_TOOL.name
+      tools: [READ_ATTACHMENT_TOOL, READ_OUTPUT_PDF_TOOL, ANALYZE_POWER_TOOL, DESIGN_STUDY_TOOL, ...survey,
+        ...(survey.length?[DESIGN_SURVEY_TOOL]:[]), ...listed.tools.filter(tool =>
+        tool.name !== DESIGN_SURVEY_TOOL.name && tool.name !== POWER_SURVEY_TOOL.name && tool.name !== ANALYZE_POWER_TOOL.name && tool.name !== DESIGN_STUDY_TOOL.name && tool.name !== READ_ATTACHMENT_TOOL.name && tool.name !== READ_OUTPUT_PDF_TOOL.name
         && !(assignmentKernelV2Enabled(this.opts.spawnEnv)
           && ["operator_submit_read_completion", "operator_submit_noop_completion"].includes(tool.name))).map(tool => ({
         type: "function",

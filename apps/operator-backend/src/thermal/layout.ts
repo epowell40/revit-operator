@@ -1,0 +1,373 @@
+import { at, boxNear, clearance, commonWall, directions, dist, exposure, interiorPoint, line, overlapArea,
+  shape, similarExposure, type Edge, type Point, type Shape } from "./geometry.js";
+import { compare, page, requireUnique } from "./output.js";
+import type { LayoutInput, RoomInput, Use } from "./schema.js";
+import { compatible, disposition, likeUse, patient, purpose, shareLimit, special } from "./use.js";
+
+type Room = {
+  input: RoomInput;
+  id: string;
+  use: Use;
+  action: ReturnType<typeof disposition>;
+  shape: Shape;
+  faces: number[];
+  known: boolean;
+  disputed: boolean;
+  sliver: boolean;
+  share: number;
+  neighbors: Map<Room,number>;
+};
+type Group = {
+  id:string;
+  members:Room[];
+  area:number;
+  use:Use;
+  color:number;
+};
+type Omission = {
+  status:"hold"|"exclude"|"preserve";
+  id:string;
+  reason:string;
+  adjacent?:string;
+};
+function graph(ids:Set<string>,pairs:[string,string][] = []) {
+  const pairsByRoom=new Map<string,Set<string>>();
+  function add(a:string,b:string) {
+    if(!ids.has(a) || a===b) throw Error("Room connection needs two different IDs in this scope");
+    if(!pairsByRoom.has(a)) pairsByRoom.set(a,new Set());
+    pairsByRoom.get(a)!.add(b);
+  }
+  for(const [a,b] of pairs){add(a,b);add(b,a);}
+  return pairsByRoom;
+}
+
+function room(input:RoomInput,x:LayoutInput,shell:Edge[]):Room {
+  const s=shape(input.loops);
+  const use=input.use??purpose(input.name);
+  const known=input.exposure!==undefined||(input.checkedEnvelope??!!x.completeEnvelope);
+  const faces=input.exposure?directions(input.exposure):exposure(s,shell,x.shellGapFt??1.75);
+  const share=known && faces.length<=1 ? shareLimit(input,use) : 1;
+  return {id:input.id,input,shape:s,use,disputed:false,sliver:false,action:disposition(input,use),known,faces,share,neighbors:new Map()};
+}
+
+/** Check occupied sides of supplied facade lines before using them to merge
+ * rooms. A partition can be tagged as an exterior wall. Withhold sharing
+ * on affected rooms pending review, unless the caller verified the bearings.
+ */
+function screenEnvelope(rooms:Room[],shell:Edge[]){
+  let disputed=0;
+  for(const e of shell){
+    const near=rooms.filter(r=>boxNear(r.shape.bounds,e.box,1.5));
+    if(!near.length)continue;
+    let found=false;
+    const count=Math.max(1,Math.min(16,Math.ceil(e.length/5)));
+    for(let i=0;i<count;i++){
+      const t=e.length*(i+.5)/count;
+      const side=(n:number)=>near.find(r=>clearance(r.shape,at(e,t,n*1.5))>0);
+      const a=side(1),b=side(-1);
+      if(!a||!b)continue;
+      found=true;
+      for(const r of [a,b])if(!r.input.exposure){
+        r.disputed=true;
+        r.known=false;
+        r.share=1;
+      }
+    }
+    if(found)disputed++;
+  }
+  return disputed;
+}
+function connect(rooms:Room[],gap:number,sliver:number) {
+  let boundaryChecks=0;
+  const invalid=new Set<Room>();
+  for(let i=0;i<rooms.length;i++)for(let j=0;j<i;j++){
+    const a=rooms[i],b=rooms[j];
+    if(!boxNear(a.shape.bounds,b.shape.bounds,gap))continue;
+    const area=overlapArea(a.shape,b.shape);
+    if(area>Math.min(sliver,.002*Math.min(a.shape.area,b.shape.area))){
+      invalid.add(a);
+      invalid.add(b);
+      continue;
+    }
+    if(area>.0001){
+      a.sliver=b.sliver=true;
+      a.share=b.share=1;
+      boundaryChecks++;
+      continue;
+    }
+    const length=commonWall(a.shape,b.shape,gap);
+    if(length>=2){
+      a.neighbors.set(b,length);
+      b.neighbors.set(a,length);
+    }
+  }
+  return {conflict:invalid,boundaryChecks};
+}
+
+/** Merge only groups with a real common boundary. A compatible intermediate room
+ * cannot bridge an incompatible pair. No merges to force a floor average.
+ */
+function cluster(rooms:Room[],forbidden:Map<string,Set<string>>,target:number):Group[] {
+  const active=new Set<Group>(), owner=new Map<Room,Group>();
+  for(const r of rooms){
+    const g={id:r.id,members:[r],area:r.shape.area,use:r.use,color:-1};
+    active.add(g);owner.set(r,g);
+  }
+  function possible(a:Group,b:Group) {
+    const count=a.members.length+b.members.length;
+    if(a.use!==b.use || a.area+b.area>target*1.35)return false;
+    if(a.members.some(r=>r.share<count)||b.members.some(r=>r.share<count))return false;
+    return a.members.every(r=>b.members.every(q=>
+      !forbidden.get(r.id)?.has(q.id) && similarExposure(r.faces,q.faces)
+      && compatible(r.input,q.input) && likeUse(r.use,q.use,r.input,q.input)));
+  }
+  while(active.size>1){
+    let best:{a:Group,b:Group,score:number}|undefined;
+    for(const a of active){
+      const contacts=new Map<Group,number>();
+      for(const r of a.members)for(const [q,n] of r.neighbors){
+        const b=owner.get(q);
+        if(b && a.id<b.id) contacts.set(b,(contacts.get(b)??0)+n);
+      }
+      for(const [b,n] of contacts){
+        if(!possible(a,b))continue;
+        const score=Math.min(n,20)/20 + 1-Math.abs(a.area+b.area-target)/target;
+        if(!best || score>best.score+1e-6)best={a,b,score};
+      }
+    }
+    if(!best)break;
+    const {a,b}=best;
+    active.delete(b);
+    a.members.push(...b.members);
+    a.area+=b.area;
+    for(const r of b.members)owner.set(r,a);
+  }
+  return [...active];
+}
+
+/** Distinguish nearby regions by tint. Marks and membership, never color alone,
+ * identify a zone. Color numbers may exceed the size of a typical preset palette.
+ */
+function assignTints(groups:Group[]){
+  const adjacent=new Map<Group,Set<Group>>();
+  for(const a of groups){
+    adjacent.set(a,new Set());
+    for(const [b,neighbors] of adjacent){
+      if(a===b)continue;
+      if(a.members.some(r=>b.members.some(s=>boxNear(r.shape.bounds,s.shape.bounds,3)
+          && commonWall(r.shape,s.shape,3)>0))){
+        adjacent.get(a)!.add(b);
+        neighbors.add(a);
+      }
+    }
+  }
+  for(let n=0;n<groups.length;n++){
+    let choice:Group|undefined, score=-1, used=new Set<number>();
+    for(const a of groups){
+      if(a.color>=0)continue;
+      const neighbors=adjacent.get(a)!;
+      const colors=new Set([...neighbors].map(b=>b.color).filter(c=>c>=0));
+      const priority=colors.size*1000+neighbors.size;
+      if(priority>score){choice=a;score=priority;used=colors;}
+    }
+    let i=0;
+    while(used.has(i))i++;
+    choice!.color=i;
+  }
+}
+function center(g:Group):Point {
+  const weighted=(i:0|1)=>g.members.reduce((t,r)=>t+r.shape.centroid[i]*r.shape.area,0)/g.area;
+  return [weighted(0),weighted(1)];
+}
+function order(groups:Group[]){
+  const centers=new Map(groups.map(g=>[g,center(g)]));
+  const todo=new Set(groups),result:Group[]=[];
+  let point:Point=[Math.min(...[...centers.values()].map(p=>p[0])),Math.max(...[...centers.values()].map(p=>p[1]))];
+  while(todo.size){
+    let choice:Group|undefined,d=Infinity;
+    for(const g of todo){
+      const n=dist(point,centers.get(g)!);
+      if(n<d-1e-5){choice=g;d=n;}
+    }
+    point=centers.get(choice!)!;
+    todo.delete(choice!);
+    result.push(choice!);
+  }
+  return result;
+}
+function preferControlRoom(g:Group){
+  const p=center(g);
+  return [...g.members].sort((r,s)=>
+    (s.input.priority??0)-(r.input.priority??0) ||
+    dist(p,r.shape.center)-dist(p,s.shape.center) || compare(r.id,s.id))[0];
+}
+function rationale(g:Group) {
+  const r=g.members[0];
+  if(g.members.length>1)return r.faces.length?"adjacent, similar perimeter":"adjacent, similar interior";
+  if(r.input.dedicated)return "requested control";
+  if(special(g.use))return "independent control";
+  if(!r.known)return "exposure unresolved";
+  if(r.faces.length>1)return "multiple exposures";
+  return "individual";
+}
+
+function plan(g:Group,x:LayoutInput,mark:()=>string) {
+  const tt=preferControlRoom(g);
+  const requested=Math.max(...g.members.map(m=>m.input.terminals??1));
+  const flows=g.members.map(m=>m.input.preliminaryCfm);
+  const supplied=flows.every(v=>v!==undefined);
+  const total=flows.reduce<number>((n,v)=>n+(v??0),0);
+  const needed=x.terminalLimitCfm && supplied?Math.max(requested,Math.ceil(total/x.terminalLimitCfm)):requested;
+  const notes:string[]=[];
+  if(tt.sliver)notes.push("review small boundary overlap");
+  if(!tt.known)notes.push(tt.disputed?"check both sides of facade":"verify envelope");
+  if(supplied && !x.terminalLimitCfm && total>=2200)notes.push("check terminal capacity");
+  if(!supplied && total)notes.push("partial supply data");
+  if(g.area>2*(x.targetSqFt??500)){
+    notes.push(g.members.length===1 && tt.faces.length?"study perimeter split":"check distribution");
+  }
+  if(needed>16)notes.push("capacity beyond study limit");
+  const p=center(g);
+  const points:Point[]=[];
+  for(let i=0;i<Math.min(16,needed);i++){
+    const possible=g.members.map(r=>interiorPoint(r.shape,p,points)).filter(v=>v!==undefined);
+    if(!possible.length){notes.push("unplaced terminal");break;}
+    const score=(q:Point)=>dist(p,q)-(points.length?2*Math.min(...points.map(a=>dist(a,q))):0);
+    possible.sort((a,b)=>score(a)-score(b));
+    points.push(possible[0]);
+  }
+  const units=points.map(xy=>({mark:mark(),xy}));
+  return {
+    rooms:g.members.map(r=>r.id).sort(compare), use:g.use, sqFt:Math.round(g.area*10)/10, tint:g.color,
+    faces:tt.known?tt.faces:null, basis:rationale(g), ttRoom:tt.id, units,
+    ...(needed>1?{needed}:{}), ...(notes.length?{review:notes}:{})
+  };
+}
+
+/** A control in a staffed alcove may serve part of an open corridor. A small
+ * interior equipment store may also share service. Mark possible double counts
+ * for a service trace without changing any boundaries or omitting the equipment.
+ */
+function supportCheck(g:Group, open:Map<string,Set<string>>,
+                      forbidden:Map<string,Set<string>>, served:Set<Room>, target:number) {
+  if(g.members.some(({input:r})=>r.existing || r.disposition || r.dedicated || r.terminals ||
+      r.priority || r.preliminaryCfm || r.flow || r.loadClass || r.pressure))return;
+  if(g.use==="storage" && g.area<=target && g.members.every(r=>r.known && !r.faces.length))
+    return "check independent service for interior storage";
+  if(g.use!=="circulation")return;
+  for(const r of g.members){
+    for(const [peer,length] of r.neighbors){
+      if(length<4 || !open.get(r.id)?.has(peer.id) || !served.has(peer) ||
+         peer.use!=="nursing" || peer.input.use!=="nursing" || peer.input.disposition!=="serve" ||
+         forbidden.get(r.id)?.has(peer.id) || r.input.ahu!==peer.input.ahu ||
+         r.input.smoke!==peer.input.smoke || peer.input.dedicated)continue;
+      return "trace circulation service at open staffed points";
+    }
+  }
+}
+
+export function layout(x:LayoutInput) {
+  const ids=x.rooms.map(r=>r.id);
+  requireUnique(ids,"room ID");
+  const idSet=new Set(ids);
+  const doors=graph(idSet,x.doors), open=graph(idSet,x.open), forbidden=graph(idSet,x.separate);
+  if(x.completeEnvelope && !x.envelope?.length)throw Error("Complete envelope needs measured facade lines");
+  const shell=(x.envelope??[]).map(line);
+  const complexity=x.rooms.reduce((n,r)=>n+r.loops.reduce((s,p)=>s+p.length,0),0);
+  if(complexity>20000)throw Error("Divide this floor into smaller service areas at stable boundaries");
+  const reserved=new Set((x.reserved??[]).map(s=>s.toUpperCase()));
+  const existing=new Set<string>();
+  const omissions:Omission[]=[], rooms:Room[]=[];
+  for(const input of [...x.rooms].sort((a,b)=>compare(a.id,b.id))){
+    for(const unit of input.existing??[]){reserved.add(unit.toUpperCase());existing.add(unit.toUpperCase());}
+    try{
+      rooms.push(room({...input,ahu:input.ahu??x.ahu,smoke:input.smoke??x.smoke},x,shell));
+    }catch{
+      omissions.push({id:input.id,status:"hold",reason:"check geometry"});
+    }
+  }
+  const disputedFacades=screenEnvelope(rooms,shell);
+  const {conflict,boundaryChecks}=connect(rooms,x.wallGapFt??1.25,x.sliverSqFt??.0001);
+  // Small open support pockets can be modeled as separate rooms within a
+  // larger public space. Return the physically continuous parent as a clue,
+  // without auto-zoning across departments or overriding known service.
+  const pocket=new Map<Room,Room>();
+  for(const r of rooms){
+    const item=r.input;
+    if(conflict.has(r) || item.existing || item.dedicated || item.disposition || item.priority ||
+       item.terminals || item.preliminaryCfm || item.pressure || item.flow || item.loadClass ||
+       r.shape.area>Math.min(150,(x.targetSqFt??500)*.25) ||
+       !["nursing","staff","medication","alcove","waiting","storage"].includes(r.use))continue;
+    const links=open.get(r.id);
+    if(links?.size!==1)continue;
+    const neighbor=[...r.neighbors].find(([q,n])=>
+      links.has(q.id) && n>=4 && q.action==="serve" && !conflict.has(q) &&
+      (q.use==="circulation"||q.use==="waiting") && q.shape.area>=2*r.shape.area &&
+      !forbidden.get(r.id)?.has(q.id) && q.input.ahu===item.ahu && q.input.smoke===item.smoke);
+    if(neighbor)pocket.set(r,neighbor[0]);
+  }
+  const eligible=rooms.filter(r=>r.action==="serve"&&!conflict.has(r)&&!pocket.has(r));
+  const served=new Set(eligible);
+  for(const r of rooms){
+    if(served.has(r))continue;
+    const id=r.id;
+    if(pocket.has(r)){
+      const peer=pocket.get(r)!;
+      omissions.push({id,status:"hold",reason:"open support, check service",...(served.has(peer)?{adjacent:peer.id}:{})});
+    }else if(r.action==="protected"){
+      omissions.push({id,status:"preserve",reason:conflict.has(r)?"existing, check overlap":"existing"});
+    }else if(conflict.has(r)){
+      omissions.push({id,status:"hold",reason:"overlap, verify phase and placement"});
+    }else if(r.action==="exclude"){
+      omissions.push({id,status:"exclude",reason:r.use});
+    }else{
+      // An adjacent toilet can share a graphic region with its patient room. A door
+      // alone does not establish the air source, pressure relationship or control.
+      const links=r.use==="toilet"?doors.get(id):r.use==="alcove"?open.get(id):undefined;
+      const peer=links?.size===1?[...r.neighbors.keys()].find(q=>links.has(q.id)):undefined;
+      const adjacent=peer && served.has(peer) && !forbidden.get(peer.id)?.has(id)
+        && compatible(peer.input,r.input)
+        && (r.use==="toilet"?patient(peer.use):peer.use==="circulation")?peer.id:undefined;
+      omissions.push({id,status:"hold",reason:r.use,...(adjacent?{adjacent}:{})});
+    }
+  }
+  const groups=cluster(eligible,forbidden,x.targetSqFt??500);
+  assignTints(groups);
+  let serial=x.first??1;
+  function mark() {
+    let value:string;
+    do{value=x.floor+"-"+String(serial++).padStart(2,"0");}while(reserved.has(value.toUpperCase()));
+    return value;
+  }
+  let supportReview=0;
+  const proposals=order(groups).map(g=>{
+    const item=plan(g,x,mark);
+    const check=x.reviewSupport && supportCheck(g,open,forbidden,served,x.targetSqFt??500);
+    if(!check)return item;
+    supportReview+=item.units.length;
+    return {...item,review:[...(item.review??[]),check]};
+  });
+  const included=eligible.reduce((n,r)=>n+r.shape.area,0);
+  const units=proposals.reduce((n,g)=>n+g.units.length,0);
+  const missing:Record<string,number>={};
+  for(const field of ["ahu","smoke","department","hours","pressure","flow","loadClass"] as const){
+    const count=eligible.filter(r=>!r.input[field]).length;
+    if(count)missing[field]=count;
+  }
+  const stats={
+    input:x.rooms.length, proposedRooms:eligible.length, zones:groups.length,
+    held:omissions.filter(o=>o.status==="hold").length,
+    excluded:omissions.filter(o=>o.status==="exclude").length,
+    preservedRooms:omissions.filter(o=>o.status==="preserve").length,
+    existingMarks:existing.size, placeholders:units,
+    unplaced:proposals.reduce((n,g)=>n+(g.needed??1)-g.units.length,0),
+    proposedSqFt:Math.round(included), sqFtPerPlaceholder:units?Math.round(included/units):null,
+    ...(x.reviewSupport?{supportReview}:{}),
+    disputedFacades, boundaryChecks, unknownExposure:eligible.filter(r=>!r.known).length, missing
+  };
+  return page({
+    stats,
+    stage:"Review only. XY in host feet. Unsized centers. No flows assigned. No changes made.",
+    verify:"Check missing inputs per room, support service and pressure, then zone_sensor at ttRoom. Adjacent is a clue only. Page with identical input and offset=next."
+  },[...proposals,...omissions],x.offset,x.limit);
+}

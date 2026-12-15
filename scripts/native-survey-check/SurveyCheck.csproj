@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <StartupObject>SurveyCheck</StartupObject>
+    <RuntimeSource>../../apps/dynamic-revit-runtime</RuntimeSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Link the production compiler and policies without opening a worker channel. -->
+    <Compile Include="$(RuntimeSource)/DynamicRevitWorker/*.cs" Exclude="$(RuntimeSource)/DynamicRevitWorker/AssemblyInfo.cs" />
+    <Compile Include="../../apps/revit-bridge-addin/RevitBridge.Common/NativeApiMutationNames.cs" />
+    <Compile Include="$(RuntimeSource)/DynamicRevitSdk/*.cs" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
+  </ItemGroup>
+</Project>

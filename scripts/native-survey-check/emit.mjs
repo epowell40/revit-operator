@@ -1,0 +1,34 @@
+// From the repo root, build apps/operator-backend first. With installed Revit metadata use
+// node scripts/native-survey-check/emit.mjs 2024 | dotnet run -c Release --project scripts/native-survey-check
+// Read-only compile check. Does not open a document, install anything or qualify execution.
+import { expandPowerSurvey } from "../../apps/operator-backend/dist/src/equipment/power_survey.js";
+import { expandDesignSurvey } from "../../apps/operator-backend/dist/src/design/survey.js";
+
+const years = [...new Set(process.argv.slice(2))];
+if (!years.length || years.some(y => !["2023", "2024"].includes(y)))
+  throw new Error("Specify installed Revit 2023 and/or 2024 target years.");
+const cases = [];
+for (const target_revit_year of years) {
+  const room = { source:42, level:13, phase:17 };
+  const check = (name, generate, args) => {
+    const read = generate({target_revit_year,...args});
+    cases.push({ Name:name, Source:read.source, Entry:read.native_program.entry_type,
+      Year:Number(target_revit_year), Mode:read.mode });
+  };
+  check("sources",expandDesignSurvey,{ step:"sources" });
+  check("rooms",expandDesignSurvey,{ step:"rooms", ...room });
+  for (const focus of ["all","data","call"])
+    check(focus,expandDesignSurvey,{ step:"room_context", ...room, room_ids:[18,23], focus });
+  check("section",expandDesignSurvey,{ step:"section", ...room, element_ids:[712,713],
+    origin_ft:[0.025,-2,0], inward:[0.6,0.8] });
+  check("openings",expandDesignSurvey,{ step:"openings", ...room, element_ids:[712], room_ids:[23], anchor_id:19 });
+  check("openings-vector",expandDesignSurvey,{ step:"openings", ...room, element_ids:[733], room_ids:[23], inward:[0.8,-0.6] });
+  check("zones",expandDesignSurvey,{ step:"zone_rooms", ...room, room_ids:[18,23],
+    floor_number:4, page:1, pages:2, series:1 });
+  check("types",expandPowerSurvey,{ step:"types", source:42 });
+  check("instances",expandPowerSurvey,{ step:"instances", source:42, type_ids:[233] });
+  check("televisions",expandPowerSurvey,{ step:"televisions",source:42,room_source:42,room_phase:17 });
+  check("service",expandPowerSurvey,{ step:"service",element_ids:[13,18] });
+  check("panels",expandPowerSurvey,{ step:"panels" });
+}
+process.stdout.write(JSON.stringify(cases));

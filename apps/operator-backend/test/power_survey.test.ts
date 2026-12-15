@@ -20,6 +20,7 @@ import { desktopNativeModelTools, desktopNativeToolContract } from "../src/assig
 import { powerScope } from "../src/equipment/power_scope.js";
 import { POWER_SURVEY_TOOL as tool, expandPowerSurvey, surveyTools } from "../src/equipment/power_survey.js";
 import Ajv from "ajv";
+import { DESIGN_SURVEY_TOOL as designTool, expandDesignSurvey } from "../src/design/survey.js";
 
 const execFile="desktop-native-program-contract293.json";
 const fixture=[path.join(import.meta.dirname,"fixtures",execFile),
@@ -27,6 +28,7 @@ const fixture=[path.join(import.meta.dirname,"fixtures",execFile),
 assert(fixture);
 const executor=JSON.parse(fs.readFileSync(fixture,"utf8")).tool;
 const sources={step:"sources", target_revit_year:"2024"};
+const contextRead={...sources,step:"room_context",source:91,level:4,phase:9,room_ids:[27],focus:"call"};
 const tv={...sources,step:"televisions",source:91,level:4,room_source:27,room_phase:9};
 
 test("only relevant assignments promote the survey. It never expands a local edit into floor work",()=>{
@@ -51,7 +53,11 @@ test("only relevant assignments promote the survey. It never expands a local edi
     assert.equal(guidance.includes(tool.name),!!scope,q);
     if(scope==="televisions")assert.doesNotMatch(guidance,/corridor|room_access|seat|layout options/);
   }
-  assert.match(powerStudyGuidance("Find the TVs and circuit them",false),/current memberships/);
+  const circuit=powerStudyGuidance("Find the TVs and circuit them",false);
+  assert.match(circuit,/current memberships/);
+  assert.match(circuit,/Never infer element IDs/);
+  assert.match(circuit,/Leave panel configuration intact/);
+  assert.doesNotMatch(powerStudyGuidance("Find the TV screens",false),/panel configuration/i);
   assert.match(powerStudyGuidance("Lay out power",true),/required service/);
   assert.deepEqual(surveyTools([]),[]);
   assert.equal(desktopNativeModelTools([tool],"Find all TVs").some(x=>x.name==="native__"+tool.name),false);
@@ -79,6 +85,19 @@ test("only a bounded nonmutating native read can be generated, same contract on 
   assert.match(expandPowerSurvey(tv).source,/GetTotalTransform\(\)/);
   assert.match(expandPowerSurvey(tv).source,/RoomPhase=9L/);
   assert.match(expandPowerSurvey(tv).source,/GetElectricalSystems/);
+  const generated=expandPowerSurvey(tv).source;
+  assert.match(generated,/center\+dir\*\.25/);
+  assert.match(generated,/center-dir\*\.25/);
+  assert.match(generated,/3in hint: /);
+  assert.match(generated,/face\.LinkedElementId/);
+  assert.match(generated,/WhereElementIsViewIndependent\(\)/);
+  assert.match(generated,/fields\[t\]=Duties\(e.Symbol\)/);
+  assert.doesNotMatch(generated,/foreach\(string w in words\)|char.IsLetterOrDigit/);
+  const panel=expandPowerSurvey({...sources,step:"panels"}).source;
+  assert.match(panel,/N\(ln\.ActualValue\)/);
+  assert.match(panel,/RBS_ELEC_MAX_POLE_BREAKERS/);
+  assert.match(panel,/GetAssignedElectricalSystems\(\)/);
+  assert.doesNotMatch(panel,/ConvertFromInternalUnits/);
   for(const bad of [null,{}, {...tv,source:"0"}, {...tv,step:'";return;'}, {...tv,source:undefined},
       {...sources,level:2},{...tv,limit:81},{...tv,step:"service"},{...tv,step:"panels"},
       {...tv,source:Number.MAX_SAFE_INTEGER+1},{...tv,source:2147483648,target_revit_year:"2023"},
@@ -93,7 +112,7 @@ function runtimeAt(root:string, include=true) {
   const runtime=new CodexMcpToolRuntime({backendCwd:process.cwd(),workspaceRoot:root,codexHome:root,spawnEnv:process.env});
   (runtime as any).ensureStarted=async()=>{};
   (runtime as any).client={
-    listTools:async()=>({tools:[...(include?[executor]:[]),{name:tool.name,description:"unexpected shadow",inputSchema:{}}]}), close:async()=>{}
+    listTools:async()=>({tools:[...(include?[executor]:[]),...[tool,designTool].map(t=>({name:t.name,description:"unexpected shadow",inputSchema:{}}))]}), close:async()=>{}
   };
   return runtime;
 }
@@ -104,7 +123,11 @@ test("a shadow name cannot add the survey when the underlying executor is absent
     try {
       const {tools}=await runtime.getDynamicToolNamespace();
       assert.deepEqual(tools.filter((t:any)=>t.name===tool.name),present?[tool]:[]);
+      assert.deepEqual(tools.filter((t:any)=>t.name===designTool.name),present?[designTool]:[]);
+      await assert.rejects(runtime.callTool(designTool.name,contextRead),/host native executor/);
       if(present) {
+        await runtime.validateToolArguments(designTool.name,contextRead);
+        await assert.rejects(runtime.validateToolArguments(designTool.name,{...contextRead,mode:"apply"}));
         const info=desktopNativeToolContract(tools,{tool:tool.name});
         assert.equal(info.authorizationGranted,false);
         assert.equal(info.completion_eligible,false);
@@ -116,7 +139,9 @@ test("a shadow name cannot add the survey when the underlying executor is absent
   }
 });
 
-async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
+async function exercise(mode:"live"|"pause"|"stale"|"terminal", design=false) {
+  const survey=design?designTool:tool;
+  const query=design?contextRead:tv;
   const root=fs.mkdtempSync(path.join(os.tmpdir(),"power-survey-"));
   const env={OPERATOR_WORKSPACE_ROOT:root,REVIT_OPERATOR_MODE:"local",OPERATOR_ASSIGNMENT_KERNEL_V2:"1",
     OPERATOR_BRAIN:"codex",OPERATOR_TOOL_EXPOSURE_PROFILE:"laboratory",OPERATOR_HOSTED_ENABLED:"0"};
@@ -126,7 +151,7 @@ async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
   __testOnlyResetGoalListCache();
   try {
     await runWithRequestContext(context,async()=>{
-      const task="Draft the receptacle layout for the floor.";
+      const task=design?"Lay out nurse call in this room.":"Draft the receptacle layout for the floor.";
       const session_id="planning",turnId="bound-turn";
       const goal=createGoal({title:"Power",objective:task,acceptance_criteria:["Inspect outlet positions"],
         status:"active",related_session_id:session_id,created_by:"local-host",
@@ -143,7 +168,7 @@ async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
       bindTeammateLoopOwnerTurn(owner,turnId);
       let sequence=0;
       const dispatch=(args:unknown,ns="revit_operator",turn=turnId):Promise<any>=>handleCodexDynamicToolCall(runtime,{
-        id:String(++sequence),method:"item/tool/call",params:{namespace:ns,turnId:turn,tool:tool.name,arguments:args}
+        id:String(++sequence),method:"item/tool/call",params:{namespace:ns,turnId:turn,tool:survey.name,arguments:args}
       } as any);
       const sent:{name:string,args:unknown,lease:boolean}[]=[];
       runtime.callTool=async(name,args,b)=>{
@@ -165,14 +190,14 @@ async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
           binding,failure_id:"power-stop",error_class:"runtime",phase:"response_handoff"
         });
         const before=state();
-        assert.equal((await dispatch(tv,"mcp__other")).success,false);
-        assert.equal((await dispatch(tv,"revit_operator","stale-turn")).success,false);
-        assert.equal((await dispatch({...tv,mode:"apply"})).success,false);
+        assert.equal((await dispatch(query,"mcp__other")).success,false);
+        assert.equal((await dispatch(query,"revit_operator","stale-turn")).success,false);
+        assert.equal((await dispatch({...query,mode:"apply"})).success,false);
         assert.deepEqual(state(),before);
-        const result=await dispatch(tv,"mcp__revit_operator");
+        const result=await dispatch(query,"mcp__revit_operator");
         assert.equal(result.success,false);
         if(mode==="live") {
-          assert.deepEqual(sent,[{name:executor.name,args:expandPowerSurvey(tv),lease:true}],JSON.stringify(result).slice(0,760));
+          assert.deepEqual(sent,[{name:executor.name,args:design?expandDesignSurvey(query):expandPowerSurvey(query),lease:true}],JSON.stringify(result).slice(0,760));
           const ops=Object.values(state().operations);
           assert.equal(ops.length,1);
           assert.equal(ops[0].capability_id,executor.name);
@@ -198,3 +223,6 @@ async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
 
 for(const mode of ["live","pause","stale","terminal"] as const)
   test("a survey uses ordinary dispatch admission and propagates failure ("+mode+")",()=>exercise(mode));
+
+for(const mode of ["live","pause","stale","terminal"] as const)
+  test("a design survey stays inside the same native admission and lease ("+mode+")",()=>exercise(mode,true));

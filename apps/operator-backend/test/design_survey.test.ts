@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import path from "node:path";
+import Ajv from "ajv";
+import { DESIGN_SURVEY_TOOL as tool, expandDesignSurvey } from "../src/design/survey.js";
+import { desktopNativeModelTools } from "../src/assignments/desktop_native_tools.js";
+import { spaceInventory } from "../src/design/space_input.js";
+import { analyzeDesignStudy } from "../src/design/study.js";
+
+const file="desktop-native-program-contract293.json";
+const fixture=[path.join(import.meta.dirname,"fixtures",file),
+  path.resolve(import.meta.dirname,"../../test/fixtures",file)].find(f=>fs.existsSync(f));
+assert(fixture);
+const executor=JSON.parse(fs.readFileSync(fixture,"utf8")).tool;
+const base={step:"rooms",target_revit_year:"2024",source:43,level:12,phase:15};
+const survey={...base,step:"room_context",room_ids:[111,222]};
+const zone={...survey,step:"zone_rooms",floor_number:2};
+const openings={...base,step:"openings",room_ids:[111],element_ids:[7],anchor_id:31};
+const section={...base,step:"section",element_ids:[7,8],origin_ft:[-1.2,6,12],inward:[.6,-.8]};
+
+test("a current executor exposes room measurements on design requests only",()=>{
+  for(const request of ["Design nurse call.","Lay out data outlets.","Propose thermal zones."]) {
+    assert.ok(desktopNativeModelTools([tool,executor],request).some(t=>t.name==="native__"+tool.name),request);
+    assert.ok(!desktopNativeModelTools([tool],request).some(t=>t.name==="native__"+tool.name));
+  }
+  assert.ok(!desktopNativeModelTools([tool,executor],"Move this tag.").some(t=>t.name==="native__"+tool.name));
+});
+
+test("bounded design survey compiles to ordinary read requests with no user source strings",()=>{
+  const ajv=new Ajv({strict:false});
+  const valid=ajv.compile(executor.inputSchema);
+  const advertised=ajv.compile(tool.inputSchema);
+  for (const target_revit_year of ["2023","2024","2025","2026","2027"])
+    for (const shape of [{step:"sources"},base,survey,{...survey,focus:"call"},{...survey,element_ids:[18]},
+      {...survey,focus:"data"},openings,{...base,step:"openings",room_ids:[111],element_ids:[7],inward:[1,0]},zone,{...zone,series:33,page:2,pages:2},section]) {
+      const args={...shape,target_revit_year};
+      assert.ok(advertised(args),JSON.stringify(advertised.errors));
+      const read=expandDesignSurvey(args);
+      assert.ok(valid(read),JSON.stringify(valid.errors));
+      assert.equal(read.mode,"read");
+      assert.equal(read.target_revit_year,target_revit_year);
+      assert.equal(read.native_program.deadline_ms,10000);
+      assert.doesNotMatch(read.source,/Transaction|\.Set\(|\.CreateNew\(|\.Save|System\.IO|System\.Net|System\.Reflection|OpenDocument|\.Delete\(/);
+      // Model reads must also satisfy the worker's source lifetime and mutation policy.
+      assert.doesNotMatch(read.source,/static\s+readonly|\.SpatialElementBoundaryLocation\s*=(?!=)|\b(?:DetailLevel|IncludeNonVisibleObjects)\s*=(?!=)/);
+      assert.equal(read.source.includes("id.IntegerValue"),target_revit_year==="2023");
+    }
+  const src=expandDesignSurvey({...survey,focus:"call"}).source;
+  for(const term of ["GetTotalTransform","RoomPhase","GetBoundarySegments","GetPhaseStatus","IsPointInRoom","get_FromRoom","get_ToRoom","edgeOwners","screened"])
+    assert.ok(src.includes(term),term);
+  const face=expandDesignSurvey(openings).source;
+  for(const term of ["GetSymbolGeometry","GetEdgesAsCurveLoops","frame.BasisY","roomAt6in","Inside(room","face","geometryGaps"])
+    assert.ok(face.includes(term),term);
+  assert.doesNotMatch(face,/\.Volume|\.Take\(/);
+  const sec=expandDesignSurvey(section).source;
+  for (const term of ["GetInstanceGeometry","Triangulate","map.OfPoint","vertices","geometryGaps","CrossProduct"])
+    assert.ok(sec.includes(term),term);
+});
+
+test("reject scope and geometry substitutions before native admission",()=>{
+  for(const bad of [null,[],{}, {...base,step:"sources"},{...base,step:"room_context"},
+    {...base,source:undefined},{...base,level:0},{...base,phase:0},{...base,focus:"call"},
+    {...survey,focus:"x"},{...survey,focus:"call",element_ids:[12]},{...survey,room_ids:[3,3]},
+    {...survey,room_ids:Array.from({length:13},(_,i)=>i+1)},{...survey,room_ids:[2**31],target_revit_year:"2023"},
+    {...survey,mode:"apply"},{...survey,source:"using System"},{...base,source:1e19},
+    {...zone,floor_number:undefined},{...zone,series:1,page:2},{...zone,series:1,pages:2,page:3},
+    {...openings,anchor_id:7},{...openings,anchor_id:undefined},{...openings,anchor_id:undefined,inward:[0,0]},
+    {...openings,room_ids:[2,5]},{...openings,element_ids:[7,9]},{...openings,inward:[1,0]},
+    {...section,element_ids:[1,1]},{...section,element_ids:[1,2,3,4,5,6,7,8,9]},
+    {...section,element_ids:undefined},{...section,inward:[0,0]},{...section,inward:[0,2]},
+    {...section,origin_ft:[1,2,NaN]}, {...section,reach_in:-1}, {...section,width_in:181}])
+      assert.throws(()=>expandDesignSurvey(bad));
+});
+const footprint=(id:number,name:string,x:number)=>({
+  id,number:String(id),name,department:"",areaSqFt:100,
+  ringsFt:[[[x,0],[x+10,0],[x+10,10],[x,10]]],edgeOwners:[[41,[45,321],43,-1]]
+});
+const fixtureAt=(id:number,label:string,x:number,patch:object={})=>({
+  id,label,type:1234,description:"",facing:[0,1],position:[x,5,1],center:[x,5,1],
+  category:"Specialty Equipment",parent:-1,joins:null,...patch
+});
+const packet={
+  schema:"operator.space-survey.v1",source:43,level:12,phase:15,floorFt:0,
+  rooms:[footprint(1,"Patient Room",0),footprint(2,"PAT TLT",10)],
+  adjacent:[{id:3,name:"Corridor"}],
+  instances:[
+    fixtureAt(5,"Hospital Bed",5), fixtureAt(6,"Headwall",5),
+    fixtureAt(7,"Patient Toilet Counter",13),fixtureAt(8,"Water Closet",18),
+    fixtureAt(9,"Shower Base",14),fixtureAt(10,"Shower Head",15),
+    fixtureAt(11,"Entrance",0,{category:"Doors",joins:[1,3]}),
+    fixtureAt(12,"Slider",10,{category:"Doors",joins:[1,2]}),
+    fixtureAt(13,"Television",1,{position:null})
+  ],
+  focus:"call",excluded:3,screened:4,outside:6,restricted:false
+};
+
+test("adjacent names support door inference. Counters, headwalls and handpieces never inflate service count",()=>{
+  const p=spaceInventory("call_inventory",packet);
+  const result:any=analyzeDesignStudy(p.input);
+  const [care,bath]=result.rows[0].rooms;
+  assert.equal(care.room,"43:1");
+  assert.deepEqual(care.anchors.map((a:any)=>a.at).sort(),["bed","entry","television"]);
+  assert.deepEqual(bath.anchors.map((a:any)=>a.at).sort(),["shower","toilet"]);
+  assert.equal(bath.connectedPatientRoom,"43:1");
+  assert.equal(result.rows[0].rooms.length,2);
+  assert.deepEqual(p.context.centerOnly,["43:13"]);
+  assert.equal(p.context.screened,4);
+});
+
+test("data uses distinct candidates. Plate appearance cannot order wiring or turn a nested screen into a second station",()=>{
+  const p=spaceInventory("data_inventory",{...packet,focus:"data",instances:[
+    fixtureAt(6,"Television",1),fixtureAt(7,"Computer",8),fixtureAt(8,"TV Outlet",1,{category:"Data Devices"}),
+    fixtureAt(9,"TV",1,{parent:6})
+  ]});
+  const result:any=analyzeDesignStudy(p.input);
+  assert.deepEqual(result.rows.map((r:any)=>r.duty),["likely","likely","hold","skip"]);
+});
+
+test("a retained packet cannot overwrite settings, replace the source or cross focus",()=>{
+  for (const patch of [{method:"call_inventory"},{schema:"other"},{phase:0},{source:null},{focus:"data"},
+    {restricted:true},{focus:"all"},{shared:{}},{items:[]},{adjacent:[]},
+    {rooms:[]},{rooms:[packet.rooms[0],packet.rooms[0]]},
+    {rooms:[{...packet.rooms[0],edgeOwners:[[3]]}]},
+    {instances:[packet.instances[0],packet.instances[0]]},
+    {instances:[{...packet.instances[0],position:null,center:null}]},
+    {instances:[{...packet.instances[0],kind:"bed"}]}])
+      assert.throws(()=>spaceInventory("call_inventory",{...packet,...patch}));
+  assert.throws(()=>spaceInventory("call_plan",packet));
+  assert.throws(()=>spaceInventory("data_inventory",{...packet,focus:"data",instances:[]}));
+});

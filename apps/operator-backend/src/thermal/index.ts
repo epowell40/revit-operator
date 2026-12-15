@@ -1,0 +1,52 @@
+import { layout } from "./layout.js";
+import { sensor, split, tags } from "./components.js";
+import { trace } from "./trace.js";
+import { layoutSchema, sensorSchema, splitSchema, tagSchema, traceSchema } from "./schema.js";
+
+export const studies = {
+  zone_layout: {
+    note:"Propose preliminary control zones and unsized terminal centers for one measured floor or service area. Supply actual host XY room boundaries with stable unique IDs. Include interior as exposure [] only when confirmed. Unknown exposure prevents sharing. Check disputed facade lines with occupied sides. Keep one phase and option. Preserve served rooms and marks. A reviewSupport count is included in the placeholders. Do not deduct or combine without service evidence. Repeat unchanged with offset=next for more rows. Tint indices distinguish neighbors. Use zone_sensor separately.",
+    input:layoutSchema, calculate:layout, single:true
+  },
+  zone_split: {
+    note:"Sketch two control regions in one open room at a project-supplied depth from a single straight exterior face. Recheck exposure, use separate IDs and prevent merging in zone_layout. Multiple terminals can also share one zone without splitting.",
+    input:splitSchema, calculate:split
+  },
+  zone_sensor: {
+    note:"Screen a TT candidate in a representative room. Provide actual interior opaque wall faces in the same host coordinates, entry points and obstacle boxes including door swing and heat sources. Use measured counters plus explicit counterStudy limits only for a conditional alternative. Returned XY is on the room face. Verify host, elevation and clear access in the model.",
+    input:sensorSchema, calculate:sensor
+  },
+  zone_trace: {
+    note:"Trace observed supply branches for existing service or independent checks only. Read active physical HVAC connectors through connected peer owners, retaining both directions and open ports. Unit is a serving terminal. Outlet is a supply diffuser. Path is a single-channel duct, fitting, flexible duct or accessory. Stop at equipment and uncertain channels as boundary. Keep upstream inlet references. Read FLOW and outlet CFM separately. Repeat with offset=next or focusOutlet. No reference data in a blind proposal.",
+    input:traceSchema, calculate:trace, single:true
+  },
+  zone_tags: {
+    note:"Preview sensor label updates against serving terminal element identities, including explicit reassignments. Probe the actual tag-driving parameter. Provide labelValue when it differs from the schedule mark, or null for unknown. Use stable element IDs and label content without the TT symbol. Review all holds. No model writes or background synchronization.",
+    input:tagSchema, calculate:tags, single:true
+  }
+} as const;
+
+export function guidance(request:string):string {
+  const q=request.toLowerCase().replace(/[-_]/g," ");
+  const controls=/\b(?:thermostats?|temperature (?:sensors?|transmitters?)|tt (?:tags?|labels?|sensors?|locations?))\b/.test(q);
+  const equipment=/\b(?:vavs?|vav boxes|air terminal units?|terminal units?)\b/.test(q);
+  const zoning=/\b(?:thermal|temperature|hvac|mechanical|vav|thermostat|temp(?:erature)? control|comfort) zon(?:e[sd]?|ing)\b/.test(q)
+    || /\bzon(?:e[sd]?|ing)\b.{0,60}\b(?:thermal|temperature|hvac|vavs?|thermostats?)\b/.test(q);
+  const assignment=/\b(?:propos\w*|plans?|lay(?:\s+out|outs?)|design\w*|preliminary|group\w*|prepare|create|draft|generate|draw|sketch|assign\w*|map|distribut\w*|schemat\w*)\b/.test(q);
+  const scope=(zoning && assignment) || /\bzone (?:this|the|these) (?:floor|wing|rooms?|area|level|building)\b.{0,50}\b(?:hvac|thermally|vavs?)\b/.test(q);
+  if(!scope && !(controls && /\b(?:sync\w*|rename|reassign\w*|labels?)\b/.test(q)) && /\b(?:trac\w*|serv(?:e[ds]?|ing|ice)|connected|feeds?|downstream)\b/.test(q)
+    && /\b(?:vavs?|air terminal units?|supply diffusers?|supply outlets?|terminal units?)\b/.test(q))
+    return "Trace existing supply branches with operator_design_study zone_trace. Read both sides of connected physical HVAC ports, active phase, airflow direction, unit and diffuser ownership, observed FLOW and room containment. Stop at equipment, mixed channels and unknown boundaries. Keep partial paths, negative or missing flows and unplaced outlets unresolved. Do not infer design service from a tag head or a nearby duct.";
+  if(!scope && controls && equipment && /\b(?:associate|sync\w*|rename|reassign\w*|orphan\w*|labels?|linked?)\b/.test(q))
+    return "Use operator_design_study zone_tags to preview TT labels against confirmed serving terminal IDs. Preserve native tags. Probe the actual tag-driving parameter in a reversible family test and re-read the result. Mark may not drive the text. Check renamed, reassigned or missing equipment before relying on a label. It does not persist associations.";
+  if(!scope && controls && !equipment && /\b(?:propos\w*|lay(?:\s+out|outs?)|plan|choose)\b/.test(q)
+     && /\b(?:locations?|placements?|positions?|points?|walls?|sites?|lay\s+out)\b/.test(q))
+    return "Use operator_design_study zone_sensor to compare interior opaque wall spans in the requested control room. Measure entry and door swing, glazing, same-side obstructions, cabinets, heat and access. Inspect the leader end and confirm the serving unit before moving a TT. Keep any counter alternative conditional.";
+  if(!scope && !(controls && equipment && assignment))return "";
+  return [
+    "For preliminary thermal zoning, start with the current phase, rooms, host and link transforms, shell, doors, ceilings, existing service and marks. Inspect the actual schematic AHU, smoke and department plans, hours, pressure, airflow control and owner priorities. State gaps.",
+    "Use operator_design_study zone_layout with measured loops and exposures. Inspect the schema by method alone. Include wide open room separators, patient toilet doors and checked boundaries. Verify staffed stations with a work surface, seating and project examples. For supported control points use nursing and disposition serve. Enable reviewSupport to flag possible double counts in interior storage and open circulation. Use zone_trace for existing service or an independent check before combining or dropping units. Keep reference layouts out of a blind proposal. A TT head can be remote from its leader end. Keep IDs and order stable across retained read packets. Keep perimeter and interior apart. Confirm dedicated clinical uses, smaller office and infusion groups and important control rooms. Treat 500 ft² per terminal as an adjustable planning average. Review large open rooms with zone_split only at a justified depth. Multiple units can share a control.",
+    "Check real opaque side-face sections and entries with zone_sensor. Include physical equipment, distinguish a thin finish from obstruction, and check room-side geometry including mesh sections and door swings when family bounds span a partition. Inspect counter tops and use counterStudy only with verified dimensions and stated assumptions. Hold unclear TT placements. Probe the actual tag-driving parameter in a reversible family test. Check IDs with zone_tags. Prefer near entries clear of swings, glazing, cabinets and heat. Show muted regions on piping or TZ/MZ plans with legible TT and matching marks. Preview first. If modeling is requested use existing family conventions and distinct unsized 6 or 8 inch placeholders with zero if supported, else flag default flow. Re-read actual inlet size, minimum flow and reported flow independently. A zero minimum can leave a nonzero default. Protect existing equipment and exclude all placeholder flows from design totals.",
+    "Reconcile zones, scheduled units and area per terminal. Inspect rendered typical and unusual cases, holes, holds and all associations. Stop for review before loads, duct layout and final service access or orientation."
+  ].join(" ");
+}

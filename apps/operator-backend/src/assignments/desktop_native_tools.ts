@@ -1,3 +1,5 @@
+import {DESIGN_SURVEY_TOOL} from '../design/survey.js';
+import {DESIGN_STUDY_TOOL,designScope,designStudyGuidance} from '../design/study.js';
 import {powerScope} from '../equipment/power_scope.js';
 import {POWER_SURVEY_TOOL} from '../equipment/power_survey.js';
 import {powerStudyGuidance} from '../equipment/analyze_power.js';
@@ -107,7 +109,8 @@ export function desktopNativeModelTools(tools:Tool[],request="") {
   // Without the direct executor preserve the existing eager interface.
   const supplemental=new Set(['operator_evaluate_assignment_criteria','operator_retrieve_evidence']);
   const survey=directExecutor && !!powerScope(request);
-  const result=tools.filter(tool=>(tool.deferLoading!==true||survey&&tool.name===POWER_SURVEY_TOOL.name||tool.name==='operator_run_dynamic_revit_program'||directExecutor&&['operator_manage_work_plan','revit_search_tools','revit_call_tool'].includes(tool.name))
+  const design=directExecutor && !!designScope(request);
+  const result=tools.filter(tool=>(tool.deferLoading!==true||survey&&tool.name===POWER_SURVEY_TOOL.name||design&&(tool.name===DESIGN_STUDY_TOOL.name||tool.name===DESIGN_SURVEY_TOOL.name)||tool.name==='operator_run_dynamic_revit_program'||directExecutor&&['operator_manage_work_plan','revit_search_tools','revit_call_tool'].includes(tool.name))
     &&!(directExecutor&&supplemental.has(tool.name))).map(tool=>({type:'function',name:PREFIX+tool.name,
     description:tool.description,parameters:tool.inputSchema,strict:false}));
   result.push({type:'function',name:PREFIX+'invoke',strict:false,
@@ -161,7 +164,8 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
       'Preserve the existing startup view and framing on edits to an existing model. Review the requested changes and proceed to the authorized save once those checks are satisfied. A separate copy alone calls for no opening-view inspection or configuration. For newly drafted deliverables or an explicit opening-view request, use supported native view settings when needed to provide useful framing while preserving the requested visible scope. StartingViewSettings chooses the opening view. SaveAs PreviewViewId controls the thumbnail. Use native view state to check framing that needs to persist after reopen.',
       desktopNativeInitialContext(current.snapshot),
       ...powerPlanGuidance(current),
-      ...[powerStudyGuidance(current.snapshot.spec.source_user_request,true)].filter(Boolean),
+      ...[powerStudyGuidance(current.snapshot.spec.source_user_request,true),
+          designStudyGuidance(current.snapshot.spec.source_user_request,true)].filter(Boolean),
       ...(current.snapshot.spec.document_parent_binding?['The requested new project has already been created and the host has continued this chat in it. Do not create another project. Continue the remaining original work, using fresh native IDs from this document.']
         :requestsNewProject(current.snapshot.spec)?['Create the requested new project through the Revit UI, then immediately call native__continue_in_new_revit_model alone before native inspection or geometry in it. Do not attempt to edit the original model for a new-project request.']:[]),
       'The native compiler does not reference Newtonsoft.Json or System.Text.Json. For custom readbacks, return focused text using ordinary strings or string.Join. If a tool contract requires structured JSON, return only the needed fields and encode values safely with the available framework types.',

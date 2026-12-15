@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DESIGN_STUDY_TOOL as tool, analyzeDesignStudy, designStudyGuidance } from "../src/design/study.js";
+import { analyzeDesignInput } from "../src/assignments/design_read_input.js";
+import { desktopNativeModelTools } from "../src/assignments/desktop_native_tools.js";
+
+const station={room:"critical",name:"ICU",setting:"hospital",anchors:[{id:"position",at:"bed"}]};
+const triage={endpoint:"display",observations:[{ref:"owner",source:"owner",label:"wall TV",service:"wired"}]};
+const zones={floor:"1",rooms:[{id:"working",name:"Office",exposure:[],loops:[[0,0,9,0,9,11,0,11]]}]};
+
+test("registered design methods are self describing and separate demand, endpoint and control studies",()=>{
+  for (const method of tool.inputSchema.properties.method.enum) {
+    const doc=analyzeDesignStudy({method});
+    assert.ok("itemSchema" in doc);
+    assert.equal(doc.itemSchema.additionalProperties,false);
+    assert.ok(doc.note.length>30);
+    assert.ok(Buffer.byteLength(JSON.stringify(doc)) <= 24*1024);
+    assert.throws(()=>analyzeDesignStudy({method,items:[{edit:true}]}));
+  }
+  for (const [method,item,expected] of [
+    ["call_plan",station,/patient_call/],
+    ["data_inventory",triage,/requested/],
+    ["zone_layout",zones,/working/]
+  ] as const) {
+    const input={method,items:[item]};
+    const original=structuredClone(input);
+    const answer=analyzeDesignInput(input,()=>{throw Error("No model access expected");});
+    assert.ok("rows" in answer);
+    assert.match(JSON.stringify(answer.rows),expected);
+    assert.deepEqual(input,original);
+    assert.match(answer.scope,/Preliminary/);
+  }
+});
+
+test("batches are bounded before evaluation, preserve order and reject speculative or merged fields",()=>{
+  const q={method:"data_inventory",items:[triage,{...triage,endpoint:"second"}]};
+  const a=analyzeDesignStudy(q);
+  assert.ok("rows" in a);
+  assert.match(JSON.stringify(a.rows[1]),/second/);
+  for (const args of [
+    null, {}, [], {method:"constructor"}, {method:"__proto__"}, {method:"call_plan",shared:{}},
+    {...q,shared:{endpoint:"dup"}}, {...q,items:new Array(65).fill(triage)}, {...q,items:[]},
+    {...q,items:[{...triage,endpoint:NaN}]}, {...q,shared:{label:"a".repeat(135000)}},
+    {...q,mode:"apply"}, {...q,readOperationId:"x"}, {...q,shared:JSON.parse('{"__proto__":{"edit":true}}')},
+    {method:"zone_layout",items:[zones,zones]}, {method:"data_inventory",items:[station]}
+  ]) assert.throws(()=>analyzeDesignStudy(args),JSON.stringify(args)?.slice(0,96));
+});
+
+test("only pertinent assignments get design guidance and direct desktop exposure",()=>{
+  const runtime={type:"function",name:"operator_run_dynamic_revit_program",inputSchema:{type:"object"},description:"executor"};
+  const direct=(request:string)=>desktopNativeModelTools([tool,runtime] as any,request).some(t=>t.name==="native__"+tool.name);
+  for (const [q,only] of [
+    ["Design nurse call for this level.","call_plan"],
+    ["Lay out the data outlets for the consultation rooms.","data_inventory"],
+    ["Propose thermal zoning and VAV boxes on the next floor.","zone_layout"]
+  ]) {
+    assert.ok(direct(q),q);
+    const prompt=designStudyGuidance(q,false);
+    assert.ok(prompt.includes(only));
+    assert.match(prompt,/operator_design_study/);
+    assert.match(prompt,/readOperationId/);
+    for (const other of ["call_plan","data_inventory","zone_layout"])
+      if (other!==only) assert.ok(!prompt.includes(other));
+  }
+  for (const q of [
+    "", "Move this data outlet four inches.", "Select the nurse call device.",
+    "List all nurse call device marks.", "Move this thermostat next to the door.",
+    "Rename VAV 2-10 to 2-13.", "Place the low voltage lighting transformer.",
+    "Find the televisions and circuit their power.", "Update the sheet numbers."
+  ]) {
+    assert.equal(designStudyGuidance(q,true),"",q);
+    assert.equal(direct(q),false,q);
+  }
+});

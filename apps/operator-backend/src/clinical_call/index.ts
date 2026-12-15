@@ -1,0 +1,29 @@
+import { callFit } from "./fit.js";
+import { callInventory } from "./inventory.js";
+import { callPlan } from "./plan.js";
+import { callPull } from "./pull.js";
+import { callRoute } from "./route.js";
+
+export const studies = {
+  call_inventory: callInventory,
+  call_plan: callPlan,
+  call_fit: callFit,
+  call_pull: callPull,
+  call_route: callRoute,
+};
+
+export function guidance(request: string): string {
+  if (!/\b(?:nurs(?:e|ing)[\s-]*call|patient[\s-]*call|bath(?:room)?[\s-]+(?:emergency[\s-]+)?pull|call[\s-]+(?:dome|cord|station|lights?))s?\b/i.test(request))
+    return "";
+  if (!/\b(?:design|lay[\s-]*out|plan|coordinate|provide|propose|assess|evaluate|review|audit|check|verify|coverage|reach|visibility|sight[\s-]*lines?|throughout|whole|all)\b/i.test(request) ||
+      /\b(?:tag|retag|rename|renumber|relabel|move|delete|hide|select|count|list)\b/i.test(request) &&
+      !/\b(?:design|lay[\s-]*out|coordinate|coverage|visibility|reach|sight[\s-]*lines?)\b/i.test(request))
+    return "";
+  return [
+    "For nurse call check linked scope, phase, room use, beds, headwalls, plumbing, staffed receivers and call groups. Compare legends, typicals, architectural elevations and specific mounting details. Search for pull cord, lavatory and shower. Resolve conflicts explicitly. Count nested boxes, annotations and overlapping views once per service.",
+    "Verify facility type, adopted edition, authorized FGI rows and notes, owner criteria and exceptions. Label precedent and gaps. Check staff assist vs code blue, audio, wet rating, auxiliary jacks, bed connections and TV control by variant. Separate public-only from mixed patient toilets.",
+    "Use operator_design_study with method alone for inputs. call_inventory finds service positions. call_plan maps functions. call_fit registers verified typicals against independent controls. call_pull screens side walls, inside-curtain reach, staff approach and cord clearance. Check grab bars and accessories in section. call_route tests continuous visibility from receiver to door dome through turns and doors.",
+    "For patient rooms check both electrical and technology details and a comparable room. An opaque generic model behind the bed can be a prefab headwall. Examine tall assemblies, bed axis, type and actual openings. Use operator_survey_design openings with the bed anchor_id for front cutouts instead of sampling solids. Read the face as viewed from the bed. Infer function from the project elevation, never a hole alone. Compare actual openings with scheduled and family heights. Distinguish a provisional study from an approved mounting decision.",
+    "Separate preliminary placements from holds. Verify side, mounting and associations on readback and a rendered sample. Group unresolved decisions by cause. Avoid unsupported system assignments, wiring and compliance claims.",
+  ].join(" ");
+}

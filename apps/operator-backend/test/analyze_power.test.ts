@@ -3,6 +3,7 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DESIGN_STUDY_TOOL as design } from "../src/design/study.js";
 import { ANALYZE_POWER_TOOL as tool, analyzePower, powerStudyGuidance } from "../src/equipment/analyze_power.js";
 import { createGoal, __testOnlyResetGoalListCache } from "../src/goals/service.js";
 import { __closeForTests } from "../src/memory/sqlite_store.js";
@@ -134,7 +135,7 @@ function runtimeAt(root:string) {
   const runtime=new CodexMcpToolRuntime({backendCwd:process.cwd(),workspaceRoot:root,codexHome:root,spawnEnv:process.env});
   (runtime as any).ensureStarted=async()=>{};
   (runtime as any).client={
-    listTools:async()=>({tools:[{name:tool.name,description:"unexpected shadow",inputSchema:{}}]}), close:async()=>{}
+    listTools:async()=>({tools:[tool,design].map(t=>({name:t.name,description:"unexpected shadow",inputSchema:{}}))}), close:async()=>{}
   };
   return runtime;
 }
@@ -144,6 +145,8 @@ test("deferred host implementation wins over a duplicate name and never dispatch
   try {
     const {tools}=await runtime.getDynamicToolNamespace();
     assert.deepEqual(tools.filter((t:any)=>t.name===tool.name),[tool]);
+    assert.deepEqual(tools.filter((t:any)=>t.name===design.name),[design]);
+    await assert.rejects(runtime.callTool(design.name,{method:"data_inventory"}),/assignment host/);
     assert.equal(desktopNativeModelTools(tools).some(t=>t.name==="native__"+tool.name),false);
     const info=desktopNativeToolContract(tools,{tool:tool.name});
     assert.equal(info.completion_eligible,false);
@@ -163,7 +166,11 @@ test("deferred host implementation wins over a duplicate name and never dispatch
   } finally {runtime.stop();}
 });
 
-async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
+async function exercise(mode:"live"|"pause"|"stale"|"terminal",clinical=false) {
+  const input=clinical ? {method:"call_plan",items:[
+    {room:"test",name:"ICU",setting:"hospital",anchors:[{id:"b",at:"bed"}]}
+  ]} : plate;
+  const target=clinical ? design.name : tool.name;
   const root=fs.mkdtempSync(path.join(os.tmpdir(),"power-study-"));
   const env={OPERATOR_WORKSPACE_ROOT:root,REVIT_OPERATOR_MODE:"local",OPERATOR_ASSIGNMENT_KERNEL_V2:"1",
     OPERATOR_BRAIN:"codex",OPERATOR_TOOL_EXPOSURE_PROFILE:"laboratory",OPERATOR_HOSTED_ENABLED:"0"};
@@ -173,7 +180,7 @@ async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
   __testOnlyResetGoalListCache();
   try {
     await runWithRequestContext(context,async()=>{
-      const task="Draft the receptacle layout for the floor.";
+      const task=clinical ? "Plan nurse call for this floor." : "Draft the receptacle layout for the floor.";
       const session_id="planning",turnId="bound-turn";
       const goal=createGoal({title:"Power",objective:task,acceptance_criteria:["Inspect outlet positions"],
         status:"active",related_session_id:session_id,created_by:"local-host",
@@ -190,11 +197,12 @@ async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
       bindTeammateLoopOwnerTurn(owner,turnId);
       let sends=0,calls=0,sequence=0;
       const dispatch=(args:unknown,ns="revit_operator",turn=turnId):Promise<any>=>handleCodexDynamicToolCall(runtime,{
-        id:String(++sequence),method:"item/tool/call",params:{namespace:ns,turnId:turn,tool:tool.name,arguments:args}
+        id:String(++sequence),method:"item/tool/call",params:{namespace:ns,turnId:turn,tool:target,arguments:args}
       } as any);
       runtime.callTool=async()=>{sends++;throw Error("Unexpected dispatch");};
-      const compute=runtime.analyzePowerForTurn.bind(runtime);
-      runtime.analyzePowerForTurn=(a,b)=>{calls++;return compute(a,b);};
+      const study=clinical ? "analyzeDesignForTurn" : "analyzePowerForTurn";
+      const compute=runtime[study].bind(runtime);
+      runtime[study]=(a,b)=>{calls++;return compute(a,b);};
       const state=()=>getAssignmentKernelSnapshotV2(goal.id)!;
       try {
         if (mode==="pause") {
@@ -209,18 +217,18 @@ async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
         });
         const before=state();
         if (mode==="live") {
-          assert.equal((await dispatch(plate,"mcp__other")).success,false);
-          assert.equal((await dispatch(plate,"revit_operator","stale-turn")).success,false);
-          assert.equal((await dispatch({...plate,mode:"apply"})).success,false);
-          const spec=await dispatch({method:"plate"},"mcp__revit_operator");
+          assert.equal((await dispatch(input,"mcp__other")).success,false);
+          assert.equal((await dispatch(input,"revit_operator","stale-turn")).success,false);
+          assert.equal((await dispatch({...input,mode:"apply"})).success,false);
+          const spec=await dispatch({method:input.method},"mcp__revit_operator");
           assert.ok(spec.success,JSON.stringify(spec));
           assert.match(spec.contentItems[0].text,/itemSchema/);
-          const answer=await dispatch(plate);
+          const answer=await dispatch(input);
           assert.ok(answer.success,JSON.stringify(answer));
-          assert.match(answer.contentItems[0].text,/heightNote.\s*:\s*46/);
+          assert.match(answer.contentItems[0].text,clinical ? /patient_call/ : /heightNote.\s*:\s*46/);
           assert.equal(calls,2);
         } else {
-          assert.equal((await dispatch(plate)).success,false);
+          assert.equal((await dispatch(input)).success,false);
           assert.equal(calls,0);
         }
         if (mode==="pause") assert.equal(state().execution_control?.state,"paused");
@@ -242,5 +250,7 @@ async function exercise(mode:"live"|"pause"|"stale"|"terminal") {
   }
 }
 
-for(const mode of ["live","pause","stale","terminal"] as const)
+for(const mode of ["live","pause","stale","terminal"] as const) {
   test("planning call respects host turn, authority and task state ("+mode+")",()=>exercise(mode));
+  test("design study respects host turn, authority and task state ("+mode+")",()=>exercise(mode,true));
+}
