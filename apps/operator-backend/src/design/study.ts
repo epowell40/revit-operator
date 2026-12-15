@@ -15,7 +15,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace). Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria or for a call_entry door study. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -90,7 +90,7 @@ function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>u
 }
 
 const bound = {
-  call_fit:bindStudy(call.call_fit), call_aperture:bindStudy(call.call_aperture), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
+  call_entry:bindStudy(call.call_entry), call_fit:bindStudy(call.call_fit), call_aperture:bindStudy(call.call_aperture), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
   call_pull:bindStudy(call.call_pull), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
   data_catalog:bindStudy(data.data_catalog), data_station:bindStudy(data.data_station), data_inventory:bindStudy(data.data_inventory), data_transfer:bindStudy(data.data_transfer),
   data_rough_in:bindStudy(data.data_rough_in), data_reconcile:bindStudy(data.data_reconcile),
@@ -113,7 +113,9 @@ export function analyzeDesignStudy(input:unknown) {
     } : method==="zone_sensor" ? {
       retainedSurvey:"Pass one zone_controls readOperationId for up to four rooms. Returns tentative points or holds, measured internal partitions, entry and heat evidence. Recheck actual movement, heat, height, mounting and access."
     } : method==="call_plan" ? {
-      retainedSurvey:"Before detailed layout, supply readOperationId for one room_context with focus call, and shared:{setting,rows?,legend?,marks?}. Get a preliminary service list for the surveyed rooms. Keep distinct functions at shared positions. Do not supply items or existing devices in this mode. Confirm assumptions, reconcile the actual devices and verify placements separately."
+      retainedSurvey:"Before detailed layout, supply readOperationId for one room_context with focus call, and shared:{setting,rows?,legend?,marks?}. Get a preliminary service list for the surveyed rooms. For repeating suites use 2 to 8 disjoint readOperationIds instead, same source, level and phase, at most 64 rooms. Groups summarize identical service decisions. Check individual room anchors, exceptions and surveys. Keep distinct functions at shared positions. Do not supply items or existing devices in this mode. Confirm assumptions, reconcile the actual devices and verify placements separately."
+    } : method==="call_entry" ? {
+      retainedSurvey:"Use readOperationId for one complete room_context or readOperationIds for 2 to 8 matching room_context surveys. Include the patient and any connecting vestibules with focus call. To add a corridor outline alone, pass room_context with its room_ids and element_ids of the previously measured connecting doors, no focus. Recheck alternative paths and scope."
     } : method==="call_aperture" ? {
       retainedSurvey:"With a current openings readOperationId pass hardware containing the item fields except survey. Test one verified mounting layer and hardware envelope at a time. A survey is geometry only."
     } : method==="data_catalog" ? {

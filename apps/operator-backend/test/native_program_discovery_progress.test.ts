@@ -535,3 +535,76 @@ test("office control evidence augments only its own live retained room and facad
   stale.input_invalidated_operation_ids=["controls"];
   assert.throws(()=>run(augmented,stale));
 }));
+
+test("grouped call intake keeps per-room service decisions and refuses mismatched surveys",()=>workspace(()=>{
+  const room=(id:number,x:number)=>({id,name:"Patient room",number:String(id),department:"Unit",areaSqFt:100,
+    ringsFt:[[[x,0],[x+10,0],[x+10,10],[x,10]]],edgeOwners:[[51,52,53,54]]});
+  const bed=(id:number,x:number)=>({id,type:31,category:"Furniture",label:"Hospital bed",description:"",
+    position:[x,2,0],center:null,facing:[0,1],joins:null,parent:-1});
+  const packet={schema:"operator.space-survey.v1",source:2,level:9,phase:3,floorFt:0,
+    focus:"call",adjacent:[],outside:0,excluded:0,screened:2,restricted:false};
+  const snap=read(initial(),"first",[apiA],{output:JSON.stringify({...packet,rooms:[room(10,0)],instances:[bed(15,4)]})});
+  const build=(changes={})=>read(snap,"second",[apiB],{output:JSON.stringify({...packet,
+    rooms:[room(11,12),room(12,24)],instances:[bed(16,16)],...changes})});
+  const shared={setting:"hospital",marks:[
+    {uses:["inpatient"],at:"bed",symbol:"N",form:"station",source:"typical"},
+    {uses:["inpatient"],at:"bed",symbol:"J",form:"future",source:"future provision"}],
+    legend:[{type:"N",at:["bed"],provides:["patient_call"],source:"legend"}]};
+  const args={method:"call_plan",shared,readOperationIds:["first","second"]};
+  const run=(s=build(),params:any=args):any=>analyzeDesignInput(params,()=>s);
+  const answer=run();
+  assert.equal(answer.groups.length,2);
+  assert.equal(answer.stats.rooms,3);
+  assert.equal(answer.stats.stationPositions,2);
+  assert.equal(answer.stats.markDecisions,3);
+  assert.equal(answer.stats.futureDecisions,3);
+  const [common,absent]=answer.groups;
+  assert.deepEqual(common.members.map((r:any)=>r.anchors["bed/1"].id),["2:15","2:16"]);
+  assert.deepEqual(common.members.map((r:any)=>r.room),["2:10","2:11"]);
+  assert.equal(common.serviceList[0].anchor,"bed/1");
+  assert.equal(common.serviceList[0].state,"candidate");
+  assert.equal(absent.serviceList[0].anchor,null);
+  assert.equal(absent.serviceList[0].state,"locate_anchor");
+  assert.ok(absent.missing.includes("bed"));
+  assert.equal(answer.context.surveys[1].screened,2);
+  assert.deepEqual(answer.readOperationIds,args.readOperationIds);
+  for(const changes of [{source:3},{phase:2},{level:1},{floorFt:1},{rooms:[room(10,0)]},
+    {instances:[bed(15,17)]},{instances:[bed(10,17)]},{adjacent:[{id:10,name:"Storage"}]},
+    {focus:"all",screened:0},{restricted:true}])assert.throws(()=>run(build(changes)));
+  for(const patch of [{items:[]},{readOperationId:"first"},{readOperationIds:["first","first"]},
+    {readOperationIds:["first"]},{shared:{setting:"hospital",anchors:[]}},{shared:{}},{shared:{setting:"bad"}}])
+    assert.throws(()=>run(build(),{...args,...patch}));
+  const stale=structuredClone(build());
+  stale.input_invalidated_operation_ids=["first"];
+  assert.throws(()=>run(stale));
+}));
+
+test("call_entry uses a restricted corridor outline only with a complete current patient door survey",()=>workspace(()=>{
+  const fields={schema:"operator.space-survey.v1",source:21,level:8,phase:5,floorFt:0,excluded:0,outside:0,screened:0};
+  const room=(id:number,name:string,y:number,v:number)=>({id,name,number:"N"+id,department:"Unit",areaSqFt:99,
+    ringsFt:[[[0,y],[10,y],[10,v],[0,v]]],edgeOwners:[[61,62,63,64]]});
+  const a=room(20,"Patient room",0,10),b=room(22,"Corridor",-8,-.5);
+  const door={id:406,type:62,label:"Door",description:"",category:"Doors",parent:-1,
+    position:[5,-.25,0],center:[5,-.2,3],joins:[20,22],facing:[0,1]};
+  const inRoom={...fields,focus:"call",restricted:false,rooms:[a],adjacent:[{id:b.id,name:b.name}],instances:[door]};
+  const side={...fields,focus:"all",restricted:true,rooms:[b],adjacent:[{id:a.id,name:a.name}],instances:[door]};
+  const head=read(initial(),"bedroom",[apiA],{output:JSON.stringify(inRoom)});
+  const next=(patch={})=>read(head,"hall",[apiB],{output:JSON.stringify({...side,...patch})});
+  const args={method:"call_entry",readOperationIds:["bedroom","hall"]};
+  const run=(s=next(),q:any=args):any=>analyzeDesignInput(q,()=>s);
+  const result=run();
+  assert.equal(result.rows[0].entries[0].state,"candidate");
+  assert.deepEqual(result.rows[0].entries[0].proposal.pointFt,[5,-2.5]);
+  assert.equal(result.rows[0].entries[0].proposal.to,"21:22");
+  const only=(id:string)=>({method:args.method,readOperationId:id});
+  assert.equal(run(head,only("bedroom")).rows[0].entries[0].state,"hold");
+  assert.throws(()=>run(next(),only("hall")));
+  for(const patch of [{phase:7},{floorFt:3},{source:0},{level:9},{instances:[{...door,facing:[1,0]}]},
+    {adjacent:[{id:a.id,name:"Storage"}]},{rooms:[{...b,name:"Waiting"}]},{instances:[]}])
+    assert.throws(()=>run(next(patch)));
+  const stale=structuredClone(next());
+  stale.input_invalidated_operation_ids=["hall"];
+  assert.throws(()=>run(stale));
+  for(const patch of [{readOperationId:"hall"},{items:[]},{shared:{complete:true}},{resultOffset:0}])
+    assert.throws(()=>run(next(),{...args,...patch}));
+}));

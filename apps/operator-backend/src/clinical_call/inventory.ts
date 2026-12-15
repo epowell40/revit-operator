@@ -62,7 +62,7 @@ function identifyText(label: string, category?: string): Kind | undefined {
 }
 
 // Signed distance to the nearest boundary, negative inside. Even-odd fill handles voids and islands.
-function boundary(pt: Point, room: Room) {
+export function boundary(pt: Point, room: Pick<Room,"ringsFt">) {
   let inside = false, nearest = Infinity;
   for (const ring of room.ringsFt) {
     for (let i = 0; i < ring.length; i++) {

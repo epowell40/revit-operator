@@ -1,6 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
 import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_program_result_presentation_v2.js";
+import { callEntryFromRooms } from "../design/call_entries.js";
+import { groupedCallPlan } from "../design/call_groups.js";
 import { controlInput, joinOfficeControls } from "../design/control_input.js";
 import { joinEnvelope } from "../design/envelope_input.js";
 import { callPlanFromRooms, catalogFromRooms, spaceInventory } from "../design/space_input.js";
@@ -103,10 +105,30 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   if(control&&(!controlId||method!=="zone_layout"||!Object.hasOwn(args,"readOperationIds")))throw Error(incomplete);
   const paging=Object.hasOwn(args,"resultOffset");
   const offset=args.resultOffset;
-  if(method==="call_plan" && Object.hasOwn(args,"shared")){
-    if(!validId(readOperationId)||!record(args.shared)||Object.keys(args).length!==3)throw Error(missing);
+  if(method==="call_entry"){
+    const many=Object.hasOwn(args,"readOperationIds");
+    if(Object.keys(args).length!==2||Object.hasOwn(args,"readOperationId")===many)throw Error(missing);
     const snapshot=active();
     if(!snapshot)throw Error(missing);
+    const raw=many ? Array.isArray(readOperationIds)&&readOperationIds.length>=2&&readOperationIds.length<=8&&
+      readOperationIds.every(validId) ? retainedNativeReadBatchV2(snapshot,readOperationIds) : null
+      : validId(readOperationId) ? [retainedNativeReadTextV2(snapshot,readOperationId)] : null;
+    if(!raw)throw Error(missing);
+    const {input,context}=callEntryFromRooms(raw.map(parseRead));
+    return boundedStudy({...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})});
+  }
+  if(method==="call_plan" && Object.hasOwn(args,"shared")){
+    if(!record(args.shared)||Object.keys(args).length!==3)throw Error(missing);
+    const snapshot=active();
+    if(!snapshot)throw Error(missing);
+    if(Object.hasOwn(args,"readOperationIds")){
+      if(!Array.isArray(readOperationIds)||readOperationIds.length<2||readOperationIds.length>8||
+          !readOperationIds.every(validId))throw Error(missing);
+      const raw=retainedNativeReadBatchV2(snapshot,readOperationIds);
+      if(!raw)throw Error(missing);
+      return boundedStudy({...groupedCallPlan(raw.map(parseRead),args.shared),readOperationIds});
+    }
+    if(!validId(readOperationId))throw Error(missing);
     const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
     const {input,context}=callPlanFromRooms(data,args.shared);
     return boundedStudy({...analyzeDesignStudy(input),context,readOperationId});

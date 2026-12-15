@@ -24,7 +24,7 @@ const instance=z.strictObject({
   parent:z.union([z.literal(-1),key]), position:tuple.nullable(), center:tuple.nullable(), facing:xy,
   joins:z.tuple([key,key]).nullable()
 }).refine(x=>!!(x.position || x.center) && x.parent!==x.id);
-const spec=z.strictObject({
+export const roomSurvey=z.strictObject({
   schema:z.literal("operator.space-survey.v1"),
   source:count, level:key, phase:key, floorFt:xyz,
   focus:z.enum(["call","data","all"]), screened:count, outside:count,
@@ -55,7 +55,7 @@ export function catalogFromRooms(packets:unknown[],schedule:unknown,offset?:numb
   const invalid=()=>Error("Use matching complete data room records and one explicit equipment schedule.");
   if(packets.length<1||packets.length>8)throw invalid();
   const data=packets.map(raw=>{
-    const parsed=spec.safeParse(raw);
+    const parsed=roomSurvey.safeParse(raw);
     if(!parsed.success||parsed.data.focus==="call")throw invalid();
     return parsed.data;
   });
@@ -84,12 +84,12 @@ export function catalogFromRooms(packets:unknown[],schedule:unknown,offset?:numb
 }
 
 export function spaceInventory(method:string, value:unknown) {
-  const result=spec.safeParse(value);
+  const result=roomSurvey.safeParse(value);
   if (!result.success) throw Error("Incomplete space survey. Check room edges, joins, phase and unique source IDs.");
   return inventoryFromSurvey(method,result.data);
 }
 
-function inventoryFromSurvey(method:string,s:z.infer<typeof spec>) {
+function inventoryFromSurvey(method:string,s:z.infer<typeof roomSurvey>) {
   const id=(key:number)=>s.source+":"+key;
   const context={
     source:s.source, level:s.level, phase:s.phase, floorFt:s.floorFt, focus:s.focus, restricted:s.restricted,
@@ -123,9 +123,14 @@ function inventoryFromSurvey(method:string,s:z.infer<typeof spec>) {
 // survey. No joined packets, room overrides, or claims about existing devices.
 // Use explicit call_plan items to reconcile verified inventory and revisions.
 export function callPlanFromRooms(value:unknown, shared:Record<string,unknown>) {
+  const {input,context}=prepareCallRooms(value,shared);
+  return {input,context};
+}
+
+export function prepareCallRooms(value:unknown, shared:Record<string,unknown>) {
   if (!Object.hasOwn(shared,"setting") || Object.keys(shared).some(k=>!["setting","rows","legend","marks"].includes(k)))
     throw Error("Supply shared.setting and optionally shared.rows, shared.legend and shared.marks. Use explicit items for overrides.");
-  const survey=spec.safeParse(value);
+  const survey=roomSurvey.safeParse(value);
   if (!survey.success || survey.data.restricted || survey.data.focus==="data")
     throw Error("Use a complete call or unrestricted all room_context survey.");
   const {context,input}=inventoryFromSurvey("call_inventory",survey.data);
@@ -139,7 +144,7 @@ export function callPlanFromRooms(value:unknown, shared:Record<string,unknown>) 
     return {room,name,anchors,...linked,...(use!==infer({name,...linked})?{use}:{})};
   });
   return {
-    input:{method:"call_plan",items,shared},
+    survey:survey.data,input:{method:"call_plan",items,shared},
     context:{...context,...checks,rooms:rooms.map((r,i)=>({...r,
       name:survey.data.rooms[i].name,number:survey.data.rooms[i].number})),
       decision:"Inferred positions only. Check room use, exclusions, access and existing services before placement. Functions and accessories may share boxes. Confirm legend, receiving group, visibility and applicable criteria."}
