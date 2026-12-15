@@ -44,17 +44,17 @@ test("layout review is opt-in and uses the unrounded measured area, holes and ac
 
 test("a whole-roster check equals independent review before paging and distinguishes room choices from sensors",()=>{
   const p=run(bank),g=first(p),r=p.review!;
-  assert.equal(g.ttRoom,"h");
-  assert.match(g.review!.join(" "),/passage sensing/);
+  assert.equal(g.ttRoom,"a");
+  assert.match(g.review!.join(" "),/staffed hours/);
   const standalone=review.input.parse({rooms:bank.rooms.map(({id,name,use,exposure})=>({
     id,name,use,exposure,areaSqFt:id==="h"?480:49,smoke:"north",ahu:"west"})),
     zones:[{id:"shared",rooms:g.rooms,ttRoom:g.ttRoom,terminals:g.units.length}]});
   assert.deepEqual(r.stats,review.calculate(standalone).stats);
   assert.equal(r.decision,"review");
   assert.deepEqual(r.stats.unknownByZone,{transmitter_count:1,department:1,pressure:1,flow:1,hours:1,loadClass:1});
-  const changed=run({...bank,review:{scope,basis:r.basis,ttRooms:[choice]}});
+  const changed=run({...bank,review:{scope,basis:r.basis,ttRooms:[{...choice,ttRoom:"b"}]}});
   const revised=first(changed);
-  assert.equal(revised.ttRoom,"a");
+  assert.equal(revised.ttRoom,"b");
   assert.ok(revised.review?.some(n=>n.includes(choice.reason)));
   assert.ok(!revised.review?.some(n=>n.includes("passage sensing")));
   assert.deepEqual(revised.rooms,g.rooms);
@@ -142,4 +142,25 @@ test("the same full review is repeated on bounded pages, even when all visible r
     offset=q.next;
   }
   assert.deepEqual(seen.map(r=>"rooms" in r?r.rooms[0]:r.id).sort(),rooms.map(r=>r.id).sort());
+});
+
+test("an open staffed counter breaks a priority tie but the aisle stays available for a verified control point",()=>{
+  const layout=run(bank),proposed=first(layout);
+  // Desks at y=8.5 and y=51.5 are equidistant from the group center at y=30.
+  assert.equal(proposed.ttRoom,"a");
+  assert.equal(first(run({...bank,rooms:[...bank.rooms].reverse()})).ttRoom,"a");
+  const closer={...bank,rooms:bank.rooms.map(r=>r.id==="b"?room("b",8.5,37,7,7,desk):r)};
+  assert.equal(first(run(closer)).ttRoom,"b");
+  const selectAisle={rooms:proposed.rooms,ttRoom:"h",reason:"Verified service access beside the counter"};
+  const alternative=first(run({...bank,review:{scope,basis:layout.review!.basis,ttRooms:[selectAisle]}}));
+  assert.equal(alternative.ttRoom,"h");
+  assert.match(alternative.review!.join(" "),/passage sensing/);
+  assert.deepEqual(alternative.units,proposed.units);
+  const withOwner=run({...bank,rooms:bank.rooms.map(r=>r.id==="h"?{...r,priority:7}:r)});
+  const explicit=first(withOwner);
+  assert.equal(explicit.ttRoom,"h");
+  assert.deepEqual(explicit.rooms,proposed.rooms);
+  assert.deepEqual(explicit.units,proposed.units);
+  assert.throws(()=>run({...bank,rooms:bank.rooms.map(r=>r.id==="h"?{...r,priority:7}:r),
+    review:{scope,basis:withOwner.review!.basis,ttRooms:[choice]}}),/priorities/);
 });

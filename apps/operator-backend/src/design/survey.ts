@@ -47,7 +47,7 @@ const spec=z.strictObject({
 export const DESIGN_SURVEY_TOOL={
   type:"function",name:"operator_survey_design",deferLoading:true,
   description:[
-    "Read-only native Revit survey. Use step sources for link instances, levels and phase IDs. Check nesting and repeated placements. Host=0. For other steps specify source, level and phase from that document. IDs are integers, never sequence guesses.",
+    "Read-only native Revit survey. Use step sources for link instances, levels and phase IDs. Check nesting and repeated placements. Host=0. For other steps specify source, level and phase from that document. Keep all three IDs with band_ft. IDs are integers, never sequence guesses.",
     "round_profile checks one duct fitting or accessory type using element_ids=[type ID] in the host. Compare actual coaxial solid diameters with round connector sizes and loss methods across level or band_ft. Use offset and limit up to 160. Inspect repeated mismatches as one family or detail issue before relying on contact counts.",
     "inline_examples takes element_ids=[straight round pipe or duct ID, verified valve or damper type ID], source=0. It finds two-port examples of the same size and classification across levels. Check actual service and role. Different system type means shape comparison only. For inline_fit use [host ID, example INSTANCE ID], starting port_id and example_port_id, poses=[[center inches from start, roll degrees relative to installed example about the run]] up to eight rows with roll -90, 0, 90 or 180. Optional mate={host,example,port_id,example_port_id,poses} adds a second parallel run with corresponding trials. band_ft optional for the hosts. Compare transformed solids in the active model, original runs, body-to-body contact and projected tag heads. Inspect footprint or curveStart tags first. Check loss method and flow direction. Verify cuts, insulation, connections, dimensions, tags, project details, service side, links and access separately. No clearance guarantee or write.",
     "access_path checks one vertical service prism from floor_ft up to origin_ft (measured underside point in host feet), width_in and depth_in along host X and Y default 24. Repeat per relevant source and phase including host. Exclude only the exact serviced device with element_ids=[id] in its own source. Use service_access for interpretation. Main model, individual active direct links and physical geometry only. Verify options, unloaded and nested links, actual service side, obstructions, grid and floor.",
@@ -110,8 +110,11 @@ export function expandDesignSurvey(args:unknown) {
     if(q.source!==undefined||q.level!==undefined||q.phase!==undefined||q.limit&&q.limit>80)throw invalid();
     return expandPowerSurvey(q);
   }
-  if(q.source===undefined||!q.level||!q.phase ||
-      [q.element_ids,q.room_ids].some(a=>a&&new Set(a).size!==a.length) ||
+  if(q.source===undefined||!q.level||!q.phase){
+    if(q.band_ft)throw Error("Invalid design survey. With band_ft keep source, level and phase from the selected document. Only the elevation filter changes.");
+    throw invalid();
+  }
+  if([q.element_ids,q.room_ids].some(a=>a&&new Set(a).size!==a.length) ||
       q.target_revit_year==="2023"&&[q.source,q.level,q.phase,q.shell_source??0,q.shell_phase??0,q.anchor_id??0,...(q.room_ids??[]),...(q.element_ids??[])].some(x=>x>2147483647))
     throw invalid();
   if(q.room_numbers&&new Set(q.room_numbers.map(s=>s.toUpperCase())).size!==q.room_numbers.length)throw invalid();

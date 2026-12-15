@@ -150,3 +150,17 @@ test("an explicit nurse-call design assignment survives secondary reporting and 
     "Prepare a copy of this nurse call schedule and list its columns."
   ])assert.doesNotMatch(designStudyGuidance(ask,true),/call_wet_axes/,ask);
 });
+
+test("a zoning brief and later thermal clues stay together without routing other zoning work",()=>{
+  const request="Sketch a zoning comparison from these occupied rooms. Keep control boundaries and access clear. " +
+    "Use 550 square feet per terminal. Also propose a thermostat position in the central room.";
+  const prompt=designStudyGuidance(request,true);
+  assert.match(prompt,/zone_layout/);
+  assert.match(prompt,/ttRooms/);
+  assert.match(prompt,/zone_sensor/);
+  for(const q of ["Prepare the zoning variance and list the thermostat positions by exposure.",
+      "Draft lighting zoning on this plan. Show thermostat positions for each control group.",
+      "Propose a thermostat position near the door."]){
+    assert.doesNotMatch(designStudyGuidance(q,true),/zone_layout/,q);
+  }
+});

@@ -185,3 +185,13 @@ test("sampled sightlines are scoped, bounded and keep possible glazing separate"
     {targets_ft:[[1,2,"text"]]},{spacing_in:2},{element_ids:[7,7]},{element_ids:Array.from({length:33},(_,i)=>86+i)}])
     assert.throws(()=>expandDesignSurvey({...rays,...patch}));
 });
+
+test("a height selection always keeps the measured source, level and phase",()=>{
+  for (const step of ["air_devices","air_floor","air_branch"]){
+    const q={target_revit_year:"2024",step,source:0,level:19,phase:42,band_ft:[20,35],
+      ...step==="air_branch"?{element_ids:[11]}:{}};
+    assert.ok(expandDesignSurvey(q).source);
+    for (const field of ["source","level","phase"])
+      assert.throws(()=>expandDesignSurvey({...q,[field]:undefined}),/band_ft keep source, level and phase/);
+  }
+});

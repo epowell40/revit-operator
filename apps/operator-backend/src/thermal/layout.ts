@@ -249,8 +249,13 @@ function order(groups:Group[]){
 }
 function preferControlRoom(g:Group){
   const p=center(g);
+  // Only break a tie in a group already screened for an open connection.
+  // Neither a name match nor the location of a nearby desk proves staffing.
+  const aisle=g.members.some(r=>r.use==="circulation");
+  const staffed=(r:Room)=>Number(aisle&&r.input.use==="nursing"&&r.input.disposition==="serve");
   return [...g.members].sort((r,s)=>
     (s.input.priority??0)-(r.input.priority??0) ||
+    staffed(s)-staffed(r) ||
     dist(p,r.shape.center)-dist(p,s.shape.center) || compare(r.id,s.id))[0];
 }
 function rationale(g:Group) {
@@ -278,7 +283,7 @@ function plan(g:Group,x:LayoutInput,mark:()=>string) {
   if(x.contacts&&g.members.length>1&&g.use==="office")
     notes.push("confirm comparable work patterns and control access");
   if(g.use==="recovery" && g.members.length>1)notes.push("study only, confirm care phase, separation, hours, pressures and airflows");
-  if(g.members.some(m=>m.use!==g.use))notes.push("verify open bay loads, service, access and operating criteria");
+  if(g.members.some(m=>m.use!==g.use))notes.push("verify open bay loads, staffed hours, service, access and representative temperature before choosing a sensing wall");
   if(g.use==="office" && g.members.some(r=>[...r.neighbors.keys()].some(q=>
        q.use==="office"&&officePattern(r.input)!==officePattern(q.input))))
     notes.push("different or unconfirmed task chair patterns next door, compare usage before sharing");
