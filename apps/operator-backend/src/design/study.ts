@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { suiteStudy } from "./suite.js";
 import { studies as call, guidance as callGuidance } from "../clinical_call/index.js";
 import { studies as data, guidance as dataGuidance } from "../telecom/index.js";
 import { studies as zones, guidance as zoneGuidance } from "../thermal/index.js";
@@ -7,7 +8,7 @@ const maxItems = 64;
 const maxBytes = 256 * 1024;
 const maxReply = 24 * 1024;
 const maxFields = 64;
-const methods = { ...call, ...data, ...zones };
+const methods = { ...call, ...data, ...zones, zone_suite:suiteStudy };
 type Method = keyof typeof methods;
 type Row = Record<string, unknown>;
 
@@ -15,7 +16,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria or for a call_entry door study. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary nurse call (call_), data rough-in (data_) or thermal zoning (zone_) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -90,6 +91,7 @@ function bindStudy<T>(study:{note:string; input:z.ZodType<T>; calculate:(q:T)=>u
 }
 
 const bound = {
+  zone_suite:bindStudy(suiteStudy),
   call_entry:bindStudy(call.call_entry), call_fit:bindStudy(call.call_fit), call_aperture:bindStudy(call.call_aperture), call_inventory:bindStudy(call.call_inventory), call_plan:bindStudy(call.call_plan),
   call_pull:bindStudy(call.call_pull), call_wet_limit:bindStudy(call.call_wet_limit), call_route:bindStudy(call.call_route),
   data_catalog:bindStudy(data.data_catalog), data_station:bindStudy(data.data_station), data_inventory:bindStudy(data.data_inventory), data_transfer:bindStudy(data.data_transfer),
@@ -108,6 +110,8 @@ export function analyzeDesignStudy(input:unknown) {
   if (!Object.hasOwn(input,"items") && !Object.hasOwn(input,"shared"))
     return {method,...study.describe(), ...(method==="zone_trace" ? {
       retainedSurvey:"Pass readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_trace',series:'one unique survey ID',page:1,pages:2,shared:{},items:[{nodes:[...]}]}. Keep the same series, page count and shared settings. Measure each node once. Retain all ports across pages."
+    } : method==="zone_suite" ? {
+      retainedSurvey:"Pass readOperationId or 2 to 8 readOperationIds for disjoint room_context reads with focus call. Include patient room and toilet. A door can inform preliminary graphics only. Keep toilet service unresolved."
     } : method==="zone_layout" ? {
       retainedSurvey:"For a linked facade use zone_rooms followed by zone_envelope in one series. For a subset repeat the same room_ids on zone_envelope. For offices supply controlReadOperationId from zone_controls on the same rooms and revision to check task chairs (8 reads total). For floors over 32768 characters, pass method with readOperationIds for 2 to 8 current C# reads in order. Return {schema:'operator.design-input.v1',method:'zone_layout',series:'one unique survey ID',page:1,pages:2,shared:{floor,...other common settings},items:[{rooms:[...]}]}. Number pages from 1. Keep the same series, page count and shared settings. Measure each room once. Hold incomplete scopes."
     } : method==="zone_sensor" ? {

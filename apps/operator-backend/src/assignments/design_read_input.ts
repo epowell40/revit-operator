@@ -116,9 +116,10 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
     if(!raw)throw Error(missing);
     return boundedStudy({...routeFromReads(raw.map(parseRead),args.shared),...(readOperationIds?{readOperationIds}:{readOperationId})});
   }
-  if(method==="call_entry"){
+  if(method==="call_entry"||method==="zone_suite"){
     const many=Object.hasOwn(args,"readOperationIds");
     const overhead=Object.hasOwn(args,"shared");
+    if(method==="zone_suite"&&overhead)throw Error(missing);
     if(overhead&&(!many||!record(args.shared))||Object.keys(args).length!==(overhead?3:2)||
       Object.hasOwn(args,"readOperationId")===many)throw Error(missing);
     const snapshot=active();
@@ -127,6 +128,10 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
       readOperationIds.every(validId) ? retainedNativeReadBatchV2(snapshot,readOperationIds) : null
       : validId(readOperationId) ? [retainedNativeReadTextV2(snapshot,readOperationId)] : null;
     if(!raw)throw Error(missing);
+    if(method==="zone_suite"){
+      const result=analyzeDesignStudy({method,items:[{surveys:raw.map(parseRead)}]});
+      return boundedStudy({...result,...(many?{readOperationIds}:{readOperationId})});
+    }
     const {input,context}=callEntryFromRooms(raw.map(parseRead),overhead?args.shared:undefined);
     return boundedStudy({...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})});
   }

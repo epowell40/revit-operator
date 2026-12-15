@@ -700,3 +700,28 @@ test("call_route screens retained walks at the actual observed points, including
   const bad={...target,walkFt:[[0,0],[0,2],[3,2]],stationsFt:[0,2,3,4,5]};
   assert.throws(()=>run(read(initial(),"D",[apiA],{output:JSON.stringify(bad)}),{method,readOperationId:"D",shared:settings}));
 }));
+
+test("zone_suite shows only same-revision door associations for selected patient toilets",()=>workspace(()=>{
+  const door={id:601,type:21,category:"Doors",label:"Single leaf",description:"",parent:-1,
+    position:[5.25,4,0],center:[5.25,4,3],facing:[1,0],joins:[1,2]};
+  const room=(id:number,name:string,x:number)=>({id,number:"R"+id,name,department:"Care",areaSqFt:40,
+    ringsFt:[[[x,0],[x+5,0],[x+5,8],[x,8]]],edgeOwners:[[33,34,35,36]]});
+  const a=room(1,"TLT",0),b=room(2,"PATIENT ROOM",5.5);
+  const group={schema:"operator.space-survey.v1",source:14,phase:15,level:16,floorFt:0,
+    focus:"call",screened:6,outside:41,excluded:0,restricted:false,instances:[door]};
+  const first=read(initial(),"wet",[apiA],{output:JSON.stringify({...group,rooms:[a],adjacent:[{id:b.id,name:b.name}]})});
+  const pair=(patch={})=>read(first,"dry",[apiB],{output:JSON.stringify({...group,rooms:[b],adjacent:[{id:a.id,name:a.name}],...patch})});
+  const query={method:"zone_suite",readOperationIds:["wet","dry"]};
+  const run=(s=pair(),q:any=query):any=>analyzeDesignInput(q,()=>s);
+  const result=run();
+  assert.deepEqual(result.readOperationIds,query.readOperationIds);
+  assert.deepEqual(result.rows[0].rows,[{room:"14:1",number:"R1",doors:1,service:"unresolved",door:"14:601",status:"display",displayWith:"14:2"}]);
+  assert.equal(run(first,{method:query.method,readOperationId:"wet"}).rows[0].rows[0].status,"hold");
+  assert.equal(run(pair({excluded:1})).rows[0].rows[0].status,"hold");
+  for(const change of [{source:17},{level:2},{phase:11},{focus:"data"}])assert.throws(()=>run(pair(change)));
+  for(const change of [{shared:{}},{items:[]},{readOperationId:"dry"},{readOperationIds:["wet","wet"]}])
+    assert.throws(()=>run(pair(),{...query,...change}));
+  const stale=structuredClone(pair());
+  stale.input_invalidated_operation_ids=["dry"];
+  assert.throws(()=>run(stale));
+}));
