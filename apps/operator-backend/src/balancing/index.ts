@@ -1,4 +1,4 @@
-import { integralHint, notesFor, observe, type Observation } from "./evidence.js";
+import { integralHint, notesFor, observe, terminalUnit, type Observation } from "./evidence.js";
 import { balancingInput, type BalancingInput, type BalancingEvidence, type BalancingPort } from "./schema.js";
 import { Network, type Trace } from "./trace.js";
 
@@ -61,7 +61,11 @@ function evaluateTerminal(input: BalancingInput, network: Network, terminalId: n
   const clauses = new Set(notes.map(n => n.clause));
   const conflict = clauses.has("review") || clauses.has("face") && clauses.has("required");
   const face = clauses.has("face");
-  const single = clauses.has("singleUnit");
+  const citedSingle = clauses.has("singleUnit");
+  const policy = input.singleUnitPolicy ?? "one_device";
+  const required = clauses.has("required") || policy==="require_damper";
+  const single = policy==="one_device" || citedSingle;
+  const unit = boundary.kind==="equipment" && terminalUnit(network.nodes.get(boundary.id)!);
   const hinted = terminal && integralHint(terminal);
   let status: Status, reason: string;
   let suggestion: Suggestion | undefined;
@@ -82,12 +86,16 @@ function evaluateTerminal(input: BalancingInput, network: Network, terminalId: n
   } else if (!complete) {
     status = "uncertain";
     reason = boundary.reason;
-  } else if (single && trace.singleOutlet && !clauses.has("required")) {
-    status = "exception";
-    reason = "Scoped single-device terminal-unit exception with one proven supply outlet";
-  } else if (single && boundary.kind === "equipment" && !trace.singleOutlet && !clauses.has("required")) {
+  } else if (citedSingle && required && trace.singleOutlet) {
     status = "uncertain";
-    reason = "Confirm unit type and single supply outlet before applying the exception";
+    reason = "Resolve conflicting project instructions for a single-device terminal unit";
+  } else if (single && trace.singleOutlet && !required) {
+    status = "exception";
+    reason = citedSingle ? "Scoped single-device terminal-unit exception" :
+      "One proven air device. The terminal unit provides balancing under the design preference.";
+  } else if (single && boundary.kind === "equipment" && !trace.singleOutlet && !required && (unit || citedSingle)) {
+    status = "uncertain";
+    reason = "Confirm the terminal unit serves just one air device. Check flow and every unit port.";
   } else if (uncertain || hinted || atSplit) {
     status = "uncertain";
     reason = hinted ? "Confirm integral face damper by exact schedule or drawing scope"
@@ -98,12 +106,30 @@ function evaluateTerminal(input: BalancingInput, network: Network, terminalId: n
     reason = suggestion ? "No dedicated manual found. Check the upstream rigid segment."
       : "No dedicated manual found. Check an integrated takeoff or revise the run.";
   }
+  // A break far upstream must not hide a real damper between two verified
+  // peers on the exclusive run. Do not give this credit to the last object
+  // before an open port, a cap, a conflicting graph or a loop.
+  const connectedManual = boundary.kind !== "loop" && boundary.kind !== "conflict" &&
+    manualIds.some(id => {
+      const index = path.indexOf(id);
+      const next = index > 0 ? network.nodes.get(path[index+1]) : undefined;
+      return next && next.kind !== "other" && next.kind !== "terminal" &&
+        !next.incomplete && next.ports.length > 0 && !next.ports.some(p=>p.incomplete) &&
+        !(next.kind === "fitting" && next.ports.length === 1);
+    });
+  const faceNote = face && !conflict;
+  const provision = connectedManual ? faceNote ? "manual_and_face" : "manual"
+    : faceNote ? "face" : status === "exception" ? "exception" : "unresolved";
+  const nextCheck = status === "missing" ? trace.singleOutlet && !required ? "single_outlet_detail" : "dedicated_run"
+    : !complete ? "upstream" : provision === "manual_and_face" || conflict || uncertain || manualIds.length > 1
+      ? "device_or_note" : undefined;
   const shown = [...observations].sort((a,b) => Number(a.role === "other") - Number(b.role === "other")).slice(0, 4);
   const preferred = trace.segments.at(-1);
   const downstreamOf = status === "manual" && preferred && path.indexOf(preferred.node.id) > path.indexOf(manualIds.at(-1)!);
   return {
     terminalId, status, quantity: status === "uncertain" ? null : status === "missing" ? 1 : 0,
-    reason, boundary, routeComplete: complete,
+    reason, boundary, routeComplete: complete, provision, nextCheck,
+    terminalUnitBalance: status==="exception" ? {id:boundary.id,basis:citedSingle?"scoped_note":"one_device"} : undefined,
     path: path.length <= 24 ? path : [...path.slice(0, 12), ...path.slice(-12)],
     pathOmitted: path.length > 24 ? path.length - 24 : undefined,
     cappedBranches: trace.capped || undefined,
@@ -140,9 +166,12 @@ export function evaluateBalancing(input: BalancingInput) {
   return {
     summary: { requested: ids.length, manual: count("manual"), obd: count("obd"), exception: count("exception"),
       missing: count("missing"), uncertain: count("uncertain"), proposedQuantity: count("missing"),
+      localProvision: terminals.filter(t=>t.provision !== "unresolved" && t.provision !== "exception").length,
+      bothManualAndFace: terminals.filter(t=>t.provision==="manual_and_face").length,
+      checkSingleOutletDetails: terminals.filter(t=>t.nextCheck==="single_outlet_detail").length,
       distinctManual: observed.size, incompleteRoutes: terminals.filter(t => !t.routeComplete).length },
     terminals: terminals.map(t => ({ ...t, manualIds: t.manualIds.slice(0, 8) })),
-    scope: "One preliminary balancing provision per selected air device. Manual means dedicated model evidence. Notes and exceptions are separate. Verify hidden or integrated dampers, branch details, dimensions, access and actual installation."
+    scope: "One preliminary balancing provision per selected air device. Provision records a local two-sided manual or applicable face note per device, counting overlap once. Check upstream continuity separately. Review single-outlet details before adding a damper. Verify hidden or integrated dampers, branch details, dimensions, access and actual installation."
   };
 }
 
@@ -162,5 +191,5 @@ export function guidance(request: string): string {
   const outlets = /\b(?:diffusers?|air (?:devices?|terminals?|branches?)|grilles?|registers?|branch (?:ducts?|runs?|take ?offs?)|dedicated (?:runs?|ducts?|branches?)|take ?offs?)\b/.test(s);
   const unrelated = /\b(?:fire|smoke|back ?draft|motorized|isolation|control|zone|security)\b/.test(s);
   if (!task || !specific && !(outlets && !unrelated && /\bdampers?\b/.test(s))) return "";
-  return "For air-device balancing, page operator_survey_design air_devices with offset and limit. Select one to six element_ids for air_branch and read every page starting at 1. Send the ordered readOperationId or readOperationIds to operator_design_study air_balance with optional shared notes, evidence and criteria. Trace reciprocal HVAC connector IDs from the selected terminals to equipment or a true shared branch. Read applicable plan leaders, schedule rows and details. Check takeoff-integrated devices and separate fire, smoke, control and backdraft dampers. Scope each face damper note to the exact devices. Never borrow a shared trunk damper. Extend unresolved traces and group missing quantities. Verify rigid length, setbacks, access and the proposed center before any edit.";
+  return "For air-device balancing, page operator_survey_design air_devices with offset and limit. Select one to six element_ids for air_branch and read every page starting at 1. Send the ordered readOperationId or readOperationIds to operator_design_study air_balance with optional shared notes, evidence and criteria. Trace reciprocal HVAC connector IDs from the selected terminals to equipment or a true shared branch. Read applicable plan leaders, schedule rows and details. Check takeoff-integrated devices and separate fire, smoke, control and backdraft dampers. Scope each face damper note to the exact devices. Reuse a verified type only via shared.confirmedTypes with source, typeId, role and ref. Count local provision once even with an additional face note. The terminal unit balances a single proven air device by default. Verify unit ports and project overrides. Use shared.singleUnitPolicy note_only or require_damper if applicable. Never borrow a shared trunk damper. Extend unresolved traces and group missing quantities. Verify rigid length, setbacks, access and the proposed center before any edit.";
 }

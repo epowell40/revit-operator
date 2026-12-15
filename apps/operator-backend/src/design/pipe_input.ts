@@ -6,19 +6,19 @@ const id=z.int().positive();
 const bit=z.union([z.literal(0),z.literal(1)]);
 const kind=z.enum(["pipe","flex","fitting","accessory","fixture","equipment","other"]);
 const label=z.string().max(240);
-const node=z.tuple([id,kind,z.int(),label,label,label,label,label,z.number().nonnegative().nullable(),
+export const waterNode=z.tuple([id,kind,z.int(),label,label,label,label,label,z.number().nonnegative().nullable(),
   bit,z.array(connector).max(64),z.int(),label]);
 const packet=z.strictObject({
   schema:z.literal("operator.pipe-branch.v1"),
   source:z.int().nonnegative(),level:id,phase:id,bandFt:z.tuple([z.number(),z.number()]).nullable(),
   root:id,port:z.int().nonnegative(),service:z.enum(["hot","cold","heating_supply","heating_return","recirc"]),
   count:z.int().min(1).max(300),page:z.int().min(1).max(8),pages:z.int().min(1).max(8),
-  stamp:z.int().min(0).max(2147483646),cut:z.boolean(),nodes:z.array(node).min(1).max(300)
+  stamp:z.int().min(0).max(2147483646),cut:z.boolean(),nodes:z.array(waterNode).min(1).max(300)
 });
 
 const invalid=()=>new Error("Use every pipe_branch page in order, one verified feed per service in one source and phase. Supply only criteria, evidence, rooms, access, targets, focus or offset in shared.");
 
-function prepare(r:z.output<typeof node>){
+export function prepareWaterNode(r:z.output<typeof waterNode>){
   const [id,kind,,family,type,mark,description,partType,lengthFt,incomplete,ends,level,system]=r;
   return {id,kind,ports:ports(ends),lengthFt,incomplete:!!incomplete,level:level>0?level:undefined,
     family:family||undefined,type:type||undefined,mark:mark||undefined,description:description||undefined,
@@ -53,7 +53,7 @@ export function pipeFromReads(packets:unknown[],settings:Record<string,unknown>)
        rows[0][0]!==scope.root||rows[0][10].length!==1||rows[0][10][0][0]!==scope.port)throw invalid();
     const feed={id:scope.root,port:scope.port};
     feeds.push({...feed,service:scope.service,cut:scope.cut,count:scope.count});
-    systems.push({feed,service:scope.service,nodes:rows.map(prepare),incomplete:scope.cut});
+    systems.push({feed,service:scope.service,nodes:rows.map(prepareWaterNode),incomplete:scope.cut});
   }
   return {context:{source,level,phase,bandFt,feeds},input:{method:"pipe_isolation",items:[{systems}],shared:settings}};
 }

@@ -57,9 +57,11 @@ export function connectorBody(piping:boolean){
     if(fitting!=null){try{part=fitting.PartType.ToString();}catch{incomplete=true;}}
     string family=type==null?"":type.FamilyName, name=type==null?"":type.Name;
     string desc=Value(type,BuiltInParameter.ALL_MODEL_DESCRIPTION),mark=Value(e,BuiltInParameter.ALL_MODEL_MARK);
-    if(type==null||family.Length>240||name.Length>240||desc.Length>240)incomplete=true;
+    // A plumbing fixture is an endpoint by category. Its specification text
+    // may be long. Keep the clipping marker without hiding intact topology.
+    if(type==null||family.Length>240||name.Length>240||${piping?'(kind!="fixture"&&desc.Length>240)':'desc.Length>240'})incomplete=true;
     return "["+Key(e.Id)+","+Q(kind)+","+Key(e.GetTypeId())+","+Q(family,240)+","+Q(name,240)+","+
-      Q(mark,80)+","+Q(desc,240)+","+Q(part,80)+","+length+","+(incomplete?"1":"0")+","+List(ports)+","+${piping?'OnLevel(e)+","+Q(Value(e,BuiltInParameter.RBS_SYSTEM_NAME_PARAM),180)':'Q(kind=="terminal"?Remarks(type):"",240)'}+"]";
+      Q(mark,80)+","+Q(desc,240)+","+Q(part,80)+","+length+","+(incomplete?"1":"0")+","+List(ports)+","+${piping?'OnLevel(e)+","+Q(SystemText(e),180)':'Q(kind=="terminal"?Remarks(type):"",240)'}+"]";
   }
 `;
 }

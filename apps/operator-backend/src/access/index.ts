@@ -12,6 +12,7 @@ const hit = z.strictObject({
   id, category:label, family:label, type:label,
   kind:z.enum(["ceiling","hatch","fixed","movable","unknown"]),
   impact:z.enum(["solid","box"]),
+  alignment:z.enum(["center","edge","unknown"]).optional().describe("Center means the solid intersects a vertical line beneath the point. Edge means a confirmed solid inside the footprint away from this line."),
   spanFt:z.tuple([ft,ft]).describe("Vertical span of the intersection in host internal feet, low to high."),
   cover:z.enum(["full","partial","unknown"]).describe("Coverage of the tested plan rectangle, not the object's bounding box.")
 });
@@ -31,7 +32,9 @@ const option = z.strictObject({
 });
 
 export const accessInput = z.strictObject({
-  device:z.strictObject({source,id,kind:z.enum(["damper","valve","other"]),ref}),
+  device:z.strictObject({source,id,kind:z.enum(["damper","valve","other"]),ref,
+    duty:z.enum(["manual_balance","water_isolation","restricted","unknown"]).optional()
+      .describe("Use the device reference to identify its service and purpose. Restricted includes fixed, fire/smoke, medical, control and other special functions. Only verified manual air or water shutoff duties may yield routine move options.")}),
   scope:z.strictObject({sources:z.array(source).min(1).max(48),complete:z.boolean(),ref})
     .describe("All relevant source instances for the test, including host 0. Each option covers all of them."),
   minimumIn:size.optional().describe("Project coordination screen in inches. Defaults to 24 by 24, centered under the service point."),
@@ -161,13 +164,23 @@ function assess(input:AccessInput, o:Option, index:number, minimum:WidthDepth) {
         note:"Coordinate an access door with the architect. Confirm opening, frame, swing and reach."
       } : undefined;
   const shift=Math.hypot(...o.pointFt.map((v,i)=>v-baseline.pointFt[i]));
-  const priority=(q:Hit)=>q.kind==="fixed" && q.impact==="solid" ? 0 : q.kind==="ceiling" || q.kind==="hatch" ? 2 : 1;
+  // Preserve actual obstructions even if a link, side, or remote trade is
+  // still outstanding. The ranking only changes investigation order. A
+  // partial hit still prevents an automatic pass or hatch recommendation.
+  const fixed=hits.filter(q=>q.kind==="fixed" && q.impact==="solid");
+  const center=fixed.filter(q=>q.alignment==="center" || q.cover==="full");
+  const fringe=fixed.length>0 && fixed.every(q=>q.alignment==="edge" && q.cover!=="full");
+  const screen=center.length ? "center_block" : fringe ? "edge_contact" : fixed.length ? "solid_contact"
+    : blocks.has("Fixed ceiling needs an opening") ? "fixed_lid"
+    : blocks.size ? "aperture_limit" : "no_proven_block";
+  const priority=(q:Hit)=>q.kind==="fixed" && q.impact==="solid" ? center.includes(q) ? 0 : 1
+    : q.kind==="ceiling" || q.kind==="hatch" ? 3 : 2;
   const observed=hits.sort((a,b)=>priority(a)-priority(b) || a.source-b.source || a.id-b.id).slice(0,4).map(q=>({
-    source:q.source,id:q.id,kind:q.kind,impact:q.impact,cover:q.cover,spanFt:q.spanFt,
+    source:q.source,id:q.id,kind:q.kind,impact:q.impact,alignment:q.alignment,cover:q.cover,spanFt:q.spanFt,
     zone:zone(q,h,o.floorFt),label:brief([q.category,q.type || q.family].filter(Boolean).join(" "))
   }));
   return {
-    index,access,pointFt:o.pointFt,moveFt:shift,floorFt:o.floorFt,screenIn:[o.widthIn,o.depthIn],
+    index,access,screen,fixedHits:fixed.length,centerHits:center.length,pointFt:o.pointFt,moveFt:shift,floorFt:o.floorFt,screenIn:[o.widthIn,o.depthIn],
     sideRef:brief(o.sideRef),branchRef:brief(o.branchRef),
     ceiling:finish,ceilingRef:brief(o.ceilingRef),hatchRef:brief(opening?.ref),
     blockers:[...blocks],holds:[...holds],observed,omitted:hits.length-observed.length,markup
@@ -180,17 +193,20 @@ export function evaluateAccess(input:AccessInput) {
   const checks=input.options.map((o,i)=>assess(input,o,i,minimum));
   const current=checks[0];
   const alternatives=checks.slice(1).filter(q=>q.access==="clear").sort((a,b)=>a.moveFt-b.moveFt || a.index-b.index);
-  const move=current.access==="blocked" ? alternatives[0] : undefined;
-  const door=move ? undefined : current.markup;
+  const canShift=input.device.kind==="damper" && input.device.duty==="manual_balance" ||
+    input.device.kind==="valve" && input.device.duty==="water_isolation";
+  const move=current.access==="blocked" && canShift ? alternatives[0] : undefined;
+  const door=move || input.device.duty==="restricted" || !canShift && alternatives.length ? undefined : current.markup;
   const decision=current.access==="clear" ? "clear" : current.access==="unknown" ? "review"
     : move ? "move" : door ? "access_door" : "blocked";
   const selected=decision==="clear" || door ? 0 : move?.index;
   const summary={
-    minimumIn:minimum, tested:checks.length, clearAlternatives:alternatives.length,
+    minimumIn:minimum, tested:checks.length, clearAlternatives:alternatives.length, canShift,
     unresolved:checks.filter(q=>q.access==="unknown").length,
     reason:move ? "Use the closest supported clear position on the same dedicated run, then recheck."
       : door ? "The fixed ceiling alone blocks the current path. No supported clear move was supplied."
       : decision==="clear" ? "The measured service path passes this coordination screen."
+      : decision==="blocked" && !canShift ? "Confirm equipment function and service restrictions. Do not relocate from access geometry alone."
       : decision==="blocked" ? "Resolve obstructions or measure another position. An access door alone is insufficient."
       : "Verify the current service path before proposing a change."
   };
@@ -199,7 +215,7 @@ export function evaluateAccess(input:AccessInput) {
     device:{...input.device,ref:brief(input.device.ref)}, access:current.access,decision,selected,summary,door,options,
     scope:{
       ref:brief(input.scope.ref),sources:input.scope.sources,complete:input.scope.complete,
-      note:"Vertical coordination screen only. Verify operating reach, actual tile removal, ladder setup, controls, structure and manufacturer clearances on site before approval."
+      note:"Screen only. Prioritize center blocks. Edge contact can still obstruct access. Verify operating reach, tile removal, ladder setup, controls, structure and manufacturer clearances."
     }
   };
   // Retain every decision, source ID and caveat, even on dense multi-link studies.
@@ -223,5 +239,5 @@ export function guidance(request:string) {
   if (!/\b(?:valves?|dampers?|air terminals?|vavs?|air devices?|piping|hvac|plumbing|ductwork|mechanical equipment)\b/.test(text)) return "";
   if (!/\b(?:access(?:ible|ibility)?|inaccessible|maintenance|serviceable|service (?:path|clearance|side)|ladder|obstruction|obstructed|blocked|clear(?:ance)? below)\b/.test(text)) return "";
   if (/\b(?:rename|retag|relabel|access control|schedule|symbol)\b/.test(text) && !/\b(?:accessible|obstructed|blocked|ladder)\b/.test(text)) return "";
-  return "Check physical service access using operator_survey_design access_path for one operating point and source at a time. Use origin_ft, floor_ft, width_in and depth_in. Exclude only the device itself on its own source. Send up to eight ordered readOperationIds or a single readOperationId to operator_design_study service_access with shared.device, shared.scope and shared.options evidence in point order. Use items for larger studies. Measure from the operating side to the floor through every host and linked layer, using 24 by 24 inches unless directed otherwise. Verify the actual ceiling material and clear opening. Try supported positions on the same dedicated branch before proposing an access door for the architect. An access door cannot resolve a duct or room obstruction. Retest any change.";
+  return "Check physical service access using operator_survey_design access_path for one operating point and source at a time. Use origin_ft, floor_ft, width_in and depth_in. Exclude only the device itself on its own source. Send up to eight ordered readOperationIds or a single readOperationId to operator_design_study service_access with shared.device, shared.scope and shared.options evidence in point order. Use items for larger studies. Measure from the operating side to the floor through every host and linked layer, using 24 by 24 inches unless directed otherwise. Verify the actual ceiling material and clear opening. Verify device.duty and cite the service and function. Keep special services and fire or smoke components fixed for separate review. For ordinary water isolation and manual balancing try supported positions on the same dedicated branch before proposing an access door for the architect. An access door cannot resolve a duct or room obstruction. Retest any change.";
 }

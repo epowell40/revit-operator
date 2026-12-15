@@ -58,9 +58,14 @@ function fault(node: Node): Fault | undefined {
 }
 
 function isSingleOutlet(node: Node, entry: Port): boolean {
-  return terminalUnit(node) && air(node, entry) === "supply"
-    && flow(entry) === "out" && node.ports.some(p => flow(p) === "in")
-    && node.ports.every(p => p === entry || flow(p) === "in");
+  // On return and exhaust the device faces the unit's inlet. Do not count
+  // HVAC outlets by geometric proximity, terminal grouping or equipment name.
+  const service = air(node, entry);
+  const side = service==="supply" ? "out" : service==="exhaust" || service==="return" ? "in" : undefined;
+  const other = side==="in" ? "out" : "in";
+  return terminalUnit(node) && !!side && flow(entry)===side && node.ports.length>=2 &&
+    node.ports.every(p => p===entry || flow(p)===other && p.refs.length===1 &&
+      (!air(node,p) || air(node,p)===service));
 }
 
 function trueCap(leg: Leg) {

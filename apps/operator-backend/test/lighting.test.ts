@@ -1,3 +1,5 @@
+import { expandDesignSurvey } from "../src/design/survey.js";
+import { webFromReads } from "../src/design/light_input.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeDesignStudy,designStudyGuidance } from "../src/design/study.js";
@@ -58,4 +60,24 @@ test("method discovery, measurements and near-field limits are visible",()=>{
   assert.match(JSON.stringify(analyzeDesignStudy({method:"lighting_grid"})),/xyzFt/);
   assert.match(designStudyGuidance("Show the photometrics for this room",true),/light_types/);
   assert.equal(designStudyGuidance("Change the photo in my title block",true),"");
+});
+
+test("numeric embedded tables stay unverified and belong to the selected fixture type",()=>{
+  const q={target_revit_year:"2024",step:"light_web",source:0,level:5,phase:6,element_ids:[10],web_field:"cache"};
+  assert.match(expandDesignSurvey(q).source,/FBX_LIGHT_PHOTOMETRIC_FILE_CACHE/);
+  assert.doesNotMatch(expandDesignSurvey({...q,web_field:"project"}).source,/System\.IO|File\.Read|Process\.Start/);
+  for(const patch of [{web_field:"any"},{element_ids:[1,2]},{element_ids:undefined},{page:7}])
+    assert.throws(()=>expandDesignSurvey({...q,...patch}));
+  const numbers=web().split("NONE")[1].trim().replace(/[,\s]+/g," ");
+  const stamp=(q:string)=>[...q].reduce((a,c)=>(a*131+c.charCodeAt(0))%2147483647,1);
+  const p={schema:"operator.light-web.v1",source:0,level:5,phase:6,bandFt:null,fixture:10,typeId:101,
+    field:"cache",edition:"IESNA91",catalog:"Type 1",manufacturer:"",test:"",count:numbers.length,
+    page:1,pages:1,numbers,stamp:stamp(numbers)};
+  const shared={fixtures:[{...lamp,source:"0/101/cache"}],pointsFt:[[0,0,0]]};
+  const r:any=analyzeDesignStudy(webFromReads([p],shared).input);
+  assert.equal(r.rows[0].samples[0].fc,1);
+  assert.equal(r.rows[0].sources[0].verified,false);
+  for(const src of [[p,p],[{...p,stamp:0}],[{...p,page:2}],[{...p,numbers:"file://path"}]])
+    assert.throws(()=>webFromReads(src,shared));
+  assert.throws(()=>webFromReads([p],{...shared,sources:[]}));
 });

@@ -15,13 +15,17 @@ const packet=z.strictObject({
   stamp:z.int().min(0).max(2147483646),cut:z.boolean(),nodes:z.array(node).min(1).max(300)
 });
 
+const confirmed=z.array(z.strictObject({
+  source:z.int().nonnegative(),typeId:id,role:z.enum(["manual","other"]),ref:z.string().trim().min(1).max(160)
+})).min(1).max(16);
+
 const invalid=()=>new Error("Use all pages of the same current air_branch read in order. Supply only applicable notes, evidence and criteria in shared.");
 
 // The rolling stamp detects a changed graph between sequential reads. Native
 // read ownership and active-document binding are checked by the caller.
 export function airFromReads(packets:unknown[],settings:Record<string,unknown>){
   if(!packets.length||packets.length>8||
-      Object.keys(settings).some(k=>!["notes","evidence","criteria","readFaceRemarks"].includes(k)))throw invalid();
+      Object.keys(settings).some(k=>!["notes","evidence","criteria","readFaceRemarks","confirmedTypes","singleUnitPolicy"].includes(k)))throw invalid();
   const rows:z.output<typeof node>[]=[];
   const ids=new Set<number>();
   let base:Omit<z.output<typeof packet>,"nodes"|"page">|undefined;
@@ -39,7 +43,26 @@ export function airFromReads(packets:unknown[],settings:Record<string,unknown>){
   }
   if(!base||rows.length!==base.count||new Set(base.terminalIds).size!==base.terminalIds.length||
       base.terminalIds.some((id,i)=>rows[i]?.[0]!==id||rows[i][1]!=="terminal"))throw invalid();
-  const {readFaceRemarks,...shared}=settings;
+  const {readFaceRemarks,confirmedTypes,...shared}=settings;
+  if(confirmedTypes!==undefined){
+    const q=confirmed.safeParse(confirmedTypes);
+    if(!q.success||shared.evidence!==undefined&&!Array.isArray(shared.evidence))throw invalid();
+    const catalog=new Map(q.data.map(v=>[v.typeId,v]));
+    if(catalog.size!==q.data.length||q.data.some(v=>v.source!==base!.source))throw invalid();
+    const seen=new Map<number,string>();
+    const evidence=rows.flatMap(row=>{
+      const [id,kind,typeId,family,type]=row;
+      const item=catalog.get(typeId);
+      if(!item)return [];
+      const identity=JSON.stringify([kind,family,type]);
+      if((kind!=="fitting"&&kind!=="accessory") || !family || !type || row[9] ||
+         (seen.has(typeId)&&seen.get(typeId)!==identity))throw invalid();
+      seen.set(typeId,identity);
+      return [{id,role:item.role,ref:item.ref}];
+    });
+    if(seen.size!==catalog.size)throw invalid();
+    shared.evidence=[...(Array.isArray(shared.evidence)?shared.evidence:[]),...evidence];
+  }
   if(readFaceRemarks!==undefined&&typeof readFaceRemarks!=="boolean")throw invalid();
   // Exact schedule-level remarks only, with explicit opt in. Family names,
   // mixed notes and partial strings cannot imply a face provision.

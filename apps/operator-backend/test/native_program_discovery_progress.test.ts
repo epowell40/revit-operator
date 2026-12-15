@@ -782,3 +782,40 @@ test("air_balance retains a measured run across pages and refuses substituted br
     assert.throws(()=>run(both(q),{...input,...patch}));
   assert.throws(()=>run(first,{method:input.method,readOperationId:"one"}));
 }));
+
+test("pipe_endpoints reads a single domestic service and a retained competition inventory without manual equipment coordinates",()=>workspace(()=>{
+  const common={source:0,phase:5,level:6,bandFt:[5,16],page:1,pages:1,count:2,stamp:8};
+  const p=(id:number,x:number,refs:number[][],d="Bidirectional")=>[id,refs,[x,2,8],d,"DomesticColdWater",0];
+  const walk={...common,schema:"operator.pipe-branch.v1",service:"cold",root:1,port:0,cut:false,nodes:[
+    [1,"fitting",7,"Tap","","","","",null,0,[p(0,1,[[2,0]])],6,"CW"],
+    [2,"pipe",8,"Rigid","","","","",2,0,[p(0,1,[[1,0]]),p(1,3,[])],6,"CW"]]};
+  const inv={...common,schema:"operator.pipe-fixtures.v1",errors:0,rows:[
+    [3,"fixture",9,"WC","","","","",null,0,[p(0,3.5,[],"In")],6,""],
+    ["end",2,1,6,"DomesticColdWater",[3,2,8],"pipe"]]};
+  const first=read(initial(),"tap",[apiA],{output:JSON.stringify(walk)});
+  const both=(x:unknown)=>read(first,"owners",[apiB],{output:JSON.stringify(x)});
+  const shared={inventoryVerified:true,ref:"Room survey",tolerance:{planFt:1,verticalFt:1,ref:"Plan screen"}};
+  const args={method:"pipe_endpoints",readOperationIds:["tap","owners"],shared};
+  const run=(snapshot=both(inv),a:any=args):any=>analyzeDesignInput(a,()=>snapshot);
+  assert.equal(run().rows[0].summary.provisionalFixtures,1);
+  assert.equal(run().rows[0].summary.editsAuthorized,false);
+  assert.equal(run(both({...inv,errors:1})).rows[0].summary.provisionalFixtures,0);
+  assert.throws(()=>run(both({...inv,source:2})));
+  for(const patch of [{readOperationIds:["owners","tap"]},{shared:{...shared,scope:{complete:true}}},{items:[]}])
+    assert.throws(()=>run(both(inv),{...args,...patch}));
+  const stale=structuredClone(both(inv));
+  stale.input_invalidated_operation_ids=["owners"];
+  assert.throws(()=>run(stale));
+}));
+
+test("pipe_drops holds an unverified full-floor inventory and rejects stale reads",()=>workspace(()=>{
+  const p={source:0,level:7,phase:4,bandFt:[0,20],schema:"operator.pipe-drops.v1",page:1,pages:1,count:0,rows:[],stamp:1,errors:0};
+  const readback=read(initial(),"full",[apiA],{output:JSON.stringify(p)});
+  const query={method:"pipe_drops",readOperationId:"full",shared:{inventoryVerified:false,ref:"Draft",
+    tolerance:{planFt:2,verticalFt:3,ref:"Plan screen"},pairedDrops:{ref:"Owner practice",maxSeparationFt:1,breakWithinIn:1}}};
+  const response:any=analyzeDesignInput(query,()=>readback);
+  assert.equal(response.rows[0].summary.localIntent,0);
+  assert.equal(response.rows[0].problems.length,1);
+  readback.input_invalidated_operation_ids=["full"];
+  assert.throws(()=>analyzeDesignInput(query,()=>readback));
+}));

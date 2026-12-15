@@ -1,3 +1,5 @@
+import { callFunctionsStudy, callFunctionsGuidance } from "./functions.js";
+import { sideStudy, sideGuidance } from "./side.js";
 import { callAperture } from "./aperture.js";
 import { callEntry } from "./entry.js";
 import { callFit } from "./fit.js";
@@ -8,6 +10,8 @@ import { callRoute } from "./route.js";
 import { callWetLimit } from "./wet_limit.js";
 
 export const studies = {
+  call_side: sideStudy,
+  call_functions: callFunctionsStudy,
   call_inventory: callInventory,
   call_plan: callPlan,
   call_fit: callFit,
@@ -20,12 +24,13 @@ export const studies = {
 
 export function guidance(request: string): string {
   if (!/\b(?:nurs(?:e|ing)[\s-]*call|patient[\s-]*call|bath(?:room)?[\s-]+(?:emergency[\s-]+)?pull|call[\s-]+(?:dome|cord|station|lights?))s?\b/i.test(request))
-    return "";
+    return [sideGuidance(request),callFunctionsGuidance(request)].filter(Boolean).join(" ");
   if (!/\b(?:design|lay[\s-]*out|plan|first[\s-]+(?:pass|cut|draft)|sketch|draft|coordinate|provide|propose|assess|evaluate|review|audit|check|verify|coverage|reach|visibility|sight[\s-]*lines?|throughout|whole|all)\b/i.test(request) ||
       /\b(?:tag|retag|rename|renumber|relabel|move|delete|hide|select|count|list)\b/i.test(request) &&
       !/\b(?:design|lay[\s-]*out|coordinate|coverage|visibility|reach|sight[\s-]*lines?)\b/i.test(request))
-    return "";
+    return callFunctionsGuidance(request);
   return [
+    sideGuidance(request), callFunctionsGuidance(request),
     "For nurse call check linked scope, phase, room use, beds, headwalls, plumbing, staffed receivers and call groups. Compare legends, typicals, architectural elevations and specific mounting details. Search for pull cord, lavatory and shower. Resolve conflicts explicitly. Count nested boxes, annotations and overlapping views once per service. An exampleUse result for an unclassified isolation suite is a project comparison only. Confirm bed, entry, clinical use and special requirements before applying it.",
     "Verify facility type, adopted edition, authorized FGI rows and notes, owner criteria and exceptions. Label precedent and gaps. Check staff assist vs code blue, audio, wet rating, auxiliary jacks, bed connections and TV control by variant. Separate public-only from mixed patient toilets.",
     "Use operator_design_study with method alone for inputs. Start with room_context focus call for each room group and call_plan with that readOperationId and shared:{setting,rows?,legend?,marks?}. For repeated suites send 2 to 8 disjoint readOperationIds together and resolve exceptions by group. Keep each member's actual anchors. Use rows for criteria, marks for typical services, accessories, common boxes and future provisions, and legend for type variants. Otherwise get a provisional sketch first. Record the service list and holds in the work plan before detailed geometry. Include unplaced work in the handoff. A partialLegend match is not a selection. Keep separate functions when boxes are shared. call_inventory finds positions. Explicit call_plan items reconcile existing services. call_fit registers verified typicals against independent controls. call_pull screens side walls, inside-curtain reach, staff approach and cord clearance. Check grab bars and accessories in section. With measured runs, use call_wet_limit to check the entire permitted plate range before shifting it. A projecting plate, a proven flush installation and unverified projection differ. Compare family and detail heights. Inspect plate and box solids independently. A custom distance from floor can add to the insertion Z. Use mount_face with measured plate size and clear_below_in to test the finished wall and actual cord strip. Check approach, curtain, rails, seats and hose separately. Flag any unconfirmed requirements. Use call_entry with the suite, connecting anteroom and corridor outlines. Check the corridor side and alternate doors. For ceiling domes include one ceiling_context for the corridor room IDs and shared:{radiusIn} covering the footprint and margin. Verify actual support and obstructions. Use call_route for continuous visibility scenarios from receiver to door dome through turns and doors. Test the walk and lens points with operator_survey_design sightlines. Reuse those reads with call_route and shared settings to flag sample gaps. Inspect materials, frames, doors and missed sources. Sampled views alone cannot establish continuity.",

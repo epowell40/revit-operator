@@ -22,19 +22,26 @@ export function accessBody(q:DesignSurveyQuery){
   static bool Eligible(Element e,Phase p){
     if(e==null||e.ViewSpecific||e is RevitLinkInstance||e is SpatialElement||e is Level||e is Grid||
       e is ReferencePlane||e is CurveElement||e is BasePoint||e.DesignOption!=null)return false;
-    if(e.Category!=null&&e.Category.CategoryType!=CategoryType.Model)return false;
+    if(e.Category!=null&&(e.Category.CategoryType!=CategoryType.Model||
+       Key(e.Category.Id)==(long)BuiltInCategory.OST_Cameras||Key(e.Category.Id)==(long)BuiltInCategory.OST_SectionBox))return false;
+    // Revit's fabrication, tray, duct and pipe center lines can appear in the
+    // model collector as separate objects. Filter only the built-in graphics.
+    if(e.Category!=null&&Key(e.Category.Id)<0){
+      string key=((BuiltInCategory)Key(e.Category.Id)).ToString();
+      if(key.EndsWith("CenterLine",StringComparison.OrdinalIgnoreCase)||key=="OST_CenterLines")return false;
+    }
     return !e.HasPhases()||Current(e,p);
   }
   class Extent {
-    public bool unknown=false,full=false;
+    public bool unknown=false,full=false,axis=false,axisUnknown=false;
     public int solids=0;
     public double low=double.MaxValue,high=double.MinValue;
-    public void Test(GeometryElement objects,Solid sweep,double area,int depth){
+    public void Test(GeometryElement objects,Solid sweep,Line center,double area,int depth){
       if(objects==null||depth>12){unknown=true;return;}
       foreach(GeometryObject item in objects){
         if(item is Mesh){unknown=true;continue;}
         var instance=item as GeometryInstance;
-        if(instance!=null){Test(instance.GetInstanceGeometry(),sweep,area,depth+1);continue;}
+        if(instance!=null){Test(instance.GetInstanceGeometry(),sweep,center,area,depth+1);continue;}
         var s=item as Solid;
         if(s==null||s.Faces.Size==0)continue;
         if(++solids>128){unknown=true;break;}
@@ -42,6 +49,12 @@ export function accessBody(q:DesignSurveyQuery){
           using(var hit=BooleanOperationsUtils.ExecuteBooleanOperation(s,sweep,BooleanOperationsType.Intersect)){
             if(hit==null){unknown=true;continue;}
             if(Math.Abs(hit.Volume)<1e-9)continue;
+            if(!axis){
+              try{
+                using(var opts=new SolidCurveIntersectionOptions())
+                using(var crossing=hit.IntersectWithCurve(center,opts))axis=crossing.SegmentCount>0;
+              }catch{axisUnknown=true;}
+            }
             var corners=Corners(hit.GetBoundingBox()).ToList();
             low=Math.Min(low,corners.Min(x=>x.Z));
             high=Math.Max(high,corners.Max(x=>x.Z));
@@ -83,10 +96,11 @@ export function accessBody(q:DesignSurveyQuery){
     var opts=new Options(){DetailLevel=ViewDetailLevel.Fine,ComputeReferences=false,IncludeNonVisibleObjects=false};
     var hits=new List<string>();
     bool cut=candidates.Count>256;
+    using(var center=Line.CreateBound(local.OfPoint(bottom),local.OfPoint(point)))
     using(var sweep=GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop>(){loop},XYZ.BasisZ,top-baseZ)){
       foreach(var e in candidates.Take(256)){
         var extent=new Extent();
-        try{extent.Test(e.get_Geometry(opts),sweep,4*dx*dy,0);}catch{extent.unknown=true;}
+        try{extent.Test(e.get_Geometry(opts),sweep,center,4*dx*dy,0);}catch{extent.unknown=true;}
         bool solid=extent.high>extent.low;
         double lo=extent.low,hi=extent.high;
         if(!solid){
@@ -104,8 +118,9 @@ export function accessBody(q:DesignSurveyQuery){
         var kind=Kind(e,family,name);
         if(family.Length>96||name.Length>96||extent.unknown&&solid)cut=true;
         string cover=extent.full?"full":solid&&!extent.unknown?"partial":"unknown";
+        string alignment=extent.axis?"center":solid&&!extent.unknown&&!extent.axisUnknown?"edge":"unknown";
         hits.Add("{\"id\":"+Key(e.Id)+",\"category\":"+Q(category,60)+",\"family\":"+Q(family,96)+",\"type\":"+Q(name,96)+
-          ",\"kind\":"+Q(kind)+",\"impact\":"+Q(solid?"solid":"box")+",\"spanFt\":["+N(lo+map.Origin.Z)+","+N(hi+map.Origin.Z)+
+          ",\"alignment\":"+Q(alignment)+",\"kind\":"+Q(kind)+",\"impact\":"+Q(solid?"solid":"box")+",\"spanFt\":["+N(lo+map.Origin.Z)+","+N(hi+map.Origin.Z)+
           "],\"cover\":"+Q(cover)+"}");
       }
     }

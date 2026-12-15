@@ -14,6 +14,9 @@ test("transform each full service rectangle to its source, retain unknown and ac
   assert.match(s.source,/CreateExtrusionGeometry/);
   assert.match(s.source,/BooleanOperationsType.Intersect/);
   assert.match(s.source,/GetInstanceGeometry/);
+  assert.match(s.source,/IntersectWithCurve\(center/);
+  assert.match(s.source,/EndsWith\("CenterLine"/);
+  assert.match(s.source,/alignment=extent.axis/);
   assert.match(s.source,/extent.unknown/);
   assert.doesNotMatch(s.source,/Transaction|\.Set\(/);
   for(const patch of [{depth_in:0},{floor_ft:10},{origin_ft:[1,1,201]},{element_ids:[1,2]},

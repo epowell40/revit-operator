@@ -34,11 +34,17 @@ const room = z.strictObject({
 });
 
 const pair = z.tuple([key,key]);
+const contacts=z.strictObject({
+  links:z.array(z.tuple([key,key,z.enum(["desk","front","aisle","peer"])]))
+    .min(1).max(640).describe("Measured relationships [from,to,kind]. desk is a staffed desk open to an aisle, front designates its primary aisle when there are several. Give the desk first. aisle joins directly continuous circulation pieces. peer is an adjoining like-use room with a checked partition. Include competing openings. Omission does not authorize sharing."),
+  studyUnknownDepartment:z.boolean().optional().describe("Explicit comparison only when both departments are unknown. Flag any resulting group for review. Never bridges a known boundary or a one-sided omission.")
+});
 export const layoutSchema = z.strictObject({
   floor:key.max(12), rooms:z.array(room).min(1).max(256),
-  shareMode:z.enum(["individual","like_use","open_bays"]).optional().describe("Compare independent controls, ordinary adjacent like-use sharing (default), or study actively staffed open bays with adjoining interior circulation. An open bay needs explicit use nursing, disposition serve and a verified open relation. All options preserve room duties."),
+  shareMode:z.enum(["individual","like_use","open_bays","measured"]).optional().describe("Compare independent controls, ordinary adjacent like-use sharing (default), open bays or measured contacts. An open bay needs explicit use nursing, disposition serve and a verified open relation. All options preserve room duties."),
+  contacts:contacts.optional().describe("Required only for measured mode instead of open. Explicit office or nursing desks need disposition serve. Use circulation for their working aisle. Check open frontage, intervening walls and control access independently. Supply confirmed AHU, smoke, exposure and department before sharing."),
   maxRecoveryBays:z.int().min(1).max(4).optional().describe("Optional study only. Share up to this many adjacent, explicitly assigned recovery bays of one use on known common AHU and smoke sides. Default one. Check clinical program and airflow requirements first."),
-  maxOpenBays:z.int().min(1).max(4).optional().describe("Open-bays variant only. Maximum explicitly verified staff bays per circulation control, default two."),
+  maxOpenBays:z.int().min(1).max(4).optional().describe("Maximum explicitly verified staff bays per circulation control in open_bays or measured mode, default two."),
   targetSqFt:z.number().min(50).max(10000).optional().describe("Area planning average, default 500 ft² per terminal."),
   first:z.int().min(1).max(99999).optional(), reserved:z.array(key).max(512).optional(),
   ahu:key.optional().describe("Common service assignment when confirmed. Room AHUs take precedence."),

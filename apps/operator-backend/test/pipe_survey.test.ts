@@ -1,3 +1,4 @@
+import { serviceMismatch } from "../src/isolation/functions.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { expandDesignSurvey } from "../src/design/survey.js";
@@ -47,4 +48,43 @@ test("validate scope and ordered survey packets before expanding into one circui
     assert.throws(()=>pipeFromReads(bad,{}));
   }
   assert.throws(()=>pipeFromReads([a,b],{systems:[]}));
+});
+
+test("broad Revit system classes do not establish heating or hot supply service",()=>{
+  const pipe={kind:"fitting" as const,id:1,ports:[]};
+  const hot={system:"DomesticHotWater",id:0,refs:[]};
+  assert.ok(serviceMismatch("hot",{...pipe,system:"Domestic Hot Water Recirc"},hot));
+  assert.ok(serviceMismatch("heating_supply",{...pipe,system:"Chilled Water Supply"},{...hot,system:"SupplyHydronic"}));
+  assert.ok(serviceMismatch("recirc",{...pipe,system:"Heating Hot Water Return"},{...hot,system:"ReturnHydronic"}));
+  assert.match(expandDesignSurvey(tap).source,/RBS_PIPING_SYSTEM_TYPE_PARAM/);
+});
+
+test("long plumbing fixture specifications may be abbreviated without losing the connector graph",()=>{
+  for (const step of [tap, {...q,step:"pipe_devices",kind:"fixture"}]){
+    const body=expandDesignSurvey(step).source;
+    assert.ok(body.includes('type==null||family.Length>240||name.Length>240||(kind!="fixture"&&desc.Length>240)'));
+    assert.ok(body.includes("Q(desc,240)"));
+    assert.ok(body.includes("c.IsConnected!=(links.Count>0)"));
+  }
+  const air=expandDesignSurvey({...q,step:"air_devices"}).source;
+  assert.ok(air.includes("name.Length>240||desc.Length>240"));
+});
+
+test("full-band inventory and explicit supply/return boundaries",()=>{
+  for(const step of ["pipe_coils","pipe_fixtures","pipe_drops"]){
+    const body=expandDesignSurvey({...q,step}).source;
+    assert.match(body,/ElementMulticategoryFilter/);
+    assert.match(body,/Physical/);
+    assert.match(body,/\.IsConnected/);
+    assert.match(body,/stamp/);
+    assert.match(body,/errors/);
+    assert.doesNotMatch(body,/Transaction|\.ConnectTo\(|\.Set\(/);
+    assert.throws(()=>expandDesignSurvey({...q,step,page:7}));
+    assert.throws(()=>expandDesignSurvey({...q,step,band_ft:undefined}));
+  }
+  const n={id:9,kind:"pipe" as const,system:"Domestic Hot Water HW 42",ports:[]};
+  const port={id:1,refs:[],system:"DomesticHotWater"};
+  assert.equal(serviceMismatch("recirc",n,port),true);
+  assert.equal(serviceMismatch("hot",n,port),false);
+  assert.equal(serviceMismatch("recirc",{...n,system:"Domestic Hot Water Recirc HWR 42"},port),false);
 });

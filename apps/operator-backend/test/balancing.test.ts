@@ -234,7 +234,7 @@ test("scope face-adjustable provisions by air device, guard negations and do not
   assert.equal(t.notes?.[0].clause,"face");
 });
 
-test("single outlet exception requires explicit note, terminal unit and witnessed supply outlet", () => {
+test("single outlet defaults to terminal-unit balancing with scope-specific overrides", () => {
   const g=graph([1,3,90],[90,91]);
   g.node(1,"terminal");
   g.node(90,"equipment","Single duct VAV");
@@ -242,8 +242,16 @@ test("single outlet exception requires explicit note, terminal unit and witnesse
   g.port(90,3).system="SupplyAir";
   g.port(90,91).direction="In";
   const notes=[note("Balancing dampers are not required downstream of terminal units serving a single air device.")];
-  assert.equal(g.one().status,"missing");
+  assert.equal(g.one().status,"exception");
+  assert.deepEqual(g.one().terminalUnitBalance,{id:90,basis:"one_device"});
+  assert.equal(g.one().quantity,0);
+  assert.equal(g.one().suggestion,undefined);
+  assert.equal(g.one({singleUnitPolicy:"note_only"}).status,"missing");
+  assert.equal(g.one({singleUnitPolicy:"require_damper"}).status,"missing");
+  assert.equal(g.one({notes:[note("Provide a manual balancing damper.")]}).status,"missing");
+  assert.equal(g.one({notes,singleUnitPolicy:"require_damper"}).status,"uncertain");
   assert.equal(g.one({notes}).status,"exception");
+  assert.deepEqual(g.one({notes}).terminalUnitBalance,{id:90,basis:"scoped_note"});
   assert.equal(g.one({notes}).quantity,0);
   g.port(90,91).direction="Bidirectional";
   assert.equal(g.one({notes}).status,"uncertain");
@@ -315,4 +323,55 @@ test("retain a possible manual device on a multiport assembly with a capped leg 
   g.node(90,"equipment");
   assert.equal(g.one().quantity,null);
   assert.equal(g.one().junctionDevice?.id,4);
+});
+
+test("locally witnessed manual survives a distant disconnection but never a missing second peer",()=>{
+  const g=graph([1,2,3,4]);
+  g.node(1,"terminal");
+  g.node(2,"fitting","Manual volume damper");
+  g.node(4).ports.push({id:3,refs:[]});
+  const r=g.one();
+  assert.equal(r.status,"uncertain");
+  assert.equal(r.quantity,null);
+  assert.equal(r.provision,"manual");
+  assert.equal(r.routeComplete,false);
+  assert.equal(g.run().summary.localProvision,1);
+  assert.equal(g.one({notes:[{terminalIds:[1],text:"OBD",ref:"Applicable row"}]}).provision,"manual_and_face");
+  g.port(2,3).refs=[];
+  assert.equal(g.one().provision,"unresolved");
+});
+
+test("do not credit a damper on a loop, crossed flow or open cap",()=>{
+  const loop=graph([1,2,3,4,5,3]);
+  loop.node(1,"terminal");
+  loop.node(2,"fitting","Manual balancing damper");
+  assert.equal(loop.one().provision,"unresolved");
+  const g=graph([1,2,3]);
+  g.node(1,"terminal");
+  g.node(2,"accessory","Manual volume damper");
+  g.node(3,"fitting","End Cap");
+  assert.equal(g.one().provision,"unresolved");
+  g.node(3,"duct");
+  g.port(2,3).direction="In";
+  g.port(3,2).direction="In";
+  assert.equal(g.one().provision,"unresolved");
+});
+
+test("exhaust valve on a single verified air device and negative equipment and shared-leg controls",()=>{
+  const g=graph([1,3,90],[90,91]);
+  g.node(1,"terminal");
+  g.node(90,"equipment","Exhaust VAV box");
+  g.port(90,3).direction="In";
+  g.port(90,3).system="ExhaustAir";
+  g.port(90,91).direction="Out";
+  g.port(90,91).system="ExhaustAir";
+  assert.equal(g.one().status,"exception");
+  g.port(90,91).refs=[];
+  assert.equal(g.one().status,"uncertain");
+  g.node(90,"equipment","Exhaust fan");
+  assert.equal(g.one().status,"missing");
+  const b=branch();
+  b.node(90,"equipment","VAV terminal");
+  assert.equal(b.one().status,"missing");
+  assert.equal(b.one().nextCheck,"dedicated_run");
 });

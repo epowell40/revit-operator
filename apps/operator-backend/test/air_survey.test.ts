@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { airFromReads } from "../src/design/air_input.js";
 import { expandDesignSurvey } from "../src/design/survey.js";
 import { analyzeDesignStudy,designStudyGuidance } from "../src/design/study.js";
 
@@ -46,4 +47,30 @@ test("luminaire survey checks type identity without following a named file or as
   assert.match(list.source,/height>=10d&&height<23d/);
   for(const patch of [{limit:13},{step:"light_instances",limit:49},{element_ids:[1]},{band_ft:[16,14]},{page:1}])
     assert.throws(()=>expandDesignSurvey({...q,...patch}));
+});
+
+test("bind reviewed damper families to source and actual type IDs in the current branch read",()=>{
+  const port=(p:number,id:number,peer:number)=>[p,[[id,peer]],null,"","",0];
+  const data={schema:"operator.air-branch.v1",source:7,level:3,phase:5,bandFt:null,terminalIds:[1],count:3,page:1,pages:1,stamp:2,cut:false,
+    nodes:[
+      [1,"terminal",11,"Diffuser","A","","","",null,0,[port(1,2,1)],"OBD"],
+      [2,"fitting",12,"Round volume damper","VD","","","Union",null,0,[port(1,1,1),port(2,3,4)],""],
+      [3,"equipment",13,"Fan","A","","","",null,0,[port(4,2,2)],""]
+    ]};
+  const approved={source:7,typeId:12,role:"manual",ref:"Verified manual fitting"};
+  const execute=(values:unknown[])=>{
+    const answer=analyzeDesignStudy(airFromReads([data],{confirmedTypes:values,readFaceRemarks:true}).input);
+    assert.ok("rows" in answer);
+    return answer.rows[0] as ReturnType<typeof import("../src/balancing/index.js").evaluateBalancing>;
+  };
+  const result=execute([approved]);
+  assert.equal(result.summary.localProvision,1);
+  assert.equal(result.summary.bothManualAndFace,1);
+  assert.equal(result.terminals[0].status,"manual");
+  for(const change of [{typeId:11},{typeId:100},{source:0},{role:"guess"},{ref:"  "}]){
+    assert.throws(()=>execute([{...approved,...change}]));
+  }
+  assert.throws(()=>execute([approved,approved]));
+  data.nodes[1][9]=1;
+  assert.throws(()=>execute([approved]));
 });

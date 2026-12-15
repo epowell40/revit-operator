@@ -405,3 +405,15 @@ test("a second connected coil supply defeats equipment-wide credit, while a know
   r.node(10).system="Domestic hot water supply";
   assert.equal(r.run().summary.unresolvedSystems,1);
 });
+
+test("a clipped or disconnected trace explains what the zero count omits and how to inspect schematic service",()=>{
+  const cold=pipe("cold",[1,2,3]);
+  cold.node(3).ports.push({id:1,refs:[]});
+  const initial=cold.run();
+  assert.equal(initial.summary.selectedCountComplete,false);
+  assert.match(JSON.stringify(initial.followUp),/pipe_fixtures/);
+  const heating=pipe("heating_return",[11,13]);
+  heating.node(13).ports.push({id:1,refs:[]});
+  assert.match(JSON.stringify(heating.run().followUp),/pipe_drops.*pipe_endpoints/);
+  assert.equal(double().run().followUp,undefined);
+});

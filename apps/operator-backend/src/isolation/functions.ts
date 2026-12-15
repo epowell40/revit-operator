@@ -21,14 +21,15 @@ export function serviceMismatch(service: Service, n: PipeNode, p: PipePort): boo
     cold: /\b(?:COLD WATER|DCW)\b/.test(name),
     hotSupply: /\b(?:DHWS|DHW SUPPLY|DOMESTIC HOT WATER SUPPLY|HOT WATER SUPPLY DOMESTIC)\b/.test(name),
     recirc: /\b(?:RECIRC(?:ULATION|ULATING)?|DHWR|DHWC|HWRP|DHW R|DHW RETURN|DOMESTIC HOT WATER RETURN|HOT WATER RETURN DOMESTIC)\b/.test(name),
-    supply: /\b(?:HHWS|HEATING WATER SUPPLY|HYDRONIC SUPPLY)\b/.test(name),
-    ret: /\b(?:HHWR|HEATING WATER RETURN|HYDRONIC RETURN)\b/.test(name)
+    supply: /\b(?:HHWS|HEATING (?:HOT )?WATER SUPPLY|HYDRONIC SUPPLY)\b/.test(name),
+    ret: /\b(?:HHWR|HEATING (?:HOT )?WATER RETURN|HYDRONIC RETURN)\b/.test(name)
   };
   const multiple = n.kind === "fixture" || n.kind === "equipment";
   if (!multiple) {
     if (/\b(?:CHILLED WATER|CHW[SR]?|CONDENSER WATER|SANITARY|STORM|NATURAL GAS|MEDICAL GAS|FIRE PROTECTION)\b/.test(name)) return true;
     if (service === "cold" && /\b(?:DOMESTIC HOT WATER|DHW|DHWS)\b/.test(name)) return true;
-    if (flags.hotSupply && service !== "hot") return true;
+    if (service === "recirc" && /\bDOMESTIC HOT WATER\b/.test(name) && !flags.recirc) return true;
+    if (flags.hotSupply && service !== "hot" || flags.ret && /\bHEATING\b/.test(name) && service !== "heating_return") return true;
     if (flags.cold && service !== "cold" || flags.recirc && service !== "recirc") return true;
     if (flags.supply && service !== "heating_supply" || flags.ret && service !== "heating_return" && service !== "recirc") return true;
     if (isHeating(service) && /\b(?:DOMESTIC|DHW|DHWS)\b/.test(name)) return true;

@@ -31,6 +31,8 @@ export const balancingInput = z.strictObject({
   })).max(24).optional().describe("One applicable clause per record. Verify drawing leader or schedule row and type, then supply the exact selected IDs."),
   evidence: z.array(z.strictObject({ id: elementId, ref, role: z.enum(["manual", "other"]) })).max(64).optional()
     .describe("Verified function of an individual accessory or fitting. Cite the family definition or project detail."),
+  singleUnitPolicy: z.enum(["one_device","note_only","require_damper"]).optional()
+    .describe("Default one_device lets the serving terminal unit balance one proven air device. Require a scoped exception with note_only, or override with require_damper for a stricter project."),
   criteria: z.strictObject({
     upstreamClearanceIn: clearance, downstreamClearanceIn: clearance,
     damperLengthIn: z.number().positive().max(1200)

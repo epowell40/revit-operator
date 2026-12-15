@@ -65,5 +65,5 @@ export const lightingStudy={
 
 export function guidance(request:string){
   return /\b(?:illuminance|photometr(?:y|ics?)|lighting levels?|foot[ -]?candles?|lux|ies (?:file|web)s?|lighting (?:design|layout)|(?:lay out|design|check) (?:the )?(?:lights|lighting))\b/i.test(request)?
-    "Use lighting_grid for a direct horizontal screening only. Inspect light_types and light_instances with operator_survey_design, check schedule revisions, typical room loads, enlarged plans, repeated insertions and modes. Require matching optics, coordinate transform and task-plane targets with units, source and status. Report missing or provisional inputs. Separate direct estimates from a full lighting calculation.":"";
+    "Use lighting_grid for a direct horizontal screening only. Inspect light_types, light_instances and light_web with operator_survey_design. Pass available numerical web reads by ID. Before using calculated results, check schedule revisions, typical room loads, enlarged plans, repeated insertions and modes. Require matching optics, coordinate transform and task-plane targets with units, source and status. Report missing or provisional inputs. Separate direct estimates from a full lighting calculation.":"";
 }

@@ -27,7 +27,7 @@ function position(x=0,type="ACT"):Option {
 }
 
 function item(...options:Option[]):AccessInput {
-  return {device:{source:0,id:11,kind:"damper",ref:"Measured device"},
+  return {device:{source:0,id:11,kind:"damper",duty:"manual_balance",ref:"Measured manual balancing device"},
     scope:{sources:[0,5],complete:true,ref:"Host and link"},options};
 }
 
@@ -219,4 +219,35 @@ test("strict layer and item contract, bounded dense evidence and focused guidanc
   }
   for (const prompt of ["Rename this valve","Access control schedule","Review accessibility at showers",
     "Show me the damper schedule","Add a pipe to my view"]) assert.equal(guidance(prompt),"");
+});
+
+test("rank what is directly below the point while preserving peripheral and incomplete holds",()=>{
+  const pos=position();
+  pos.layers[0].hits.push({...duct(),id:202,alignment:"edge"});
+  const edge=study(pos);
+  assert.equal(edge.options[0].screen,"edge_contact");
+  assert.equal(edge.access,"blocked");
+  pos.layers[0].hits.push({...duct(),id:409,alignment:"center"});
+  delete pos.sideRef;
+  const center=study(pos);
+  assert.equal(center.access,"unknown");
+  assert.equal(center.options[0].observed[0].id,409);
+  assert.equal(center.options[0].centerHits,1);
+  assert.equal(center.options[0].screen,"center_block");
+  assert.equal(center.door,undefined);
+  pos.layers[0].hits=[{...duct(),id:410,impact:"box",alignment:"center"}];
+  assert.equal(study(pos).options[0].screen,"no_proven_block");
+});
+
+test("a clear point on a different or restricted duty cannot authorize a routine move",()=>{
+  const q=item(position(0,"GWB"),position(3));
+  for(const duty of ["unknown","restricted","water_isolation",undefined] as const){
+    q.device.duty=duty;
+    const r=evaluateAccess(accessInput.parse(q));
+    assert.equal(r.summary.canShift,false);
+    assert.equal(r.decision,"blocked");
+    assert.equal(r.door,undefined);
+  }
+  q.device.kind="valve";q.device.duty="water_isolation";
+  assert.equal(evaluateAccess(accessInput.parse(q)).decision,"move");
 });

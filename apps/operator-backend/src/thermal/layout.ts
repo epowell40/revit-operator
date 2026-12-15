@@ -1,10 +1,11 @@
 import { at, boxNear, clearance, commonWall, directions, dist, exposure, interiorPoint, line, overlapArea,
   shape, similarExposure, type Edge, type Point, type Shape } from "./geometry.js";
 import { compare, page, requireUnique } from "./output.js";
+import { measuredSharing } from "./measured.js";
 import type { LayoutInput, RoomInput, Use } from "./schema.js";
 import { compatible, disposition, likeUse, officePattern, patient, purpose, shareLimit, special } from "./use.js";
 
-type Room = {
+export type Room = {
   input: RoomInput;
   id: string;
   use: Use;
@@ -110,7 +111,7 @@ function connect(rooms:Room[],gap:number,sliver:number) {
  * cannot bridge an incompatible pair. No merges to force a floor average.
  */
 function cluster(rooms:Room[],forbidden:Map<string,Set<string>>,target:number,
-                 x:LayoutInput,open:Map<string,Set<string>>):Group[] {
+                 x:LayoutInput,open:Map<string,Set<string>>,measured?:ReturnType<typeof measuredSharing>):Group[] {
   const active=new Set<Group>(), owner=new Map<Room,Group>();
   for(const r of rooms){
     const g={id:r.id,members:[r],area:r.shape.area,use:r.use,color:-1};
@@ -121,6 +122,17 @@ function cluster(rooms:Room[],forbidden:Map<string,Set<string>>,target:number,
   // adjoining interior corridor section. Never let a chain of small pockets
   // join two corridor sections or bypass the room and service constraints.
   const paired=new Set<Group>();
+  for(const [first,...linked] of measured?.groups??[]){
+    const main=owner.get(first)!;
+    for(const r of linked){
+      const prior=owner.get(r)!;
+      if(paired.has(prior)||paired.has(main)||prior===main)throw Error("Repeated measured group");
+      active.delete(prior);
+      main.members.push(r);main.area+=r.shape.area;
+      owner.set(r,main);
+    }
+    paired.add(main);
+  }
   if(x.shareMode==="open_bays"){
     const pairs=new Map<Room,Room[]>();
     for(const bay of rooms){
@@ -157,7 +169,7 @@ function cluster(rooms:Room[],forbidden:Map<string,Set<string>>,target:number,
     if(a.use!==b.use || a.area+b.area>target*1.35)return false;
     if(a.members.some(r=>r.share<count)||b.members.some(r=>r.share<count))return false;
     return a.members.every(r=>b.members.every(q=>
-      !forbidden.get(r.id)?.has(q.id) && similarExposure(r.faces,q.faces)
+      (!measured||measured.agree(r,q)) && !forbidden.get(r.id)?.has(q.id) && similarExposure(r.faces,q.faces)
       && compatible(r.input,q.input) && likeUse(r.use,q.use,r.input,q.input)));
   }
   while(active.size>1){
@@ -166,7 +178,7 @@ function cluster(rooms:Room[],forbidden:Map<string,Set<string>>,target:number,
       const contacts=new Map<Group,number>();
       for(const r of a.members)for(const [q,n] of r.neighbors){
         const b=owner.get(q);
-        if(b && a.id<b.id) contacts.set(b,(contacts.get(b)??0)+n);
+        if(b && a.id<b.id && (!measured||measured.peer(r,q))) contacts.set(b,(contacts.get(b)??0)+n);
       }
       for(const [b,n] of contacts){
         if(!possible(a,b))continue;
@@ -259,6 +271,10 @@ function plan(g:Group,x:LayoutInput,mark:()=>string) {
   const total=flows.reduce<number>((n,v)=>n+(v??0),0);
   const needed=x.terminalLimitCfm && supplied?Math.max(requested,Math.ceil(total/x.terminalLimitCfm)):requested;
   const notes:string[]=[];
+  if(x.contacts&&g.members.length>1&&!tt.input.department)
+    notes.push("hold for department confirmation before sharing");
+  if(x.contacts&&g.members.length>1&&g.use==="office")
+    notes.push("confirm comparable work patterns and control access");
   if(g.use==="recovery" && g.members.length>1)notes.push("study only, confirm care phase, separation, hours, pressures and airflows");
   if(g.members.some(m=>m.use!==g.use))notes.push("verify open bay loads, service, access and operating criteria");
   if(g.use==="office" && g.members.some(r=>[...r.neighbors.keys()].some(q=>
@@ -312,7 +328,10 @@ function supportCheck(g:Group, open:Map<string,Set<string>>,
 }
 
 export function layout(x:LayoutInput) {
-  if(x.maxOpenBays!==undefined&&x.shareMode!=="open_bays")throw Error("Specify maxOpenBays only with open_bays");
+  if((x.shareMode==="measured")!==!!x.contacts||x.contacts&&x.open!==undefined)
+    throw Error("Use contacts only with measured mode, instead of open");
+  if(x.maxOpenBays!==undefined&&x.shareMode!=="open_bays"&&!x.contacts)
+    throw Error("Specify maxOpenBays only with open_bays or measured");
   const ids=x.rooms.map(r=>r.id);
   requireUnique(ids,"room ID");
   const idSet=new Set(ids);
@@ -385,7 +404,8 @@ export function layout(x:LayoutInput) {
       omissions.push({id,status:"hold",reason:r.use,...(adjacent?{adjacent}:{})});
     }
   }
-  const groups=cluster(eligible,forbidden,x.targetSqFt??500,x,open);
+  const measured=x.contacts?measuredSharing(x,eligible,forbidden,doors,x.targetSqFt??500):undefined;
+  const groups=cluster(eligible,forbidden,x.targetSqFt??500,x,open,measured);
   assignTints(groups);
   let serial=x.first??1;
   function mark() {
@@ -396,6 +416,8 @@ export function layout(x:LayoutInput) {
   let supportReview=0;
   const proposals=order(groups).map(g=>{
     const item=plan(g,x,mark);
+    const deskReview=measured?.pending.get(g.id);
+    if(deskReview)return {...item,review:[...(item.review??[]),deskReview]};
     const check=x.reviewSupport && supportCheck(g,open,forbidden,served,x.targetSqFt??500);
     if(!check)return item;
     supportReview+=item.units.length;
@@ -416,6 +438,8 @@ export function layout(x:LayoutInput) {
     existingMarks:existing.size, placeholders:units,
     unplaced:proposals.reduce((n,g)=>n+(g.needed??1)-g.units.length,0),
     proposedSqFt:Math.round(included), sqFtPerPlaceholder:units?Math.round(included/units):null,
+    ...(measured?{contacts:{...measured.stats,
+      departmentReview:groups.filter(g=>g.members.length>1&&!g.members[0].input.department).length}}:{}),
     ...(x.reviewSupport?{supportReview}:{}),
     disputedFacades, boundaryChecks, unknownExposure:eligible.filter(r=>!r.known).length, missing
   };

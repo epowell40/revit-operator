@@ -176,6 +176,7 @@ export function evaluateIsolation(input:IsolationInput) {
     unclassifiedLegs:s.branches.filter(b=>b.issue && !b.children.length).length,
     cappedOnly:s.root?.closed || undefined, truncated:s.root?.cut || undefined
   }));
+  const needsContext=systems.filter(s=>s.issue||s.truncated||s.unclassifiedLegs);
   const result=() => ({
     summary:{
       candidates:rows.length, existing:count("existing"), missing:count("missing"), uncertain:count("uncertain"),
@@ -185,9 +186,17 @@ export function evaluateIsolation(input:IsolationInput) {
       matchedHeatingGroups:pairs.size,bothValvedGroups:paired.size,
       unmatchedHeatingSides:sides.filter(r=>!r.pair?.other).length,
       unresolvedSystems:systems.filter(s=>s.issue || s.truncated).length,
+      selectedCountComplete:!needsContext.length && !systems.some(s=>s.ignoredNodes) && rows.length>0 && count("uncertain")===0 && !input.focus && sides.every(s=>s.pair?.other),
       suppressedGroups:suppressed.length, focused:!!input.focus
     },
     systems,branches:visible,offset,nextOffset:offset+visible.length<rows.length ? offset+visible.length : undefined,
+    followUp:!needsContext.length?undefined:[
+      "The proposed quantity covers confirmed missing cases only. Close survey limits and system transitions first. Keep physical continuity and schematic service separate.",
+      needsContext.some(s=>isHeating(s.service))?
+        "For verified diagrammatic heating use pipe_drops to inspect local downturns, then both pipe_branch walks plus pipe_coils with pipe_endpoints to review intended isolation groups. Never connect from proximity.":undefined,
+      needsContext.some(s=>s.service==="cold"||s.service==="hot")?
+        "For disconnected domestic fixtures use each cold or hot pipe_branch walk with pipe_fixtures then pipe_endpoints. Check cold-only loads, separate downstream valves, linked fixtures and internal gaps.":undefined
+    ].filter(Boolean),
     nestedExamples:suppressed.slice(0,4).map(b=>b.outlet),
     scope:"Design preferences only. Counts cover selected branches before the next split. Resolve incomplete systems, owner scope, pairs, nested alternatives, clearances and physical access before editing."
   });
@@ -210,5 +219,5 @@ export function guidance(request:string):string {
   if (!/\b(?:domestic|hot water|cold water|heating water|hydronic|recirc(?:ulation)?|piping|pipes?|vavs?|ahus?|risers?|water mains?|water branches|isolation valves?|shut ?off valves?)\b/.test(text)) return "";
   if (!/\b(?:check|verify|review|audit|assess|missing|need|where|propose|provide|install|add|find|plan|trace|isolate|lay out|layout|every|each|all)\b/.test(text)) return "";
   if (/\b(?:medical gas|fire protection|smoke|dampers?|sprinkler|oxygen|refrigerant)\b/.test(text) && !/\b(?:domestic|hydronic|heating water)\b/.test(text)) return "";
-  return "For branch isolation use operator_survey_design pipe_devices and pipe_branch (service, anchor_id, port_id, page). Read every page. Send retained readOperationId or ordered readOperationIds to operator_design_study pipe_isolation. Verify the root port toward loads for each cold, hot, recirculation, heating supply and heating return network. Check floor riser takeoffs, major forks, groups of two or more fixtures especially across rooms, AHUs on both sides and groups of three or more VAVs. Use rooms for verified endpoint room keys and model levels. Use targets with cited project evidence, including detail exceptions for one fixture. Use focus for exact fork ports. Check valves before the next split, exclude ordinary controls and checks, and verify physical access separately. Extend incomplete or looped surveys before changes.";
+  return "For branch isolation use operator_survey_design pipe_devices and pipe_branch (service, anchor_id, port_id, page). Read every page. Send retained readOperationId or ordered readOperationIds to operator_design_study pipe_isolation. Verify the root port toward loads for each cold, hot, recirculation, heating supply and heating return network. Check floor riser takeoffs, major forks, groups of two or more fixtures especially across rooms, AHUs on both sides and groups of three or more VAVs. Use rooms for verified endpoint room keys and model levels. Use targets with cited project evidence, including detail exceptions for one fixture. Use focus for exact fork ports. Check valves before the next split, exclude ordinary controls and checks, and verify physical access separately. For diagrammatic coil piping start with pipe_drops, then inspect provisional groups using both branch walks and pipe_coils with pipe_endpoints. Check cold-only loads with pipe_fixtures. Do not draw connections from proximity. For positioning check the valve operating side and family roll against similar installed examples. Test both members of a pair together, including tag references and actual overhead solids. Verify access_path through relevant links.";
 }
