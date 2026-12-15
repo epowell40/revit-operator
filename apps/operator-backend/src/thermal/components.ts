@@ -135,7 +135,7 @@ export function sensor(x:SensorInput) {
 // a verified point by shrinking the tested footprint.
 export type LocalBlock={id:string,kind:string,label:string,box:Box,bottom:number,top:number};
 
-export function wallInspection(x:SensorInput,height:number,bodies:LocalBlock[]){
+export function wallInspection(x:SensorInput,height:number,bodies:LocalBlock[],floorFt:number){
   const full=sensor(x);
   if(full.status!=="hold" || !x.walls.length)return;
   const half=(x.widthFt??2)/2,depth=x.depthFt??2.5,margin=x.bufferFt??.25;
@@ -151,9 +151,9 @@ export function wallInspection(x:SensorInput,height:number,bodies:LocalBlock[]){
       const [l,t,r,u]=q.box, pad=margin+.002;
       return obstruction(e,-half,half,depth,[l-pad,t-pad,r+pad,u+pad]);
     });
-    return {wall:trial.wall,originFt:trial.xy,inward:trial.inward,nearEntryFt:trial.nearEntryFt,
+    return {wall:trial.wall,originFt:[...trial.xy,floorFt],inward:trial.inward,nearEntryFt:trial.nearEntryFt,
       study:check==="plate"?"Wall band only. Approach unresolved.":"Inspect section only. Plate and approach unresolved.",
-      intersections:hits.length,check:hits.slice(0,6).map(q=>({id:q.id,type:q.label,
+      intersections:hits.length,check:hits.map(q=>({id:q.id,kind:q.kind,type:q.label,
         affIn:[Math.floor(12*q.bottom),Math.ceil(12*q.top)]})),
       next:"Hold. Check the section, full plate, actual cabinet shape, heat, opening and access at this wall before proposing a location."};
   }

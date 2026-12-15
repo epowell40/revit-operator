@@ -82,6 +82,12 @@ test("only pertinent assignments get design guidance and direct desktop exposure
   const direct=(request:string)=>desktopNativeModelTools([tool,runtime] as any,request).some(t=>t.name==="native__"+tool.name);
   for (const [q,only] of [
     ["Design nurse call for this level.","call_plan"],
+    ["Take a first pass at nurse call for the outpatient wing.","call_plan"],
+    ["First-cut data outlets for all the printers and workstations.","data_inventory"],
+    ["Take a first pass at thermal zoning for the staff suite. Keep this in chat.","zone_layout"],
+    ["Which of these offices should share a thermostat?","zone_layout"],
+    ["Could we put these exam rooms on the same VAV?","zone_layout"],
+    ["How would you zone this clinic for HVAC?","zone_layout"],
     ["Lay out the data outlets for the consultation rooms.","data_inventory"],
     ["Propose thermal zoning and VAV boxes on the next floor.","zone_layout"]
   ]) {
@@ -90,11 +96,16 @@ test("only pertinent assignments get design guidance and direct desktop exposure
     assert.ok(prompt.includes(only));
     assert.match(prompt,/operator_design_study/);
     assert.match(prompt,/readOperationId/);
+    assert.match(prompt,/capped query/);
+    if(only==="zone_layout")assert.match(prompt,/zone_controls.*zone_sensor/);
+    if(only==="data_inventory")assert.match(prompt,/fine alignment.*separately/);
     for (const other of ["call_plan","data_inventory","zone_layout"])
       if (other!==only) assert.ok(!prompt.includes(other));
   }
   for (const q of [
     "", "Move this data outlet four inches.", "Select the nurse call device.",
+    "Take a first pass at the lobby color scheme.", "First pass at moving this data outlet.",
+    "Do these rooms currently share a thermostat?", "Show me the VAV schedule.",
     "List all nurse call device marks.", "Move this thermostat next to the door.",
     "Rename VAV 2-10 to 2-13.", "Place the low voltage lighting transformer.",
     "Find the televisions and circuit their power.", "Update the sheet numbers."

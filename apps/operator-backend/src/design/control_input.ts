@@ -85,12 +85,12 @@ export function controlInput(value:unknown){
     }
     const item={room:room.id,loops:room.loops,walls,entries,blocked:bodies.map(b=>b.box),widthFt:2.5,depthFt:4};
     if(walls.length>192||entries.length>48)throw fail();
-    const section=wallInspection(item,heightFt,bodies);
+    const section=wallInspection(item,heightFt,bodies,floorFt);
     notes.push({room:room.id,number,use:room.name,department:room.department,sqFt:Math.round(s.area),
-      center:rounded(s.center),spans:walls.length,obstructions:bodies.length,heatCount:heat.length,heat:heat.slice(0,6),...(section?{section}:{})});
+      center:rounded(s.center),spans:walls.length,obstructions:bodies.length,heatCount:heat.length,heat,...(section?{section}:{})});
     items.push(item);
   }
   return {input:{method:"zone_sensor",items},context:{source,level,phase,floorFt,heightFt,rooms:notes,
-    doorCount:doors.length,doors:doors.slice(0,12),skipped,
-    limits:"One source. Door sides are [local ID,number,name]. A cased opening can suggest a common area. Check large open separators and other links. Heat names and centers are clues. Rectangle screen 30 by 48 in with 3 in buffer, 24 in at likely heat sources. Section origins are for investigation only. Verify actual swings, access, heat, glazing and opaque support before modeling."}};
+    doorCount:doors.length,doors,skipped,surveyedObstacles:obstacles.length,
+    limits:"One source. Door sides are [local ID,number,name]. A cased opening can suggest a common area. Check large open separators and other links. Heat names and centers are clues, not verified equipment. Skipped walls or families and other sources may need inspection. Rectangle screen 30 by 48 in with 3 in buffer, 24 in at likely heat sources. Section origins use host XYZ at the floor. For mount_face add the study height to Z. Verify actual swings, access, heat, glazing and opaque support before modeling."}};
 }

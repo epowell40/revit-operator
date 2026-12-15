@@ -4,7 +4,7 @@ import { retainedNativeReadTextV2, retainedNativeReadBatchV2 } from "./native_pr
 import { controlInput } from "../design/control_input.js";
 import { joinEnvelope } from "../design/envelope_input.js";
 import { catalogFromRooms, spaceInventory } from "../design/space_input.js";
-import { analyzeDesignStudy } from "../design/study.js";
+import { analyzeDesignStudy, boundedStudy } from "../design/study.js";
 
 const missing = "Use a current completed C# read in this task returning a matching operator.design-input.v1 batch. Do not mix measured items and operation IDs.";
 const incomplete = "Use complete, ordered zone_layout or zone_trace reads with distinct IDs, identical shared fields and the same series. Otherwise measure a smaller area.";
@@ -121,7 +121,7 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   const data=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
   if (record(data) && data.schema==="operator.control-survey.v1" && method==="zone_sensor") {
     const {context,input}=controlInput(data);
-    return {...analyzeDesignStudy(input),context,readOperationId};
+    return boundedStudy({...analyzeDesignStudy(input),context,readOperationId});
   }
   if (record(data) && data.schema==="operator.space-survey.v1") {
     const {context,input}=spaceInventory(method,data);

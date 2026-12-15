@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { controlInput } from "../src/design/control_input.js";
 import { expandDesignSurvey } from "../src/design/survey.js";
-import { analyzeDesignStudy } from "../src/design/study.js";
+import { analyzeDesignStudy, boundedStudy } from "../src/design/study.js";
 
 const args={target_revit_year:"2024",step:"zone_controls",source:2,level:5,phase:6,room_ids:[11]};
 const room={number:"A-B",room:{id:"2:11",name:"Office",loops:[[0,0,14,0,14,12,0,12]]}};
@@ -51,6 +51,25 @@ test("ambiguous controls and displaced identity cannot silently certify usable w
     {source:0},{obstacles:[bad]},{faces:[[42,0,0,10,0,1,0]]},{faces:[[42,0,0,10,0,0,.5]]},
     {faces:[[42,0,0,10,0,0,1,1]]},{obstacles:[fridge.slice(0,-1)]}])
     assert.throws(()=>run(patch));
+});
+
+test("a control summary keeps late appliances, doors and all held section conflicts",()=>{
+  const heat=Array.from({length:9},(_,i)=>[100+i,...fridge.slice(1)]);
+  const doors=Array.from({length:13},(_,i)=>[200+i,...door.slice(1)]);
+  const {context}=run({obstacles:[...doors,...heat]});
+  assert.equal(context.surveyedObstacles,22);
+  assert.equal(context.rooms[0].heat.at(-1)?.id,"2:108");
+  assert.equal(context.doors.at(-1)?.id,"2:212");
+  const counters=Array.from({length:8},(_,i)=>[300+i,"casework","Low cabinet",0,0,14,8,0,2.8,null,null,null]);
+  const hit=run({obstacles:counters,floorFt:74}).context.rooms[0].section!;
+  assert.equal(hit.originFt.length,3);
+  assert.equal(hit.originFt[2],74);
+  assert.equal(hit.check.length,hit.intersections);
+  assert.equal(hit.check.at(-1)?.id,"2:307");
+  assert.equal(hit.check.at(-1)?.kind,"casework");
+  assert.doesNotThrow(()=>boundedStudy({context}));
+  const crowded=Array.from({length:192},(_,i)=>[500+i,"heat","X".repeat(95),...fridge.slice(3)]);
+  assert.throws(()=>boundedStudy(run({obstacles:crowded})),/24 KiB/);
 });
 
 test("a low counter can permit a plate study without passing the standing check",()=>{

@@ -17,7 +17,7 @@ export const studies = {
 export function guidance(request: string): string {
   if (!/\b(?:nurs(?:e|ing)[\s-]*call|patient[\s-]*call|bath(?:room)?[\s-]+(?:emergency[\s-]+)?pull|call[\s-]+(?:dome|cord|station|lights?))s?\b/i.test(request))
     return "";
-  if (!/\b(?:design|lay[\s-]*out|plan|coordinate|provide|propose|assess|evaluate|review|audit|check|verify|coverage|reach|visibility|sight[\s-]*lines?|throughout|whole|all)\b/i.test(request) ||
+  if (!/\b(?:design|lay[\s-]*out|plan|first[\s-]+(?:pass|cut|draft)|sketch|draft|coordinate|provide|propose|assess|evaluate|review|audit|check|verify|coverage|reach|visibility|sight[\s-]*lines?|throughout|whole|all)\b/i.test(request) ||
       /\b(?:tag|retag|rename|renumber|relabel|move|delete|hide|select|count|list)\b/i.test(request) &&
       !/\b(?:design|lay[\s-]*out|coordinate|coverage|visibility|reach|sight[\s-]*lines?)\b/i.test(request))
     return "";

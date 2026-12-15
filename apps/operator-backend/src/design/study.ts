@@ -44,7 +44,7 @@ export function designStudyGuidance(request:string, desktop:boolean) {
     desktop ? "Use native__operator_design_study when available or describe and invoke operator_design_study." :
       "Discover operator_design_study with tool search.",
     "For model work use operator_survey_design sources, rooms then room_context with the relevant focus, or zone_rooms for zoning. Reuse the full operation_id with operator_design_study readOperationId to avoid copying coordinates. Use section for obstacles and mount_face at the plate center for a local finish check. Verify actual faces in 3D, family offsets can add to insertion height. For custom work get the method schema first and return operator.design-input.v1 from a current C# read.",
-    "Check linked transforms, phase, enclosure, duplicates and service side. If rooms are open, check for an unloaded shell. A closed_shell footprint cannot identify supporting walls. Keep project instructions, observed examples and verified requirements distinct.",
+    "Never infer absence or clearance from a capped query. For custom reads report total hits before Take, then page or narrow to the location in question. Check linked transforms, phase, enclosure, duplicates and service side. If rooms are open, check for an unloaded shell. A closed_shell footprint cannot identify supporting walls. Keep project instructions, observed examples and verified requirements distinct.",
     "Review a rendered sample and exceptions when doing layout. Verify any edits independently. Stop at the requested stage with a concise account of what remains unresolved."
   ].join(" ");
 }
@@ -60,6 +60,12 @@ function bytes(value:unknown) {
         typeof x === "number" && !Number.isFinite(x)) throw Error("Invalid study data");
     return x;
   }));
+}
+
+// Include retained context in the limit. Never discard the last objects to make a report fit.
+export function boundedStudy<T>(result:T) {
+  if (bytes(result)>maxReply) throw Error("Study result exceeds 24 KiB. Use a smaller scope or available page controls.");
+  return result;
 }
 
 // Bind each function to its own parser at the point where the registry is built.
@@ -140,7 +146,5 @@ export function analyzeDesignStudy(input:unknown) {
       throw Error("Check "+method+" item "+i+". "+reason);
     }
   });
-  const result={method,rows,scope:"Preliminary study of supplied inputs. Verify sources, applicability, and actual placements separately."};
-  if (bytes(result)>maxReply) throw Error("Study result exceeds 24 KiB. Use a smaller scope or available page controls.");
-  return result;
+  return boundedStudy({method,rows,scope:"Preliminary study of supplied inputs. Verify sources, applicability, and actual placements separately."});
 }

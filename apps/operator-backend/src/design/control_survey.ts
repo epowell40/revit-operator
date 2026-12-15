@@ -48,7 +48,9 @@ export function controlBody(q:DesignSurveyQuery){
     if(k==(long)BuiltInCategory.OST_Doors)return "door";
     if(k==(long)BuiltInCategory.OST_Windows)return "window";
     string s=(e.Symbol.FamilyName+" "+e.Symbol.Name).ToUpperInvariant();
-    foreach(var term in new[]{"REFRIG","FREEZER","FRIDGE","MICRO","WARMER","ELECTRIC RANGE","COFFEE","ICE MAKER","ICEMAKER",
+    // Appliance recesses and enclosures are obstructions, not confirmed appliances.
+    if(k==(long)BuiltInCategory.OST_Casework&&(s.Contains("CABINET")||s.Contains("OPEN FOR")||s.Contains("ENCLOSURE")))return "casework";
+    foreach(var term in new[]{"REFRIG","FREEZER","FRIDGE","MICROWAVE","MICRO WAVE","WARMER","ELECTRIC RANGE","COFFEE","ICE MAKER","ICEMAKER",
       "OVEN","DISHWASH","MONITOR","TELEVIS","COMPUTER","PRINTER","STERIL","HEATER","RADIATOR","CONVECTOR"})
       if(s.Contains(term))return "heat";
     if(k==(long)BuiltInCategory.OST_Casework)return "casework";

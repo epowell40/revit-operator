@@ -270,7 +270,7 @@ public static class OperatorPowerSurvey {
       var ids=new List<long>{0};
       foreach(RevitLinkInstance link in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)))ids.Add(Key(link.Id));
       foreach(long id in ids.OrderBy(x=>x).Skip(Offset).Take(Limit))rows.Add(Index(doc,id));
-      return Slice("Direct sources only. link|instance|document|levels=id:name@host Z ft|phases=id:name",rows,ids.Count);
+      return Slice("Instances visible to host. Check nested links and duplicates. link|instance|document|levels=id:name@host Z ft|phases=id:name",rows,ids.Count);
     }
     Transform map;
     var src=Resolve(doc,Source,out map);
