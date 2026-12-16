@@ -3353,11 +3353,11 @@
     },
     {
       "path": "apps/operator-backend/src/design/light_survey.ts",
-      "sha256": "sha256:6e7becb0c7301d2b217059879aeda62999d4b3f0b7c527a79e9d01eb96da5bc7"
+      "sha256": "sha256:2a41adeac629f0a77db2b46ee19b41b8ddf1f53d90e2738337b12729ef96f278"
     },
     {
       "path": "apps/operator-backend/src/design/light_web.ts",
-      "sha256": "sha256:a9d10bda6bd25dc456b4527ab987e059d87e905be9a2550990886c3480ff8f81"
+      "sha256": "sha256:cc3d5b3d4101bb4ce5181ff8199b0e8cb49b3a5bcc311a0e89463cf292d1f87f"
     },
     {
       "path": "apps/operator-backend/src/design/measurements.ts",
@@ -3413,7 +3413,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/survey.ts",
-      "sha256": "sha256:75324a6c670236ddc1ecf8380be92745bf83d42f0dfd528bc209fa78fbda2bc3"
+      "sha256": "sha256:ffe2ecdb13861a8c185422dfab8d0adaac4107d72210222d5f258e21b861d084"
     },
     {
       "path": "apps/operator-backend/src/desktop_assignment_feedback.ts",
@@ -4609,7 +4609,7 @@
     },
     {
       "path": "apps/operator-backend/src/lighting/index.ts",
-      "sha256": "sha256:19534b9a1ec67f459b3135a5131a67971d307c61fa83c1753ed27c972b45a532"
+      "sha256": "sha256:5a842fcee8eff6d5e5cbe63cca4e81930bea26ab98ef031341bd920408016c30"
     },
     {
       "path": "apps/operator-backend/src/lighting/web.ts",
@@ -8297,7 +8297,7 @@
     },
     {
       "path": "apps/operator-backend/test/lighting.test.ts",
-      "sha256": "sha256:f81ccfe4b899d8770dfef8e854d83bec382ef00926a9e8ef26950a1a6e8877ad"
+      "sha256": "sha256:f48023fcac32248f61a249ba698ba1a6107dffbdcf3a65ad6e83372f7870a09a"
     },
     {
       "path": "apps/operator-backend/test/lighting_upload.test.ts",
@@ -14161,7 +14161,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:eaf7c469309d1cdb33443607b76b7368248b192ebfcabdb698f82dcec848c8f0",
+  "inputs_hash": "sha256:96a250d8e29d073f0ac65d9e313cd5c233360995ff1ccafa7e6439af9c1ab5c3",
   "result": {
     "passed": true,
     "checks": [

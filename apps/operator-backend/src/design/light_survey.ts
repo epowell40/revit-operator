@@ -42,6 +42,9 @@ export function lightBody(q:DesignSurveyQuery){
     }catch{status="unresolved";}
     var cached=t.get_Parameter(BuiltInParameter.FBX_LIGHT_PHOTOMETRIC_FILE_CACHE);
     var embedded=cached!=null&&cached.HasValue;
+    // Revit can report HasValue for an empty photometric cache.
+    string units=embedded&&cached.StorageType==StorageType.String
+      ? (cached.AsString()??"").Length.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null";
     return "{\"typeId\":"+Key(t.Id)+",\"sample\":"+Key(f.Id)+",\"instances\":"+count+
       ",\"family\":"+Q(t.FamilyName,140)+",\"name\":"+Q(t.Name,140)+
       ",\"typeMark\":"+Q(Value(t,BuiltInParameter.ALL_MODEL_TYPE_MARK),80)+
@@ -49,7 +52,7 @@ export function lightBody(q:DesignSurveyQuery){
       ",\"model\":"+Q(Text(t,BuiltInParameter.ALL_MODEL_MODEL),140)+
       ",\"status\":"+Q(status)+",\"distribution\":"+Q(distribution)+",\"web\":"+Q(file)+
       ",\"parameterWeb\":"+Q(Leaf(Text(t,BuiltInParameter.FBX_LIGHT_PHOTOMETRIC_FILE)))+
-      ",\"cacheParameterHasValue\":"+(embedded?"true":"false")+",\"tiltRadians\":"+tilt+
+      ",\"cacheParameterHasValue\":"+(embedded?"true":"false")+",\"cacheCodeUnits\":"+units+",\"tiltRadians\":"+tilt+
       ",\"intensityInput\":"+Q(intensity)+",\"flux\":"+Q(Text(t,BuiltInParameter.FBX_LIGHT_LIMUNOUS_FLUX),80)+
       ",\"lossFactor\":"+Q(Text(t,BuiltInParameter.FBX_LIGHT_TOTAL_LIGHT_LOSS),80)+"}";
   }

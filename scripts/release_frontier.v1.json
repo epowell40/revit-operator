@@ -761,6 +761,20 @@
   ],
   "failure_families": [
     {
+      "id": "native_packed_lm63_cache_misread_as_missing_tilt",
+      "coverage": [
+        "backend:lighting.test.ts",
+        "backend:lighting_upload.test.ts"
+      ]
+    },
+    {
+      "id": "lighting_family_orientation_inferred_from_plan",
+      "coverage": [
+        "backend:lighting.test.ts",
+        "backend:air_survey.test.ts"
+      ]
+    },
+    {
       "id": "new_paired_boxes_split_despite_available_space",
       "coverage": [
         "backend:telecom.test.ts",

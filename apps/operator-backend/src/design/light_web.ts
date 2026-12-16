@@ -9,6 +9,24 @@ export function webBody(q:DesignSurveyQuery){
     var parts=lines.Where(s=>s.TrimStart().StartsWith("["+name+"]",StringComparison.OrdinalIgnoreCase)).ToList();
     return parts.Count==1?parts[0].TrimStart().Substring(name.Length+2).Trim():"";
   }
+  static bool WebEdition(string s){
+    return s=="IESNA:LM-63-2002"||s=="IESNA:LM-63-1995"||s=="IESNA91";
+  }
+  // Some built-in caches expose two ASCII bytes per UTF-16 code unit,
+  // low byte first. Only the unused final high byte may be zero.
+  static string UnpackWeb(string raw){
+    var chars=new char[2*raw.Length];
+    int count=chars.Length;
+    for(int i=0;i<count;i++){
+      int b=(raw[i/2]>>(8*(i%2)))&255;
+      if(b==0&&i==count-1){count--;break;}
+      if((b<32||b>126)&&b!=9&&b!=10&&b!=13)return null;
+      chars[i]=(char)b;
+    }
+    var text=new string(chars,0,count);
+    int end=text.IndexOfAny(new[]{'\r','\n'});
+    return end>0&&WebEdition(text.Substring(0,end).TrimEnd().ToUpperInvariant())?text:null;
+  }
   public static string Execute(Document doc){
     Transform map;
     var d=Resolve(doc,out map);
@@ -30,14 +48,20 @@ export function webBody(q:DesignSurveyQuery){
     if(data==null||!data.HasValue||data.StorageType!=StorageType.String)
       return "No unambiguous text web in this field. Check the other field and catalog evidence.";
     string raw=data.AsString()??"";
-    if(raw.Length>262144)return "Large photometric source. Verify externally.";
+    // The first packed pair spells IE (case-insensitive). Never reinterpret project text.
+    bool packed=origin=="cache"&&raw.Length>0&&(raw[0]&0xDFDF)==0x4549;
+    if(raw.Length>(packed?131072:262144))return "Large photometric source. Verify externally.";
+    if(packed){
+      raw=UnpackWeb(raw);
+      if(raw==null)return "Unrecognized packed photometric cache. Verify externally.";
+    }
     var lines=raw.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
     var markers=lines.Select((v,i)=>new {line=v.Trim(),index=i}).Where(x=>x.line.StartsWith("TILT",StringComparison.OrdinalIgnoreCase)).ToList();
     if(markers.Count!=1||!markers[0].line.Replace(" ","").Equals("TILT=NONE",StringComparison.OrdinalIgnoreCase))
       return "Need a single TILT=NONE data set. Resolve optics before calculation.";
     var labels=lines.Take(markers[0].index).ToArray();
     string edition=labels.Length==0?"":labels[0].Trim().ToUpperInvariant();
-    if(edition!="IESNA:LM-63-2002"&&edition!="IESNA:LM-63-1995"&&edition!="IESNA91")edition="UNKNOWN";
+    if(!WebEdition(edition))edition="UNKNOWN";
     var terms=lines.Skip(markers[0].index+1).SelectMany(v=>v.Split(new[]{' ','\t',','},StringSplitOptions.RemoveEmptyEntries));
     string numbers=string.Join(" ",terms);
     if(numbers.Length<25||numbers.Length>130980||numbers.Any(c=>"0123456789 eE.-+".IndexOf(c)<0))

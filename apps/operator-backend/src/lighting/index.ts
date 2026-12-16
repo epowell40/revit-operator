@@ -64,6 +64,13 @@ export const lightingStudy={
 };
 
 export function guidance(request:string){
-  return /\b(?:illuminance|photometr(?:y|ics?)|lighting levels?|foot[ -]?candles?|lux|ies (?:file|web)s?|lighting (?:design|layout)|(?:lay out|design|check) (?:the )?(?:lights|lighting))\b/i.test(request)?
-    "Use lighting_grid for a direct horizontal screening only. Inspect light_types, light_instances and light_web with operator_survey_design. Pass available numerical web reads by ID. Before using calculated results, check schedule revisions, typical room loads, enlarged plans, repeated insertions and modes. Require matching optics, coordinate transform and task-plane targets with units, source and status. Report missing or provisional inputs. Separate direct estimates from a full lighting calculation.":"";
+  const optics=/\b(?:illuminance|photometr(?:y|ics?)|lighting levels?|foot[ -]?candles?|lux|ies (?:file|web)s?|lighting (?:design|layout)|(?:lay out|design|check) (?:the )?(?:lights|lighting))\b/i.test(request);
+  const aiming=/\b(?:photometric webs?|light sources?|luminaire aim|light distribution)\b/i.test(request) ||
+    (/\b(?:lights?|lighting|luminaires?|ceiling fixtures?|troffers?|downlights?)\b/i.test(request) &&
+     /\b(?:beam direction|aim(?:ed|ing)?|light (?:straight )?down|point(?:ing)? (?:up|down)|upside[ -]?down)\b/i.test(request));
+  if(!aiming&&!optics)return "";
+  const survey="Inspect light_types and light_instances by phase. When checking a model web, use light_web to read its actual distribution. Check other instances before editing a shared type.";
+  const aim="For aim or placement, verify the housing against its host and the light source in model coordinates. Check the source mesh or available perpendicular sections showing the web. A tilt value or insertion axis alone is inconclusive. Use existing evidence on read-only tasks.";
+  const study="Use lighting_grid only for direct horizontal screening. Pass available numerical web reads by ID. Confirm matching optics, transforms, task plane, units, repetition, modes, enlarged plans and schedule revisions. Flag provisional inputs and distinguish estimates from a full calculation.";
+  return [survey,aim,optics?study:""].filter(Boolean).join(" ");
 }

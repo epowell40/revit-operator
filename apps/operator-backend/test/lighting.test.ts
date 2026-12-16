@@ -81,3 +81,39 @@ test("numeric embedded tables stay unverified and belong to the selected fixture
     assert.throws(()=>webFromReads(src,shared));
   assert.throws(()=>webFromReads([p],{...shared,sources:[]}));
 });
+
+test("fixture aiming needs source and host evidence, independent of a lighting calculation",()=>{
+  for(const desktop of [true,false]){
+    for(const ask of ["Is the Revit light source aimed down?", "One of these troffers is upside down.", "Verify the downlight beam direction."]){
+      const hint=designStudyGuidance(ask,desktop);
+      assert.match(hint,/housing against its host/);
+      assert.match(hint,/mesh or available perpendicular sections/);
+      assert.match(hint,/existing evidence on read-only/);
+      assert.doesNotMatch(hint,/lighting_grid/);
+    }
+    assert.doesNotMatch(designStudyGuidance("Move the upside down room tag.",desktop),/light_web|housing against/);
+    assert.doesNotMatch(designStudyGuidance("Confirm beam direction on the framing plan.",desktop),/light_web|housing against/);
+    const check=designStudyGuidance("Check the photometrics for this room.",desktop);
+    assert.match(check,/lighting_grid/);
+    assert.match(check,/numerical web reads by ID/);
+    assert.match(check,/tilt value or insertion axis alone/);
+  }
+});
+
+test("a cache can be present and empty or hold two ASCII bytes per character",()=>{
+  const q={target_revit_year:"2024",source:0,level:3,phase:4,band_ft:[8,13]};
+  const inv=expandDesignSurvey({...q,step:"light_types"}).source;
+  assert.match(inv,/cacheParameterHasValue/);
+  assert.match(inv,/cacheCodeUnits/);
+  assert.match(inv,/cached\.AsString\(\)/);
+  const source=expandDesignSurvey({...q,step:"light_web",element_ids:[19]}).source;
+  assert.match(source,/origin=="cache".*0xDFDF.*0x4549/);
+  assert.match(source,/packed\?131072:262144/);
+  assert.match(source,/raw\[i\/2\]>>\(8\*\(i%2\)\)/);
+  assert.match(source,/b==0&&i==count-1/);
+  assert.match(source,/b<32\|\|b>126/);
+  assert.match(source,/end>0&&WebEdition/);
+  assert.ok(source.indexOf("raw=UnpackWeb(raw)")<source.indexOf("var markers=lines"));
+  assert.doesNotMatch(source,/System\.IO|File\.Read|Process\.Start/);
+  assert.match(expandDesignSurvey({...q,step:"light_web",element_ids:[19],web_field:"project"}).source,/string origin="project"/);
+});
