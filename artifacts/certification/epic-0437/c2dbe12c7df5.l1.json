@@ -15,7 +15,7 @@
   "inputs": [
     {
       "path": "apps/mcp-server/package-lock.json",
-      "sha256": "sha256:aeefe39e1e162365f3d88b82c54a9941742a058fec90af8765731e9a3e97d3cf"
+      "sha256": "sha256:112519ef3c403d747c2f8ebb4c2049f2036ce2bb1e0ccf322a27940c66984067"
     },
     {
       "path": "apps/mcp-server/package.json",
@@ -828,7 +828,7 @@
     },
     {
       "path": "apps/operator-backend/package-lock.json",
-      "sha256": "sha256:f60704f27439f5e34509f57f74d0a49a6ed829322a674128041292e90ea69b14"
+      "sha256": "sha256:1bf8e04190b6c025def9cfc31c7c0de317ba70de2aba9834471d445c07e4c330"
     },
     {
       "path": "apps/operator-backend/package.json",
@@ -14177,7 +14177,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:381879b5f8d841cc4415168ece5ea31f1cbdd157ca0d2113beeb1b7b6a1be54a",
+  "inputs_hash": "sha256:05deb1a4104e9ee38229dd0801a0b6da24739231abdbd068c4680be6899afcd8",
   "result": {
     "passed": true,
     "checks": [
