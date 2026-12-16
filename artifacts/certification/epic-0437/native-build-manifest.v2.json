@@ -1,8 +1,8 @@
 {
   "schema": "revit-operator.epic-0437-native-build-manifest.v2",
   "candidate_source_hash": "sha256:daec4b624b7a0ca07d67fe78bd4f56bf5e5277e7254dfcddf0acc31c344604cc",
-  "policy_hash": "sha256:db9de0d36914496b23e6f4ff3caef6b339c0c727378194601bf5693598f125f0",
-  "source_inputs_hash": "sha256:a7266251dacb67e41515ab893c6b6fa8a81617bebd30607d871fe3b79b438355",
+  "policy_hash": "sha256:27c6eb72e903cd7cade1c4696aaf8b1a2df11e34c7dc448526822d8ba69c826a",
+  "source_inputs_hash": "sha256:381879b5f8d841cc4415168ece5ea31f1cbdd157ca0d2113beeb1b7b6a1be54a",
   "source_inputs": [
     {
       "path": "apps/mcp-server/package-lock.json",
@@ -3412,7 +3412,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/survey.ts",
-      "sha256": "sha256:3b015b4320934b8ee64c5d7bef854d9ff2161ff22c7c97a1cc1caf35b01a3337"
+      "sha256": "sha256:b07458e9833d766d7d50547097b8586379291ffd00dcbe75bdc1ef423a22af99"
     },
     {
       "path": "apps/operator-backend/src/desktop_assignment_feedback.ts",
@@ -8896,7 +8896,7 @@
     },
     {
       "path": "apps/operator-backend/test/project_inventory.test.ts",
-      "sha256": "sha256:766f2975c954d72eb84a6ac55e4c7a9632464a8f37e9c0ff89f65eb4dfe683c2"
+      "sha256": "sha256:65a1740f03a57a4051adc9f34bf1c535ef0cc2f3b1d4c39eb0cd141ce0ae24db"
     },
     {
       "path": "apps/operator-backend/test/project_office.test.ts",
@@ -9896,7 +9896,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/AnnotationTransactionTests.cs",
-      "sha256": "sha256:f6f72ca860a6886b786aac128d63288e289aad387b785ada256b87fcf03db3b6"
+      "sha256": "sha256:efa4447f6f2d471dde95318caa517ff7bf7f424b6833920154b46b19cea9d1ac"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/BoundedNativeSequenceTests.cs",
@@ -13097,7 +13097,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/Handlers/TagElementsHandler.cs",
-      "sha256": "sha256:4be64c630e76a3290674d7e7795b190b63e4ba622d5427a06e88f7c155733673"
+      "sha256": "sha256:d23574bfc353c7161ff642fcaf1e72d81adca679a711ca48beeb98323a62e662"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/Handlers/TransactionActionRunner.cs",
@@ -14173,15 +14173,15 @@
   "binaries": {
     "common": {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/bin/Release/net48/RevitBridge.Common.dll",
-      "sha256": "sha256:a8378a0df6f871f0f91ec5132ded9b20d0fe4ab405904f964ebc6e5aa60d5ab6"
+      "sha256": "sha256:25175a2a35930b91035d6abcc2007461d7b80aa2309d642210665c62fd26f674"
     },
     "logic": {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/bin/Release/net48/RevitBridge.Logic.dll",
-      "sha256": "sha256:d2f8258d791d613be303dc3c6e907a6ff7086c372f22dfd9373380cabcfd6423"
+      "sha256": "sha256:8ef4fc5edfe95979706d86e8597f4d1a0efa61410ace4a56c5b23600f1f5c840"
     },
     "bridge": {
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:32432e553ec1d4218d7b517e1f430458e3012f89ef5ad6490e1423b3a37663e9"
+      "sha256": "sha256:0f46c6963a6f640550ac23a009b411f7778106b6865ee7cbec099dd91fc36975"
     }
   },
   "runtime_dependencies": [
@@ -14228,19 +14228,19 @@
     {
       "name": "RevitBridge.Common.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Common.dll",
-      "sha256": "sha256:a8378a0df6f871f0f91ec5132ded9b20d0fe4ab405904f964ebc6e5aa60d5ab6",
+      "sha256": "sha256:25175a2a35930b91035d6abcc2007461d7b80aa2309d642210665c62fd26f674",
       "host": null
     },
     {
       "name": "RevitBridge.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:32432e553ec1d4218d7b517e1f430458e3012f89ef5ad6490e1423b3a37663e9",
+      "sha256": "sha256:0f46c6963a6f640550ac23a009b411f7778106b6865ee7cbec099dd91fc36975",
       "host": null
     },
     {
       "name": "RevitBridge.Logic.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Logic.dll",
-      "sha256": "sha256:d2f8258d791d613be303dc3c6e907a6ff7086c372f22dfd9373380cabcfd6423",
+      "sha256": "sha256:8ef4fc5edfe95979706d86e8597f4d1a0efa61410ace4a56c5b23600f1f5c840",
       "host": null
     },
     {
@@ -14328,6 +14328,6 @@
       "host": null
     }
   ],
-  "runtime_dependencies_hash": "sha256:86c60fc668aec0bfd2a27b68054c77d5f5f4edec32ebf602c93bea6fd540c16d",
-  "built_at_utc": "2026-12-16T09:28:51.635Z"
+  "runtime_dependencies_hash": "sha256:23b7e3ab8cddc4520cf5540f05f020fcfceb73d1cb7505f51d452a2baa429412",
+  "built_at_utc": "2026-12-16T10:15:30.415Z"
 }

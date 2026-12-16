@@ -136,6 +136,8 @@ namespace RevitBridge.Logic.Handlers
             public string? TypeName { get; set; }
             public ElementId? TypeId { get; set; }
             public ElementId? FamilyId { get; set; }
+            public TagDonorOwnership? Donor { get; set; }
+            public ISet<long> ImportAdditions { get; set; } = new HashSet<long>();
             public string? GeneratedFamilyPath { get; set; }
             public string? Error { get; set; }
             public List<TagFamilyCandidate> SourceCandidates { get; set; } = new List<TagFamilyCandidate>();
@@ -188,17 +190,21 @@ namespace RevitBridge.Logic.Handlers
 
         private sealed class TagFamilyLoadOptions : IFamilyLoadOptions
         {
+            public bool Conflict { get; private set; }
+
             public bool OnFamilyFound(bool familyInUse, out bool overwriteParameterValues)
             {
                 overwriteParameterValues = false;
-                return true;
+                Conflict = true;
+                return false;
             }
 
             public bool OnSharedFamilyFound(Family sharedFamily, bool familyInUse, out FamilySource source, out bool overwriteParameterValues)
             {
-                source = FamilySource.Family;
+                source = FamilySource.Project;
                 overwriteParameterValues = false;
-                return true;
+                Conflict = true;
+                return false;
             }
         }
 
@@ -479,22 +485,21 @@ namespace RevitBridge.Logic.Handlers
                     }
                 }
 
-                if (tagIds.Count == 0 &&
-                    string.Equals(tagFamilyResolution?.Status, "imported", StringComparison.OrdinalIgnoreCase) &&
-                    (tagFamilyResolution?.FamilyId != null || tagFamilyResolution?.TypeId != null))
+                if (tagIds.Count == 0 && tagFamilyResolution?.Status == "imported")
                 {
-                    try
-                    {
-                        foreach (var deleted in doc.Delete(tagFamilyResolution.FamilyId ?? tagFamilyResolution.TypeId!))
-                            nativeCreated.Remove(ElementIdCompat.GetValue(deleted));
-                        tagFamilyResolution.Status = "import_rejected_no_geometry";
-                        tagFamilyResolution.Error = "The imported tag type produced no visible/measurable tag-head geometry and was removed.";
-                    }
-                    catch (Exception cleanupEx)
-                    {
-                        tagFamilyResolution.Status = "import_rejected_cleanup_failed";
-                        tagFamilyResolution.Error = cleanupEx.Message;
-                    }
+                    var donor = tagFamilyResolution.Donor;
+                    var family = tagFamilyResolution.FamilyId == null ? null : doc.GetElement(tagFamilyResolution.FamilyId) as Family;
+                    if (donor == null || family == null ||
+                        !donor.Matches(ElementIdCompat.GetValue(family.Id), family.UniqueId, tagFamilyResolution.ImportAdditions))
+                        throw new InvalidOperationException("Could not confirm ownership of the imported tag family. Cleanup refused.");
+
+                    // Let the native stage roll back any unowned cascade. The separate load receipt survives.
+                    var deleted = doc.Delete(family.Id).Select(ElementIdCompat.GetValue).ToList();
+                    if (!donor.OwnsDeletion(deleted, tagFamilyResolution.ImportAdditions, nativeCreated))
+                        throw new InvalidOperationException("Tag family cleanup would affect elements outside this import and placement.");
+                    foreach (var id in deleted) nativeCreated.Remove(id);
+                    tagFamilyResolution.Status = "import_rejected_no_geometry";
+                    tagFamilyResolution.Error = "The imported tag type produced no visible/measurable tag-head geometry and was removed.";
                 }
 
                 var payload = JsonSerializer.Deserialize<Dictionary<string, object?>>(JsonSerializer.Serialize(new
@@ -1649,6 +1654,9 @@ namespace RevitBridge.Logic.Handlers
                 };
             }
 
+            if (!dryRun && requestedTypeId != null)
+                throw new InvalidOperationException("Choose a loaded tag type or a donor import. A selected type cannot be replaced by a donor.");
+
             var sourcePathInput = (request.tagFamilySourceProjectPath ?? string.Empty).Trim();
             if (sourcePathInput.Length == 0)
             {
@@ -1761,6 +1769,10 @@ namespace RevitBridge.Logic.Handlers
                     };
                 }
 
+                if (new FilteredElementCollector(targetDoc).OfClass(typeof(FamilySymbol)).OfCategory(targetTagCategory)
+                    .Cast<FamilySymbol>().Any(symbol => string.Equals(symbol.FamilyName, familyName, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("A tag family already uses this name. Reuse a loaded tagTypeId or choose a distinct generatedTagFamilyName.");
+
                 familyDoc = sourceDoc.EditFamily(sourceSymbol.Family);
                 if (familyDoc == null) throw new InvalidOperationException("Could not edit the source tag family.");
                 var targetCategory = Category.GetCategory(familyDoc, targetTagCategory);
@@ -1773,24 +1785,31 @@ namespace RevitBridge.Logic.Handlers
                 }
                 var contentReceipt = SanitizeTagFamilyContent(familyDoc, contentProfile);
 
-                var outputDir = WorkspacePaths.EnsureDir("artifacts", "tag-families");
+                var outputDir = WorkspacePaths.EnsureDir("artifacts", "tag-families", Guid.NewGuid().ToString("N"));
                 var outputPath = Path.Combine(outputDir, familyName + ".rfa");
-                familyDoc.SaveAs(outputPath, new SaveAsOptions { OverwriteExistingFile = true, Compact = true });
+                familyDoc.SaveAs(outputPath, new SaveAsOptions { OverwriteExistingFile = false, Compact = true });
                 familyDoc.Close(false);
                 familyDoc = null;
 
                 Family? loadedFamily = null;
-                var existingFamilyIds = new HashSet<long>(new FilteredElementCollector(targetDoc).OfClass(typeof(Family))
-                    .ToElementIds().Select(ElementIdCompat.GetValue));
+                TagDonorOwnership? donor = null;
                 var loadResult = runNative(targetDoc, "Load Geometry-Aware Tag Family", created =>
                 {
-                    targetDoc.LoadFamily(outputPath, new TagFamilyLoadOptions(), out loadedFamily);
-                    if (loadedFamily == null) throw new InvalidOperationException("Revit did not return the imported tag family.");
-                    var id = ElementIdCompat.GetValue(loadedFamily.Id);
-                    if (!existingFamilyIds.Contains(id)) created.Add(id);
+                    var existingFamilyIds = new HashSet<long>(new FilteredElementCollector(targetDoc).OfClass(typeof(Family))
+                        .ToElementIds().Select(ElementIdCompat.GetValue));
+                    var options = new TagFamilyLoadOptions();
+                    var accepted = targetDoc.LoadFamily(outputPath, options, out loadedFamily);
+                    donor = new TagDonorOwnership(accepted, options.Conflict,
+                        loadedFamily == null ? (long?)null : ElementIdCompat.GetValue(loadedFamily.Id),
+                        loadedFamily?.UniqueId, existingFamilyIds);
+                    // Reject a mismatched category or a missing selected type while the load can still roll back.
+                    if (!loadedFamily!.GetFamilySymbolIds().Select(id => targetDoc.GetElement(id)).OfType<FamilySymbol>()
+                        .Any(x => x.Category != null && ElementIdCompat.GetValue(x.Category.Id) == (long)targetTagCategory
+                            && string.Equals(x.Name, sourceSymbol.Name, StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidOperationException("The imported tag family did not contain the selected type in the target category.");
+                    created.Add(donor.FamilyId);
                     return new Dictionary<string, object?>();
-                }, () => loadedFamily != null && existingFamilyIds.Contains(ElementIdCompat.GetValue(loadedFamily.Id))
-                    ? new[] { ElementIdCompat.GetValue(loadedFamily.Id) } : Array.Empty<long>(), NativeTransactionDisposition.Commit);
+                }, null, NativeTransactionDisposition.Commit);
                 if (!(loadResult["transaction"] is OperatorNativeTransactionReceipt loadedReceipt) || loadedReceipt.CommittedValue != true
                     || !loadResult.TryGetValue("success", out var loadedSuccess) || loadedSuccess is not true)
                     throw new InvalidOperationException(loadResult.TryGetValue("error", out var loadError) ? $"{loadError}" : "Tag family load did not reach a confirmed native commit.");
@@ -1802,15 +1821,14 @@ namespace RevitBridge.Logic.Handlers
                 var loadedSymbol = loadedSymbols.FirstOrDefault(x =>
                         x.Category != null &&
                         ElementIdCompat.GetValue(x.Category.Id) == (long)targetTagCategory &&
-                        string.Equals(x.Name ?? string.Empty, sourceSymbol.Name ?? string.Empty, StringComparison.OrdinalIgnoreCase))
-                    ?? loadedSymbols.FirstOrDefault(x =>
-                        x.Category != null && ElementIdCompat.GetValue(x.Category.Id) == (long)targetTagCategory)
-                    ?? loadedSymbols.FirstOrDefault();
+                        string.Equals(x.Name ?? string.Empty, sourceSymbol.Name ?? string.Empty, StringComparison.OrdinalIgnoreCase));
                 if (loadedSymbol == null) throw new InvalidOperationException("Imported tag family did not contain a usable type.");
                 var resolution = ResolutionFromSymbol("imported", targetTagCategory, loadedSymbol);
                 resolution.SourceTagCategory = sourceTagCategory.ToString();
                 resolution.SourceProjectPath = sourcePath;
                 resolution.GeneratedFamilyPath = outputPath;
+                resolution.Donor = donor;
+                resolution.ImportAdditions = new HashSet<long>(loadedReceipt.AddedElementIds);
                 resolution.SourceCandidates = sourceCandidates;
                 resolution.ContentProfile = contentProfile;
                 resolution.ContentSanitizationStatus = contentReceipt.Status;
@@ -2293,6 +2311,26 @@ namespace RevitBridge.Logic.Handlers
             return null;
         }
     }
+    internal sealed class TagDonorOwnership
+    {
+        internal long FamilyId { get; }
+        private readonly string uniqueId;
+
+        internal TagDonorOwnership(bool accepted, bool conflict, long? id, string? uid, ISet<long> existing)
+        {
+            if (!accepted || conflict || !id.HasValue || id.Value <= 0 || existing.Contains(id.Value) || string.IsNullOrWhiteSpace(uid))
+                throw new InvalidOperationException("A new tag family was not confirmed. Reuse a loaded tagTypeId or choose a distinct generatedTagFamilyName.");
+            FamilyId = id.Value;
+            uniqueId = uid!;
+        }
+
+        internal bool Matches(long id, string? uid, ISet<long> added) =>
+            id == FamilyId && string.Equals(uid, uniqueId, StringComparison.Ordinal) && added.Contains(id);
+
+        internal bool OwnsDeletion(IReadOnlyList<long> deleted, ISet<long> added, ISet<long> created) =>
+            added.Contains(FamilyId) && deleted.Contains(FamilyId) && deleted.All(id => added.Contains(id) || created.Contains(id));
+    }
+
     internal static class TagNativeStages
     {
         private static bool Settled(OperatorNativeTransactionReceipt receipt) =>

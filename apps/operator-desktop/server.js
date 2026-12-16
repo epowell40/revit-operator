@@ -11840,10 +11840,11 @@ async function reviewCurrentRevitWork(args, options = {}) {
     const originalTransient=transientRequest();
     // Resolve now, before either code-only or combined review captures its
     // request. Reuse this same authenticated publication for code custody.
-    canonicalReviewTaskContext(canonicalCodeSnapshot,owner());
+    const reviewMode=args?.review_mode;
+    canonicalReviewTaskContext(canonicalCodeSnapshot,owner(),reviewMode);
     reviewUserRequest=()=>{
       if(transientRequest()!==originalTransient)throw Error('review_task_context_user_direction_changed');
-      return canonicalReviewTaskContext(canonicalCodeSnapshot,owner());
+      return canonicalReviewTaskContext(canonicalCodeSnapshot,owner(),reviewMode);
     };
   }
   const codeHost={owner:()=>visualReviewOwner(owner()),assertControl,readContext,

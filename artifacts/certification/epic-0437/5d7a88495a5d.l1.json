@@ -3421,7 +3421,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/survey.ts",
-      "sha256": "sha256:3b015b4320934b8ee64c5d7bef854d9ff2161ff22c7c97a1cc1caf35b01a3337"
+      "sha256": "sha256:b07458e9833d766d7d50547097b8586379291ffd00dcbe75bdc1ef423a22af99"
     },
     {
       "path": "apps/operator-backend/src/desktop_assignment_feedback.ts",
@@ -8905,7 +8905,7 @@
     },
     {
       "path": "apps/operator-backend/test/project_inventory.test.ts",
-      "sha256": "sha256:766f2975c954d72eb84a6ac55e4c7a9632464a8f37e9c0ff89f65eb4dfe683c2"
+      "sha256": "sha256:65a1740f03a57a4051adc9f34bf1c535ef0cc2f3b1d4c39eb0cd141ce0ae24db"
     },
     {
       "path": "apps/operator-backend/test/project_office.test.ts",
@@ -9905,7 +9905,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/AnnotationTransactionTests.cs",
-      "sha256": "sha256:f6f72ca860a6886b786aac128d63288e289aad387b785ada256b87fcf03db3b6"
+      "sha256": "sha256:efa4447f6f2d471dde95318caa517ff7bf7f424b6833920154b46b19cea9d1ac"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/BoundedNativeSequenceTests.cs",
@@ -13106,7 +13106,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/Handlers/TagElementsHandler.cs",
-      "sha256": "sha256:4be64c630e76a3290674d7e7795b190b63e4ba622d5427a06e88f7c155733673"
+      "sha256": "sha256:d23574bfc353c7161ff642fcaf1e72d81adca679a711ca48beeb98323a62e662"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/Handlers/TransactionActionRunner.cs",
@@ -14177,7 +14177,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:a7266251dacb67e41515ab893c6b6fa8a81617bebd30607d871fe3b79b438355",
+  "inputs_hash": "sha256:381879b5f8d841cc4415168ece5ea31f1cbdd157ca0d2113beeb1b7b6a1be54a",
   "result": {
     "passed": true,
     "checks": [

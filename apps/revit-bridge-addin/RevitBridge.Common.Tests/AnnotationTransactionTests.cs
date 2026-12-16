@@ -311,7 +311,55 @@ namespace RevitBridge.Common.Tests
             Assert.DoesNotContain("new Transaction(targetDoc,", source!);
             Assert.Contains("nativeCreated.Add(ElementIdCompat.GetValue(tag.Id))", source!);
             Assert.Contains("TagNativeStages.RequireSettledPrefix(stages);", source!);
-            Assert.Contains("foreach (var deleted in doc.Delete(tagFamilyResolution.FamilyId ?? tagFamilyResolution.TypeId!))", source!);
+            Assert.Contains(@"WorkspacePaths.EnsureDir(""artifacts"", ""tag-families"", Guid.NewGuid().ToString(""N""))", source!);
+            Assert.Contains(@"var outputPath = Path.Combine(outputDir, familyName + "".rfa"");", source!);
+            Assert.Contains("familyDoc.SaveAs(outputPath, new SaveAsOptions { OverwriteExistingFile = false, Compact = true });", source!);
+            Assert.DoesNotContain("OverwriteExistingFile = true", source!);
+            Assert.Contains("targetDoc.LoadFamily(outputPath,", source!);
+            Assert.Contains("resolution.GeneratedFamilyPath = outputPath;", source!);
+            Assert.DoesNotContain("doc.Delete(tagFamilyResolution.FamilyId ??", source!);
+            Assert.DoesNotContain("source = FamilySource.Family;", source!);
+            Assert.Contains("source = FamilySource.Project;", source!);
+            Assert.Contains("var accepted = targetDoc.LoadFamily(outputPath, options, out loadedFamily);", source!);
+            Assert.Contains("new TagDonorOwnership(accepted, options.Conflict,", source!);
+            Assert.Contains("resolution.ImportAdditions = new HashSet<long>(loadedReceipt.AddedElementIds);", source!);
+            Assert.Contains("!donor.Matches(ElementIdCompat.GetValue(family.Id), family.UniqueId,", source!);
+            Assert.Contains("doc.Delete(family.Id).Select(ElementIdCompat.GetValue)", source!);
+            Assert.Contains("!donor.OwnsDeletion(deleted, tagFamilyResolution.ImportAdditions, nativeCreated)", source!);
+            Assert.Contains("The imported tag family did not contain the selected type in the target category.", source!);
+            Assert.DoesNotContain("?? loadedSymbols.FirstOrDefault", source!);
+            var start = source!.IndexOf("private sealed class TagFamilyLoadOptions", StringComparison.Ordinal);
+            var end = source.IndexOf("private delegate Dictionary", start, StringComparison.Ordinal);
+            var options = source.Substring(start, end - start).Replace("\r", "");
+            Assert.Equal(2, options.Split(new[] { "Conflict = true;\n                return false;" }, StringSplitOptions.None).Length - 1);
+        }
+
+        [Theory]
+        [InlineData(false, false, 25L, "new")]
+        [InlineData(true, true, 25L, "new")]
+        [InlineData(true, false, 24L, "old")]
+        [InlineData(true, false, -1L, "new")]
+        [InlineData(true, false, null, null)]
+        [InlineData(true, false, 25L, "")]
+        public void DonorCannotClaimAnExistingOrUnconfirmedFamily(bool accepted, bool conflict, long? id, string? uid)
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                new TagDonorOwnership(accepted, conflict, id, uid, new HashSet<long> { 24L }));
+        }
+
+        [Fact]
+        public void DonorCleanupRequiresTheSameNewFamilyAndAnEntirelyOwnedCascade()
+        {
+            var donor = new TagDonorOwnership(true, false, 25L, "new", new HashSet<long> { 24L });
+            var added = new HashSet<long> { 25L, 26L };
+            var created = new HashSet<long> { 27L };
+            Assert.True(donor.Matches(25L, "new", added));
+            Assert.False(donor.Matches(25L, "replaced", added));
+            Assert.False(donor.Matches(26L, "new", added));
+            Assert.False(donor.Matches(25L, "new", new HashSet<long>()));
+            Assert.True(donor.OwnsDeletion(new[] { 25L, 26L, 27L }, added, created));
+            Assert.False(donor.OwnsDeletion(new[] { 25L, 24L }, added, created));
+            Assert.False(donor.OwnsDeletion(new[] { 26L }, added, created));
         }
 
         private static Dictionary<string, object?> Historical()

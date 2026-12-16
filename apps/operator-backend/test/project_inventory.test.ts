@@ -138,6 +138,16 @@ test('unknown paper evidence remains explicit without defaults or inferred sheet
   const missing=f.join();assert.equal(missing.status,'consistent');assert.ok(missing.review.includes('missing-or-multiple-title-blocks'));
 });
 
+test("a sheet lookup uses the direct list and keeps inventory evidence distinct",()=>{
+  const hint=DESIGN_SURVEY_TOOL.description;
+  assert.match(hint,/revit_list_sheets.{0,140}exact true.{0,90}excludes placeholders/i);
+  assert.match(hint,/sheet_inventory.{0,85}including placeholders/i);
+  assert.match(hint,/Follow returned next/);
+  const q={target_revit_year:"2024",step:"sheet_inventory",section:"sheets"};
+  assert.throws(()=>expandDesignSurvey({...q,query:"EXAMPLE",exact:true}));
+  assert.throws(()=>expandDesignSurvey({...q,sheet_id:12}));
+});
+
 test("a sheet survey is strictly read-only for each section and supported year",()=>{
   const valid=new Ajv({strict:false}).compile(DESIGN_SURVEY_TOOL.inputSchema);
   for(const target_revit_year of sheetYears)for(const section of sheetSections){
