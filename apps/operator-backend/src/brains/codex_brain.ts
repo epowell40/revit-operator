@@ -5,7 +5,7 @@ import {DESKTOP_HELPER_RETURN_REASON,takeDesktopHelperReturnV1,desktopHelperRetu
 import type { ChatRequest, ChatResponse } from "../contracts.js";
 import { OPERATOR_BACKEND_CONTRACT_VERSION } from "../contracts.js";
 import { ensureWorkspaceLayout } from "../workspace.js";
-import { appendEvent, setCodexThreadId, hasCodexThreadStartedTurn } from "../memory/sqlite_store.js";
+import { appendEvent, assertCodexThreadMapping, hasCodexThreadStartedTurn } from "../memory/sqlite_store.js";
 import { recoverAssignmentVisualAttachments } from "../attachments/assignment_visual_recovery.js";
 import { recordProviderStartFailureDiagnostic } from "../assignments/chat_execution_failure_diagnostic.js";
 import { CodexAppServer, type CodexNotificationEnvelope } from "../codex/app_server.js";
@@ -51,10 +51,9 @@ import {
   reconcileTeammateReceiptWithAssistant,
   teammateLoopReceiptForLease
 } from "../teammate_loop_runtime.js";
-import { adaptDynamicToolCompletedItem, isMissingCodexThreadError } from "./codex_tool_observation.js";
+import { adaptDynamicToolCompletedItem } from "./codex_tool_observation.js";
 import { enforceAuthoritativeWebEvidence, getAuthoritativeWebEvidenceRequirement } from "./authoritative_web_evidence.js";
 import { FRESH_REVIT_EVIDENCE_FAILURE, getFreshRevitEvidenceRequirement } from "./revit_turn_evidence.js";
-import { resolveAgentModelSettings } from "../speed_config.js";
 import { conversationWorkProfile } from "./conversation_work_profile.js";
 import { codexTelemetryThreadKey, createCodexTurnModelTelemetry } from "./codex_turn_model_telemetry.js";
 import { assignmentModelReceiptObserver } from "../assignments/model_call_budget.js";
@@ -63,7 +62,7 @@ import {
   classifyAssignmentKernelExecutionFailureV2,
   settleAssignmentKernelExecutionFailureV2
 } from "../assignments/assignment_kernel_v2_execution_failure.js";
-import { getOrCreateCodexThread } from "./codex_thread_lifecycle.js";
+import { getOrCreateThreadId, isExactMissingThreadRejection } from "./codex_thread_lifecycle.js";
 import { withCodexConversationTurn } from "../codex/conversation_turn.js";
 import { awaitAssignmentQuiescence, cancelAssignmentInFlight, requestAssignmentTerminal } from "../assignments/settlement_barrier.js";
 import { settleAssignmentTurn } from "../assignments/turn_settlement.js";
@@ -112,6 +111,7 @@ export { getFreshRevitEvidenceRequirement, isSuccessfulFreshRevitEvidence } from
 import { registerActiveProviderTurn } from "../codex/active_turns.js";
 
 const clientsByProfile = new Map<string, CodexAppServer>();
+const clientStartsByProfile = new Map<string, Promise<CodexAppServer>>();
 const mcpRuntimesByWorkspace = workspaceMcpRuntimes;
 const lastPermissionSignatureBySession = new Map<string, string>();
 type ActiveCodexTurn = {
@@ -193,7 +193,25 @@ function clientCacheKey(workspaceRoot: string, profile: CodexThreadStartProfile)
 async function getClient(workspaceRoot: string, profile: CodexThreadStartProfile): Promise<CodexAppServer> {
   const cacheKey = clientCacheKey(workspaceRoot, profile);
   const existing = clientsByProfile.get(cacheKey);
-  if (existing) return existing;
+  if (existing?.hasInitializedTransport()) return existing;
+  if (existing) clientsByProfile.delete(cacheKey);
+
+  // Other sessions must await the same initialization and profile validation.
+  // Never reconnect or replay a pending turn/start from here.
+  const pending = clientStartsByProfile.get(cacheKey);
+  if (pending) return pending;
+  const starting = Promise.resolve().then(() => initializeProfileClient(workspaceRoot, profile));
+  clientStartsByProfile.set(cacheKey, starting);
+  try {
+    const client = await starting;
+    clientsByProfile.set(cacheKey, client);
+    return client;
+  } finally {
+    if (clientStartsByProfile.get(cacheKey) === starting) clientStartsByProfile.delete(cacheKey);
+  }
+}
+
+async function initializeProfileClient(workspaceRoot: string, profile: CodexThreadStartProfile): Promise<CodexAppServer> {
   const { codexHome, cwd } = getCodexProfilePaths(workspaceRoot, profile);
   const spawnEnv = buildCodexSpawnEnv(workspaceRoot);
   let mcpRuntime: CodexMcpToolRuntime | undefined;
@@ -209,30 +227,28 @@ async function getClient(workspaceRoot: string, profile: CodexThreadStartProfile
   client.setServerRequestHandler(async request => profile.certified
     ? await handleCertifiedCodexServerRequest(request)
     : await handleCodexServerRequest(mcpRuntime!, request));
-  clientsByProfile.set(cacheKey, client);
   try {
     await client.ensureStarted();
-    if (profile.certified) assertCertifiedMcpServerStatus(await client.request("mcpServerStatus/list", {
-      cursor: null,
-      limit: 100,
-      detail: "toolsAndAuthOnly",
-    }));
+    if (profile.certified) {
+      assertCertifiedMcpServerStatus(await client.request("mcpServerStatus/list", {
+        cursor: null,
+        limit: 100,
+        detail: "toolsAndAuthOnly",
+      }));
+    } else {
+      try {
+        await client.request("config/mcpServer/reload", undefined);
+      } catch (error) {
+        // Some versions lack this optional method. A detached transport is never usable.
+        if (!client.hasInitializedTransport()) throw error;
+      }
+    }
+    if (!client.hasInitializedTransport()) throw new Error("Codex transport closed during initialization.");
+    return client;
   } catch (error) {
-    if (clientsByProfile.get(cacheKey) === client) clientsByProfile.delete(cacheKey);
     client.stop();
     throw error;
   }
-
-  // Ensure MCP server config is reloaded at least once on startup.
-  if (!profile.certified) {
-    try {
-      await client.request("config/mcpServer/reload", undefined);
-    } catch {
-      // best effort; some codex versions may not expose this method
-    }
-  }
-
-  return client;
 }
 
 function isTransportClosedError(err: unknown): boolean {
@@ -264,31 +280,6 @@ export function getCodexAppServerCompatibility(): { version: ReturnType<CodexApp
   const profile = getCodexThreadStartProfileForTest({ session_id: "compatibility", context: {} });
   const receipt = clientsByProfile.get(clientCacheKey(getWorkspaceRoot(), profile))?.getCompatibilityReceipt();
   return receipt ? { version: receipt.version, initialized: receipt.initialize_response !== null } : null;
-}
-
-async function getOrCreateThreadId(
-  req: ChatRequest,
-  client: CodexAppServer,
-  workspaceRoot: string,
-  agent: ReturnType<typeof resolveAgentModelSettings>,
-  profile: CodexThreadStartProfile,
-  monitoringOnly = false
-): Promise<string> {
-  const profilePaths = getCodexProfilePaths(workspaceRoot, profile);
-  return getOrCreateCodexThread({
-    sessionId: req.session_id,
-    monitoringOnly,
-    client,
-    profile,
-    cwd: profilePaths.cwd,
-    settings: agent,
-    getDynamicTools: async () => {
-      if (profile.dynamicToolMode !== "revit_runtime") return [];
-      const runtime = mcpRuntimesByWorkspace.get(workspaceRoot);
-      if (!runtime) throw new Error("Revit Operator MCP runtime is not configured for this workspace.");
-      return [await runtime.getDynamicToolNamespace()];
-    }
-  });
 }
 
 export async function decideCodex(req: ChatRequest): Promise<ChatResponse> {
@@ -581,6 +572,19 @@ async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinRef
   // needs controller admission under the currently earned cumulative budget.
   const turnDeadlineMs = Date.parse(timeStartedAt) + turnTransportMaxWallMs;
   if (turnTimeLimits.maxWallMs === 0) {
+    // An existing hold denies new work. Recording a setup failure here can
+    // make Pause irreversible or change the outcome after reconciliation.
+    if (timeSnapshot && !timeSnapshot.terminal && (timeSnapshot.execution_control?.state === "paused"
+        || timeSnapshot.unresolved_unknown_operation_ids.length > 0
+        || timeSnapshot.outcome === "awaiting_user_input" || timeSnapshot.outcome === "awaiting_user_review")) {
+      const message = finalCodexAssignmentMessageV2(timeSnapshot, timeSnapshot.outcome === "awaiting_user_review"
+        ? "The saved work is waiting for review." : "I need an answer before I can continue this task.");
+      cb.onDone?.(message);
+      return { version: OPERATOR_BACKEND_CONTRACT_VERSION, assistant_message: message, actions: [],
+        provider_turn_usage: { schema: "revit-operator.provider-turn-usage/v1", session_id: req.session_id,
+          message_id: req.message_id, thread_id: null, turn_id: null, disposition: "not_started", raw_response_ids: [] },
+        assignment_snapshot_v2: timeSnapshot };
+    }
     return stopBeforeProvider(
       "The saved task is stopped or has no remaining execution time. Its edits and evidence are retained; no new provider work was started.",
       `assignment-time:${req.message_id}`, "request_validation"
@@ -730,7 +734,7 @@ async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinRef
       c = await getClient(workspaceRoot, threadProfile);
       threadId = await withTransportRetry(workspaceRoot, threadProfile, async activeClient => {
         c = activeClient;
-        return await getOrCreateThreadId(req, activeClient, workspaceRoot, agentSettings, threadProfile);
+        return await getOrCreateThreadId(req, activeClient, workspaceRoot, mcpRuntimesByWorkspace, agentSettings, threadProfile);
       });
     } catch (error) {
       mcpRuntime?.endBackendAuthLease(backendAuthLease);
@@ -770,28 +774,28 @@ async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinRef
         barrier_id: `provider-request:${req.message_id}`
       });
     }
+    // A broken transport cannot establish that turn/start was rejected.
+    const activeClient = c;
+    bindTurnNotificationSource(activeClient);
+    const providerInput = await inputForProviderThread(threadId);
+    const startInitial = async () => {
+      assertCodexThreadMapping(codexTelemetryThreadKey(threadProfile), threadId);
+      return await startCodexProviderTurnWhenActive({ signal: cb.abortSignal, binding: assignmentKernelV2?.binding,
+        readSnapshot: () => assignmentKernelV2 ? currentCodexAssignmentSnapshotV2(assignmentKernelV2.binding) : null }, () => activeClient.startBoundTurn({
+        threadId,
+        input: withCodexCapabilityHandoff(providerInput, threadId),
+        model: agentSettings.model,
+        effort: agentSettings.reasoning_effort
+      }, threadProfile));
+    };
     try {
-      start = await withTransportRetry(workspaceRoot, threadProfile, async activeClient => {
-        c = activeClient;
-        bindTurnNotificationSource(activeClient);
-        const providerInput = await inputForProviderThread(threadId);
-        return await startCodexProviderTurnWhenActive({ signal: cb.abortSignal, binding: assignmentKernelV2?.binding,
-          readSnapshot: () => assignmentKernelV2 ? currentCodexAssignmentSnapshotV2(assignmentKernelV2.binding) : null }, () => activeClient.startBoundTurn({
-          threadId,
-          input: withCodexCapabilityHandoff(providerInput, threadId),
-          model: agentSettings.model,
-          effort: agentSettings.reasoning_effort
-        }, threadProfile));
-      });
+      start = await startInitial();
     } catch (error) {
-      if (!isMissingCodexThreadError(error)) throw error;
-      setCodexThreadId(codexTelemetryThreadKey(threadProfile), "");
-      threadId = await withTransportRetry(workspaceRoot, threadProfile, async activeClient => {
-        c = activeClient;
-        return await getOrCreateThreadId(req, activeClient, workspaceRoot, agentSettings, threadProfile);
-      });
+      if (!isExactMissingThreadRejection(error, threadId)) throw error;
+      threadId = await getOrCreateThreadId(req, c, workspaceRoot, mcpRuntimesByWorkspace, agentSettings, threadProfile, false, threadId);
       bindTurnNotificationSource(c);
       const providerInput = await inputForProviderThread(threadId);
+      assertCodexThreadMapping(codexTelemetryThreadKey(threadProfile), threadId);
       start = await startCodexProviderTurnWhenActive({ signal: cb.abortSignal, binding: assignmentKernelV2?.binding,
         readSnapshot: () => assignmentKernelV2 ? currentCodexAssignmentSnapshotV2(assignmentKernelV2.binding) : null }, () => c.startBoundTurn({
         threadId,
@@ -1010,7 +1014,7 @@ async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinRef
       c = activeClient;
       bindTurnNotificationSource(activeClient);
       if (!activeClient.hasLoadedThread(threadId)) {
-        const resumedThreadId = await getOrCreateThreadId(req, activeClient, workspaceRoot, agentSettings, threadProfile, true);
+        const resumedThreadId = await getOrCreateThreadId(req, activeClient, workspaceRoot, mcpRuntimesByWorkspace, agentSettings, threadProfile, true);
         if (resumedThreadId !== threadId) throw new Error(`Codex active thread ${threadId} could not be resumed after reconnect.`);
       }
       return await activeClient.waitForTurnCompleted({

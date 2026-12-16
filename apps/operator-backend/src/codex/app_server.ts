@@ -34,6 +34,14 @@ export type CodexNotificationEnvelope = {
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
+/** Local process loss is distinct from a provider rejection, including when stderr contains old request errors. */
+export class CodexAppServerExitError extends Error {
+  constructor(code: number | null, signal: NodeJS.Signals | null, detail: string) {
+    super(`Codex app-server exited (code=${code ?? "null"} signal=${signal ?? "null"}).${detail ? ` stderr: ${detail}` : ""}`);
+    this.name = "CodexAppServerExitError";
+  }
+}
+
 export class CodexJsonRpcError extends Error {
   constructor(
     message: string,
@@ -198,6 +206,10 @@ export class CodexAppServer {
     this.serverRequestHandler = handler;
   }
 
+  hasInitializedTransport(): boolean {
+    return this.proc !== null && this.initializeResponse != null;
+  }
+
   getCompatibilityReceipt(): { version: CodexVersionCompatibility | null; initialize_response: unknown; stderr_tail: string | null } {
     return { version: this.versionCompatibility, initialize_response: this.initializeResponse, stderr_tail: this.stderrTail || null };
   }
@@ -291,9 +303,7 @@ export class CodexAppServer {
 
     proc.on("exit", (code, signal) => {
       if (this.proc !== proc) return;
-      const detail = this.stderrTail.trim();
-      const err = new Error(`Codex app-server exited (code=${code ?? "null"} signal=${signal ?? "null"}).${detail ? ` stderr: ${detail}` : ""}`);
-      this.detachTransport(err);
+      this.detachTransport(new CodexAppServerExitError(code, signal, this.stderrTail.trim()));
     });
     const transportError = (error: Error) => {
       if (this.proc !== proc) return;

@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {planStarterSheetSet, type StarterSheetSetInput} from './plan_starter_sheet_set.js';
+import {planStarterSheetSet, reviewPlanCrop, type StarterSheetSetInput} from './plan_starter_sheet_set.js';
 
 const budget = 23 * 1024; // Leave at least 1 KiB for the study envelope.
 const bytes = (value:unknown) => Buffer.byteLength(JSON.stringify(value),'utf8');
@@ -18,10 +18,14 @@ const footprint=z.union([
   z.strictObject({paperWidthIn:length,paperHeightIn:length}),
   z.strictObject({modelWidthFt:length,modelHeightFt:length,scale:id,extraWidthIn:offset,extraHeightIn:offset})
 ]);
+const cropCheck=z.strictObject({
+  requiredFt:z.strictObject({left:z.number(),bottom:z.number(),right:z.number(),top:z.number()}),
+  originFt:z.strictObject({x:z.number(),y:z.number()}).nullable()
+});
 const view=z.strictObject({
   id,kind:z.enum(['plan','drafting','legend','schedule','sheet-list','3d']),footprint:footprint.nullable(),
-  isTemplate:z.boolean().optional(),indexRows:z.array(z.strictObject(row)).max(96).optional()
-});
+  cropCheck:cropCheck.optional(),isTemplate:z.boolean().optional(),indexRows:z.array(z.strictObject(row)).max(96).optional()
+}).refine(v=>typeof reviewPlanCrop(v)!=='string',{message:'Use a valid cropCheck only on a plan with a scaled model footprint.'});
 const placement=z.strictObject({
   viewId:id,elementId:id.optional(),centerIn:z.strictObject({x:z.number(),y:z.number()})
 });
@@ -45,7 +49,7 @@ const input=z.strictObject({
 
 type StudyItem=z.infer<typeof input>;
 export const projectSheetsStudy={
-  note:'Host inventory only: use method and readOperationIds with five to eight current unfiltered sheet_inventory reads from the same active project revision. Include every page of all five sections, each in offset order. Keep larger hosts as partial observations. For a separate preliminary paper-fit calculation, use items with supplied facts only. One complete scope within 23 KiB. Use exact document keys, revisions, template references, title block type, explicit orientation and a usable rectangle in paper inches from lower left. Use null for an unknown title block, orientation or footprint. Give plan dimensions in feet, the scale denominator and total extra annotation width and height in paper inches, or supply a measured paper footprint. A sheet-list view is the index. No authority, native placement, export or issue. Independently check the visible page and actual schedule anchor.',
+  note:'Host inventory only: use method and readOperationIds with five to eight current unfiltered sheet_inventory reads from the same active project revision. Include every page of all five sections, each in offset order. Keep larger hosts as partial observations. For a separate preliminary paper-fit calculation, use items with supplied facts only. One complete scope within 23 KiB. Use exact document keys, revisions, template references, title block type, explicit orientation and a usable rectangle in paper inches from lower left. Use null for an unknown title block, orientation or footprint. Give plan dimensions in feet, the scale denominator and total extra annotation width and height in paper inches, or supply a measured paper footprint. For requested plans with a model footprint, optional cropCheck uses requiredFt including clearances and the crop lower-left originFt in the same model-foot axes. Use null for unknown origin. No axis rotation is inferred. Paper fit alone cannot confirm coverage. A sheet-list view is the index. No authority, native placement, export or issue. Independently check the visible page and actual schedule anchor.',
   input,
   single:true as const,
   calculate(raw: StudyItem){
@@ -58,6 +62,10 @@ export const projectSheetsStudy={
       preliminary:true,authority:'none',publicationAllowed:false,
       status:plan.status==='planned'?'candidate':plan.status==='unchanged'?'matches-supplied-layout':'blocked',
       blockers:plan.blockers,
+      ...(plan.verification.cropChecks ? {
+        paperFit:plan.verification.paperFit,cropChecks:plan.verification.cropChecks,
+        cropBasis:'Supplied model feet only. Span slack is width, height. Edge slack is left, bottom, right, top or null if unlocated. Negative values clip. Confirm actual axes, origin, contents and visibility.'
+      } : {}),
       pages:plan.status==='blocked'?[]:plan.publication.pages.map((sheet,i)=>{
         const desired=item.sheets[i];
         return {...sheet,key:desired.key,purpose:desired.purpose,

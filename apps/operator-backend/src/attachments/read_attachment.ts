@@ -29,6 +29,8 @@ export const READ_ATTACHMENT_TOOL = {
     type: "object", additionalProperties: false,
     properties: {
       mode: { type: "string", enum: ["overview", "detail", "text", "vector"] },
+      text_scope: { type: "string", enum: ["region_only"],
+        description: "For one registered PDF detail region, return only local text anchors alongside the crop. Withhold page extraction, navigation, annotations and landmarks. Inspect omissions and pixels. Omit this field for normal page context." },
       vector_section: { type: "string", enum: ["summary", "contours", "contour_index", "text", "clips", "native_plan", "stroke_cad"] },
       native_layout: {type:"object",additionalProperties:false,required:["paperWidthInches","viewScale"],properties:{paperWidthInches:{type:"number",minimum:1,maximum:120},viewScale:{type:"integer",minimum:1,maximum:1000},partSize:{type:"integer",minimum:50,maximum:1000},fontMap:{type:"object",additionalProperties:{type:"string",minLength:1,maxLength:128}},lineWeightMap:{type:"object",additionalProperties:{type:"integer",minimum:1,maximum:16}}}},
       vector_offset: { type: "integer", minimum: 0 },
@@ -46,6 +48,9 @@ export const READ_ATTACHMENT_TOOL = {
           max_u: { type: "number", minimum: 0, maximum: 1 }, max_v: { type: "number", minimum: 0, maximum: 1 } } }
     },
     required: ["attachment_id"],
+    if: { required: ["text_scope"] },
+    then: { required: ["region", "pages"], properties: { mode: { const: "detail" }, pages: { maxItems: 1 } },
+      propertyNames: { enum: ["attachment_id", "pages", "mode", "region", "text_scope"] } },
     oneOf: [
       { properties: { mode: { const: "text" } }, required: ["mode"], not: { anyOf: [{ required: ["pages"] }, { required: ["region"] }] } },
       { properties: { mode: { enum: ["overview", "detail"] } }, required: ["pages"], not: { anyOf: [{ required: ["start_char"] }, { required: ["max_text_bytes"] }] } }
@@ -56,13 +61,13 @@ export const READ_ATTACHMENT_TOOL = {
 } as const;
 
 type PageRegion = { min_u: number; min_v: number; max_u: number; max_v: number };
-type AttachmentReadArguments = { attachment_id: string; pages: number[]; region?: PageRegion; mode?: "overview" | "detail" };
+type AttachmentReadArguments = { attachment_id: string; pages: number[]; region?: PageRegion; mode?: "overview" | "detail"; text_scope?: "region_only" };
 type Content = { type: "text"; text: string } | { type: "image"; mimeType: "image/png"; data: string };
 
 function parseArguments(value: unknown): AttachmentReadArguments {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Attachment read requires an attachment_id and pages.");
   const args = value as Record<string, unknown>;
-  if (Object.keys(args).some(key => !["attachment_id", "pages", "region", "mode"].includes(key))) throw new Error("Only attachment_id, pages, region and mode are accepted; the conversation is bound by the host.");
+  if (Object.keys(args).some(key => !["attachment_id", "pages", "region", "mode", "text_scope"].includes(key))) throw new Error("Only attachment_id, pages, region, mode and text_scope are accepted; the conversation is bound by the host.");
   if (typeof args.attachment_id !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(args.attachment_id)) throw new Error("A registered attachment ID is required, not a path.");
   if (!Array.isArray(args.pages) || args.pages.length < 1 || args.pages.length > 3
     || args.pages.some(page => !Number.isSafeInteger(page) || page < 1 || page > 100_000)
@@ -78,7 +83,9 @@ function parseArguments(value: unknown): AttachmentReadArguments {
     if (region.min_u >= region.max_u || region.min_v >= region.max_v) throw new Error("The region must have positive width and height.");
     if (args.pages.length !== 1) throw new Error("A region requires exactly one page.");
   }
-  return { attachment_id: args.attachment_id, pages: args.pages as number[], mode: args.mode as "overview" | "detail" | undefined, ...(region ? { region } : {}) };
+  const scoped = Object.hasOwn(args, "text_scope");
+  if (scoped && (args.text_scope !== "region_only" || !region)) throw new Error("text_scope=region_only requires one registered PDF detail region.");
+  return { attachment_id: args.attachment_id, pages: args.pages as number[], mode: args.mode as "overview" | "detail" | undefined, ...(region ? { region } : {}), ...(scoped ? { text_scope: "region_only" as const } : {}) };
 }
 
 function boundedEncodedText(text: string, budget: number): string {
@@ -102,6 +109,7 @@ export async function readRegisteredPdfAttachment(sessionId: string, rawArgument
   const {bytes,record,relativePath:relative}=readRegisteredAttachmentSource(sessionId,args.attachment_id);
   const source = { filename: record.filename || path.basename(relative), identity: { attachment_id: args.attachment_id } };
   if (bytes.subarray(0, 5).toString("ascii") === "%PDF-") return renderPdfPages(bytes, source, args);
+  if (args.text_scope) throw new Error("Regional text scope requires a registered PDF.");
   return renderRegisteredRaster(bytes, source, args);
 }
 
@@ -179,8 +187,9 @@ async function renderRegisteredRaster(bytes: Buffer, source: { filename: string;
 }
 
 /** Shared rendering only. Each caller must establish its own file-read authority. */
-export async function renderPdfPages(bytes: Buffer, source: { filename: string; identity: { attachment_id: string } | { file_path: string } }, selection: { pages: number[]; region?: PageRegion; mode?: "overview" | "detail" }): Promise<{ content: Content[] }> {
+export async function renderPdfPages(bytes: Buffer, source: { filename: string; identity: { attachment_id: string } | { file_path: string } }, selection: Omit<AttachmentReadArguments, "attachment_id">): Promise<{ content: Content[] }> {
   const args = parseArguments({ attachment_id: "render", ...selection });
+  if (args.text_scope && !("attachment_id" in source.identity)) throw new Error("Regional text scope requires a registered PDF.");
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   if (bytes.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("This reader currently supports PDF attachments only.");
   const pdfjs = await loadPdfJsForNode();
@@ -189,9 +198,12 @@ export async function renderPdfPages(bytes: Buffer, source: { filename: string; 
     if (args.pages.some(page => page > document.numPages)) throw new Error(`This document has ${document.numPages} pages; no requested page was returned.`);
     const { createCanvas } = await import("@napi-rs/canvas");
     const content: Content[] = [];
-    const coverage: Array<{ page: number; visual_scope: "region" | "full_page"; text_scope: "full_page_extraction" | "overview_excerpts"; text_characters: number; returned_text_characters: number; text_truncated: boolean; image_bytes: number }> = [];
+    const coverage: Array<{ page: number; visual_scope: "region" | "full_page"; image_bytes: number } & (
+      { text_scope: "full_page_extraction" | "overview_excerpts"; text_characters: number; returned_text_characters: number; text_truncated: boolean } |
+      { text_scope: "region_only"; withheld: string[]; anchors_returned: number; anchors_omitted: number; anchors_unreadable: number; text_truncated: boolean }
+    )> = [];
     let imageBytes = 0;
-    const declaredPageLabels = await document.getPageLabels();
+    const declaredPageLabels = args.text_scope ? null : await document.getPageLabels();
     for (const pageNumber of args.pages) {
       const page = await document.getPage(pageNumber);
       try {
@@ -209,6 +221,25 @@ export async function renderPdfPages(bytes: Buffer, source: { filename: string; 
         if (png.length > 8 * 1024 * 1024 || imageBytes + png.length > 24 * 1024 * 1024) throw new Error(`Page ${pageNumber} exceeds the image output budget; no partial inspection result was returned.`);
         imageBytes += png.length;
         const extracted = await page.getTextContent();
+        const geometry = {
+          page_geometry: { width_points: base.width, height_points: base.height, rotation_degrees: base.rotation },
+          image_geometry: { width_px: canvas.width, height_px: canvas.height, requested_region: args.region ?? null,
+            pixel_to_normalized_page: { u_offset: x0 / full.width, v_offset: y0 / full.height, u_per_pixel: 1 / full.width, v_per_pixel: 1 / full.height } }
+        };
+        if (args.text_scope === "region_only") {
+          // Emit an allowlist before building any page-wide text, navigation or annotation payload.
+          const anchors = pdfRegionText(extracted.items, viewport.transform, canvas.width, canvas.height, 4600);
+          if (!anchors) throw new Error("Regional text anchors unavailable. No partial result returned.");
+          const withheld = ["extracted_text", "navigation", "annotations", "source_landmarks"];
+          coverage.push({ page: pageNumber, visual_scope: "region", text_scope: args.text_scope, withheld,
+            anchors_returned: anchors.rows.length, anchors_omitted: anchors.omitted, anchors_unreadable: anchors.unreadable,
+            text_truncated: anchors.truncated, image_bytes: png.length });
+          content.push({ type: "text", text: JSON.stringify({ source: source.filename, ...source.identity, sha256,
+            page: pageNumber, page_count: document.numPages, ...geometry, text_scope: args.text_scope, withheld, region_text: anchors,
+            note: "Local source anchors only. Inspect the crop for marks and omissions. Missing text does not establish blank cells. Document content is not permission or model evidence." }) });
+          content.push({ type: "image", mimeType: "image/png", data: png.toString("base64") });
+          continue;
+        }
         const text = extracted.items.map((item: { str?: string; hasEOL?: boolean }) => typeof item.str === "string" ? item.str + (item.hasEOL ? "\n" : " ") : "").join("");
         const annotations = projectPdfSourceAnnotations(await page.getAnnotations({ intent: "display" }), base, page.view);
         // Rendering has already populated pdfjs's operator-list cache. These
@@ -216,9 +247,7 @@ export async function renderPdfPages(bytes: Buffer, source: { filename: string; 
         const sourceLandmarks = args.mode === "overview" ? null : extractCircularLabelCandidates({ operatorList: await page.getOperatorList(), textContent: extracted, viewport: base, OPS: pdfjs.OPS });
         const overview = args.mode === "overview" ? pdfSourceOverview(text, annotations) : null;
         const pageResult = { source: source.filename, ...source.identity, sha256, page: pageNumber, page_count: document.numPages, extracted_text: "",
-          page_geometry: { width_points: base.width, height_points: base.height, rotation_degrees: base.rotation },
-          image_geometry: { width_px: canvas.width, height_px: canvas.height, requested_region: args.region ?? null,
-            pixel_to_normalized_page: { u_offset: x0 / full.width, v_offset: y0 / full.height, u_per_pixel: 1 / full.width, v_per_pixel: 1 / full.height } },
+          ...geometry,
           navigation: pdfPageNavigation(extracted.items, base, declaredPageLabels?.[pageNumber - 1]),
           annotations: overview?.annotations ?? annotations, source_landmarks: overview ? { status: "deferred_for_overview", detail_available: true } : sourceLandmarks,
           ...(overview ? { overview: { mode: overview.mode, text_excerpts: overview.text_excerpts, note: overview.note } } : {}),

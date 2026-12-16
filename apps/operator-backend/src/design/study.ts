@@ -5,6 +5,8 @@ import { fixtureScheduleStudy } from "../distribution/fixture_schedule.js";
 import { distributionGuidance, registerGuidance } from "../distribution/guidance.js";
 import { projectRegisterStudy } from "../project/project_register.js";
 import { officeStudy } from "../project/office_study.js";
+import { ceilingGridStudy } from "../project/ceiling_grid.js";
+import { wallPairStudy } from "../project/shared_wall.js";
 import { projectSheetsStudy } from "../project/project_sheets.js";
 import { projectSequenceStudy } from "../project/sequence.js";
 import { projectGuidance, coordinatedLayoutGuidance } from "../project/guidance.js";
@@ -31,7 +33,7 @@ const maxFields = 64;
 const methods = {
   project_register:projectRegisterStudy, fixture_schedule:fixtureScheduleStudy,
   water_fixtures:fixtureStudy, water_layout:waterLayout,
-  office_concept:officeStudy, project_intake:projectIntakeStudy, project_sheets:projectSheetsStudy, project_sequence:projectSequenceStudy, ...call, ...data, ...zones, air_layout:airLayoutStudy, air_runout:runoutStudy, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
+  ceiling_grid:ceilingGridStudy, shared_wall:wallPairStudy, office_concept:officeStudy, project_intake:projectIntakeStudy, project_sheets:projectSheetsStudy, project_sequence:projectSequenceStudy, ...call, ...data, ...zones, air_layout:airLayoutStudy, air_runout:runoutStudy, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
 type Method = keyof typeof methods;
 type Row = Record<string, unknown>;
 
@@ -39,7 +41,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary project sources and levels (project_intake), plotted sheet registers (project_register), plumbing tags and schedule evidence (fixture_schedule), linked fixtures and host markers (water_fixtures), cold-water floor trees (water_layout), page fit and drawing order (project_sheets), milestone dependencies (project_sequence), dry office reservations (office_concept), nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), air-device layout (air_layout), low-pressure round branches and necks (air_runout), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. For air_layout send one air_context, optional matching ceiling_context, then optional complete host air_catalog pages in readOperationIds. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary project sources and levels (project_intake), plotted sheet registers (project_register), plumbing tags and schedule evidence (fixture_schedule), linked fixtures and host markers (water_fixtures), cold-water floor trees (water_layout), page fit and drawing order (project_sheets), milestone dependencies (project_sequence), dry office proposals (office_concept), whole-tile extents and coordination (ceiling_grid), opposing boxes (shared_wall), nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), air-device layout (air_layout), low-pressure round branches and necks (air_runout), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. For air_layout send one air_context, optional matching ceiling_context, then optional complete host air_catalog pages in readOperationIds. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No file access, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -139,6 +141,8 @@ const bound = {
   fixture_schedule:bindStudy(fixtureScheduleStudy),
   water_fixtures:bindStudy(fixtureStudy),
   water_layout:bindStudy(waterLayout),
+  ceiling_grid:bindStudy(ceilingGridStudy),
+  shared_wall:bindStudy(wallPairStudy),
   office_concept:bindStudy(officeStudy),
   project_intake:bindStudy(projectIntakeStudy),
   project_sheets:bindStudy(projectSheetsStudy),

@@ -17,7 +17,9 @@ function run(p:ReturnType<typeof plan>){
 function report(p:ReturnType<typeof plan>,key:string) {
   const r=run(p).rows.find(v=>v.key===key)!;
   assert.ok(r.basis,key);
-  p.tasks.find(t=>t.key===key)!.evidence={basis:r.basis,output:key+"-result-1",checkedAgainst:key+"-comparison-1"};
+  const task=p.tasks.find(t=>t.key===key)!;
+  task.evidence={basis:r.basis,output:key+"-result-1",checkedAgainst:key+"-comparison-1"};
+  if(task.kind==="decision"||task.kind==="release")task.evidence.disposition="cleared";
 }
 test("project setup methods are reachable, bounded and request scoped",()=>{
   for(const method of ["project_intake","project_sheets","project_sequence"]){
@@ -88,6 +90,44 @@ test("reread only affected work and keep original revision and independent compa
   assert.deepEqual(byId("survey").missing,["arc"]);
   p.job="different";
   assert.equal(byId("brief").state,"stale");
+});
+test("recorded deferrals and ambiguous human decisions cannot release dependent work",()=>{
+  const p=plan();
+  for(const key of ["brief","survey","owner"])report(p,key);
+  const decision=p.tasks.find(t=>t.key==="owner")!.evidence!;
+  const owner=()=>run(p).rows.find(r=>r.key==="owner")!;
+  const initial=run(p);
+  delete decision.disposition;
+  assert.equal(owner().state,"human");
+  assert.equal(run(p).nextModelReview,null);
+  decision.disposition="deferred";
+  assert.equal(owner().held,true);
+  assert.equal(run(p).nextModelReview,null);
+  assert.deepEqual(run(p).parallel,["notes"]);
+  assert.equal(run(p).authorization,"none");
+  decision.disposition="cleared";
+  assert.deepEqual(run(p),initial);
+  p.tasks[0].evidence!.disposition="cleared";
+  assert.throws(()=>run(p),/disposition/);
+  delete p.tasks[0].evidence!.disposition;
+  report(p,"layout");report(p,"print");report(p,"issue");
+  p.tasks.at(-1)!.evidence!.disposition="deferred";
+  assert.equal(run(p).rows.at(-1)!.state,"human");
+  assert.equal(run(p).publicationAllowed,false);
+  decision.disposition="deferred";
+  assert.deepEqual(run(p).rows.slice(-3).map(r=>r.state),["waiting","waiting","waiting"]);
+  assert.equal(run(p).nextModelReview,null);
+});
+test("same digest with another casing or SHA-256 prefix remains one artifact",()=>{
+  const p=plan();report(p,"survey");
+  const proof=p.tasks[0].evidence!;
+  proof.output="aB".repeat(32);
+  for(const spelling of ["ab".repeat(32),"sha256:"+"Ab".repeat(32)]){
+    proof.checkedAgainst=spelling;
+    assert.notEqual(run(p).rows[0].state,"reported");
+  }
+  proof.output="Record";proof.checkedAgainst="record";
+  assert.equal(run(p).rows[0].state,"reported");
 });
 test("no ambiguous references, circular work, fabricated approval fields or self-check credit",()=>{
   const p=plan();

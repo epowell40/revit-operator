@@ -10,7 +10,9 @@ const refs = z.array(key).max(12);
 const task = z.strictObject({
   key, lane:key, kind:z.enum(["read","draft","model","decision","release"]),
   deliverable:revision, sources:refs, after:refs,
-  evidence:z.strictObject({ basis:stamp, output:revision, checkedAgainst:revision }).optional(),
+  evidence:z.strictObject({ basis:stamp, output:revision, checkedAgainst:revision,
+    disposition:z.enum(["deferred","cleared"]).optional()
+  }).optional(),
   effect:z.enum(["pending","unknown"]).optional()
 });
 const input = z.strictObject({
@@ -24,8 +26,16 @@ const input = z.strictObject({
 type Package = z.infer<typeof input>;
 type Task = Package["tasks"][number];
 type State = "needs_source"|"waiting"|"reported"|"stale"|"review_effect"|"human"|"candidate";
-type Entry = { key:string; state:State; basis:string|null; missing?:string[]; waitingFor?:string[] };
+type Entry = { key:string; state:State; basis:string|null; held?:true; missing?:string[]; waitingFor?:string[] };
 const hash=(x:unknown)=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
+
+// A raw digest and the same digest in another case or with a SHA-256
+// prefix identify one artifact. Leave ordinary opaque IDs case-sensitive.
+function separate(a:string,b:string) {
+  const digest=/^(?:sha256:)?([0-9a-f]{64})$/i;
+  const first=digest.exec(a)?.[1];
+  return first ? first.toLowerCase()!==digest.exec(b)?.[1].toLowerCase() : a!==b;
+}
 
 function distinct(keys:string[],where:string) {
   if(new Set(keys.map(k=>k.toLowerCase())).size!==keys.length) throw Error("Duplicate key or case alias in "+where);
@@ -58,15 +68,22 @@ function sequence(p:Package) {
       const row=visit(parent);
       if(row.state!=="reported") waitingFor.push(k);
       // Recheck all dependents when input, result or review changes.
-      return [k,row.basis,parent.evidence?.output,parent.evidence?.checkedAgainst] as const;
+      const ids=[k,row.basis,parent.evidence?.output,parent.evidence?.checkedAgainst];
+      if(parent.evidence?.disposition)ids.push(parent.evidence.disposition);
+      return ids;
     });
     const basis=missing.length||waitingFor.length?null:
       hash(["project-sequence-v1",p.job,p.scope,t.key,t.lane,t.kind,t.deliverable,facts,parents]);
-    const same=t.evidence?.basis===basis && t.evidence.output!==t.evidence.checkedAgainst;
     const human=t.kind==="decision"||t.kind==="release";
+    const disposition=t.evidence?.disposition;
+    if(disposition&&!human)throw Error("A disposition applies only to a human decision or release");
+    // Proof that a decision was recorded does not tell us which way it went.
+    // Missing or deferred dispositions never advance their successors.
+    const same=t.evidence?.basis===basis && separate(t.evidence.output,t.evidence.checkedAgainst) &&
+      (!human||disposition==="cleared");
     const state:State=t.effect?"review_effect":missing.length?"needs_source":waitingFor.length?"waiting":
        same?"reported":human?"human":t.evidence?"stale":"candidate";
-    const row:Entry={key:t.key,state,basis,...(missing.length?{missing}:{}),...(waitingFor.length?{waitingFor}:{})};
+    const row:Entry={key:t.key,state,basis,...(disposition==="deferred"?{held:true as const}:{}),...(missing.length?{missing}:{}),...(waitingFor.length?{waitingFor}:{})};
     result.set(t.key,row);
     pending.delete(t.key);
     return row;
@@ -97,5 +114,5 @@ function sequence(p:Package) {
 
 export const projectSequenceStudy={
   input,calculate:sequence,single:true,
-  note:"Rehearse one milestone on supplied facts only. Use stable short keys. Include sources with revision=null for missing inputs. State direct sources and predecessor task keys. Keep a stable job and scope. Use distinct lane names for independent desk work. For a prior result give its original basis digest plus separate output and check identifiers. Do not invent evidence or replace an old digest. An edit with unclear outcome needs effect=unknown. A reported result carries no authority. Decisions and release remain human. Input order sets priority among peers."
+  note:"Rehearse one milestone on supplied facts only. Use stable short keys. Include sources with revision=null for missing inputs. State direct sources and predecessor task keys. Keep a stable job and scope. Use distinct lane names for independent desk work. For a prior result give its original basis digest plus separate output and check identifiers. Decision and release evidence also needs a reported disposition (deferred or cleared). Keep missing or ambiguous decisions open. Never invent a disposition, evidence or a replacement digest. An edit with unclear outcome needs effect=unknown. A reported result carries no authority. Decisions and release remain human. Input order sets priority among peers."
 };

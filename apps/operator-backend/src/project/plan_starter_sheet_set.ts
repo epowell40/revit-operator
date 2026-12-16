@@ -19,10 +19,24 @@ export type ViewFootprint =
       /** Explicit total paper allowance for annotation and crop overhang. */
       extraWidthIn: number; extraHeightIn: number };
 export interface SheetRow { number: string; name: string }
+/** Both inputs share the actual crop axes and model-foot datum. Include required
+ * clearances in requiredFt. No rotation, positioning or crop changes are inferred. */
+export interface PlanCropCheck {
+  requiredFt: { left: number; bottom: number; right: number; top: number };
+  originFt: { x: number; y: number } | null;
+}
+export interface PlanCropReview {
+  viewId: number;
+  status: 'span-too-small' | 'origin-unresolved' | 'offset-clipped' | 'contains-required';
+  spanSlackFt: [number, number];
+  /** Left, bottom, right, top. Negative is outside. Null means no observed origin. */
+  edgeSlackFt: [number, number, number, number] | null;
+}
 export interface ViewRecord {
   id: number;
   kind: 'plan' | 'drafting' | 'legend' | 'schedule' | 'sheet-list' | '3d';
   footprint: ViewFootprint | null;
+  cropCheck?: PlanCropCheck;
   isTemplate?: boolean;
   /** Optional native listing rows for later comparison, never inferred from names. */
   indexRows?: readonly SheetRow[];
@@ -96,6 +110,8 @@ export interface StarterSheetSetPlan {
   verification: {
     required: string[];
     indexes: { viewId: number; observedOrder: 'unknown' | 'different' | 'matches' }[];
+    cropChecks?: PlanCropReview[];
+    paperFit?: 'fits-supplied-boxes' | 'not-established';
   };
   publication: {
     allowed: false;
@@ -143,6 +159,43 @@ function sizeOf(v: ViewRecord): Size | undefined {
   if (positive(width) && positive(height)) return { width, height, scale: f.scale };
 }
 
+const exactFields = (v: unknown, keys: string[]) => !!v && typeof v==='object' && !Array.isArray(v) &&
+  Object.keys(v).length===keys.length && keys.every(k=>Object.hasOwn(v,k));
+
+// Remove machine round-off at coincident boundaries. No model clearance
+// allowance or reliability tolerance is assumed.
+function cropSlack(a: number, b: number) {
+  const limit=Math.min(1e-10,4*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b)));
+  return Math.abs(a-b)<=limit ? 0 : a-b;
+}
+
+/** A string is an invalid input. A valid check can still block the layout. */
+export function reviewPlanCrop(v: ViewRecord): PlanCropReview | string | undefined {
+  if ('modelWidthFt' in v || 'modelHeightFt' in v) return 'model-dimensions-in-footprint-only';
+  if (!('cropCheck' in v)) return;
+  if (v.kind!=='plan') return 'crop-check-plan-required';
+  const c=v.cropCheck, f=v.footprint;
+  if (!c || !exactFields(c,['requiredFt','originFt'])) return 'invalid-crop-check';
+  if (!f || typeof f!=='object' || !('modelWidthFt' in f) || !sizeOf(v)) return 'crop-model-footprint-required';
+  const r=c.requiredFt, o=c.originFt;
+  if (!exactFields(r,['left','bottom','right','top']) ||
+      ![r.left,r.bottom,r.right,r.top].every(Number.isFinite) ||
+      !positive(r.right-r.left) || !positive(r.top-r.bottom)) return 'invalid-crop-requirement';
+  const spanSlackFt: PlanCropReview['spanSlackFt']=[
+    cropSlack(f.modelWidthFt,r.right-r.left),cropSlack(f.modelHeightFt,r.top-r.bottom)
+  ];
+  let edgeSlackFt: PlanCropReview['edgeSlackFt']=null;
+  if (o!==null) {
+    if (!exactFields(o,['x','y']) || !aPoint(o)) return 'invalid-crop-origin';
+    const right=o.x+f.modelWidthFt, top=o.y+f.modelHeightFt;
+    edgeSlackFt=[cropSlack(r.left,o.x),cropSlack(r.bottom,o.y),cropSlack(right,r.right),cropSlack(top,r.top)];
+    if (!(right>o.x && top>o.y) || !edgeSlackFt.every(Number.isFinite)) return 'invalid-crop-extents';
+  }
+  const status = spanSlackFt.some(d=>d<0) ? 'span-too-small' : !edgeSlackFt ? 'origin-unresolved' :
+    edgeSlackFt.some(d=>d<0) ? 'offset-clipped' : 'contains-required';
+  return {viewId:v.id,status,spanSlackFt,edgeSlackFt};
+}
+
 function canFit(box: RectIn, area: RectIn, occupied: LayoutTarget[], gap: number): boolean {
   return box.left < box.right && box.bottom < box.top && inBounds(box, area) && occupied.every(({ boundsIn: b }) =>
     box.right + gap <= b.left+EPS || b.right + gap <= box.left+EPS ||
@@ -175,8 +228,11 @@ function intent(input: StarterSheetSetInput, sheet: SheetRequest, views: ViewRec
     u.left,u.bottom,u.right,u.top,input.standards.gapIn,
     sheet.key, sheet.purpose, rowOf(sheet), views.map(v => {
       const f=v.footprint!;
-      return [v.id,v.kind,'scale' in f
+      const base=[v.id,v.kind,'scale' in f
         ? [f.modelWidthFt,f.modelHeightFt,f.scale,f.extraWidthIn,f.extraHeightIn] : [f.paperWidthIn,f.paperHeightIn]];
+      if (!v.cropCheck) return base;
+      const {requiredFt:r,originFt:o}=v.cropCheck;
+      return [...base,['crop/v1',r.left,r.bottom,r.right,r.top,o && [o.x,o.y]]];
     })
   ];
   return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
@@ -290,6 +346,7 @@ export function planStarterSheetSet(input: StarterSheetSetInput): StarterSheetSe
   }
   if (result.blockers.length) { result.publication.pages = [];return result; }
   const creates: DryStep[] = [], placements: DryStep[] = [];
+  const cropBlocks: PlanProblem[] = [];
   for (const [i,s] of sheets.entries()) {
     const wanted = rowOf(s);
     const match = ownedSheets.get(keyOf(s.number));
@@ -310,7 +367,13 @@ export function planStarterSheetSet(input: StarterSheetSetInput): StarterSheetSe
           !['plan','drafting','legend','schedule','sheet-list','3d'].includes(v.kind)) {
         block('eligible-view-required',s.key,viewId);continue;
       }
+      const crop=reviewPlanCrop(v);
+      if (typeof crop==='string') {block(crop,s.key,viewId);continue;}
       if (!sizeOf(v)) {block('verified-footprint-required',s.key,viewId);continue;}
+      if (crop) {
+        (result.verification.cropChecks ??= []).push(crop);
+        if (crop.status!=='contains-required') cropBlocks.push({code:'crop-'+crop.status,sheetKey:s.key,viewId});
+      }
       const elsewhere = [...(uses.get(viewId) ?? [])].some(sheetId=>sheetId!==match?.id);
       if (v.kind !== 'legend' && (elsewhere || claims.has(viewId))) {
         block('view-already-assigned',s.key,viewId);continue;
@@ -372,6 +435,12 @@ export function planStarterSheetSet(input: StarterSheetSetInput): StarterSheetSe
       placements.push({kind:'place-view',ref:createRef+'-view-'+v.id,key:s.key,sheetId:match?.id ?? null,
         dependsOn:match?null:createRef,viewId:v.id,layout});
     }
+  }
+  // Assess supplied paper boxes independently, then suppress all steps and pages
+  // for every undersized, unlocated or clipped crop, including retained views.
+  if (result.verification.cropChecks) {
+    result.verification.paperFit=result.blockers.length ? 'not-established' : 'fits-supplied-boxes';
+    result.blockers.push(...cropBlocks);
   }
   if (result.blockers.length) {
     result.layout=[];result.existing=[];result.publication.pages=[];

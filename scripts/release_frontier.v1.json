@@ -6,6 +6,10 @@
     "project_sheets.test.ts",
     "project_inventory.test.ts",
     "project_office.test.ts",
+    "project_office_blocks.test.ts",
+    "ceiling_grid.test.ts",
+    "project_office_review.test.ts",
+    "shared_wall.test.ts",
     "project_register.test.ts",
     "distribution_route_review.test.ts",
     "water_distribution.test.ts",
@@ -222,6 +226,8 @@
     "open_duct_postcondition_v2.test.ts",
     "connected_duct_postcondition_v2.test.ts",
     "codex_transport_ownership.test.ts",
+    "codex_profile_client.test.ts",
+    "codex_late_thread_recovery.test.ts",
     "codex_cold_resume_recovery.test.ts",
     "evidence_item_projection.test.ts",
     "skill_guidance_retention.test.ts",
@@ -313,6 +319,7 @@
     "pdf_source_overview.test.ts",
     "provider_token_cost.test.ts",
     "read_attachment_modes.test.ts",
+    "read_attachment_region_only.test.ts",
     "raster_png_metadata.test.ts",
     "model_evidence_correction_batch.test.ts",
     "native_correction_projection.test.ts",
@@ -758,6 +765,16 @@
         "backend:project_inventory.test.ts",
         "backend:project_readback.test.ts",
         "backend:design_survey.test.ts"
+      ]
+    },
+    {
+      "id": "office_service_evidence_final_layout_and_opposing_box_clearance",
+      "coverage": [
+        "backend:project_office.test.ts",
+        "backend:project_office_blocks.test.ts",
+        "backend:ceiling_grid.test.ts",
+        "backend:project_office_review.test.ts",
+        "backend:shared_wall.test.ts"
       ]
     },
     {
@@ -2903,6 +2920,8 @@
     {
       "id": "cold-resume-loses-per-call-events-and-continues-without-durable-conversation-handoff",
       "coverage": [
+        "backend:codex_profile_client.test.ts",
+        "backend:codex_late_thread_recovery.test.ts",
         "backend:codex_cold_resume_recovery.test.ts",
         "backend:codex_tool_catalog.test.ts"
       ]
@@ -4549,6 +4568,7 @@
       "coverage": [
         "backend:pdf_source_overview.test.ts",
         "backend:read_attachment_modes.test.ts",
+        "backend:read_attachment_region_only.test.ts",
         "backend:pdf_page_navigation.test.ts"
       ]
     },

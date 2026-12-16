@@ -242,6 +242,10 @@ export function getCodexThreadId(sessionId: string): string | null {
   return typeof v === "string" && v.trim() ? v.trim() : null;
 }
 
+export function assertCodexThreadMapping(key: string, expected: string | null): void {
+  if (getCodexThreadId(key) !== expected) throw new Error("Conversation thread mapping changed. No new turn was dispatched.");
+}
+
 export function setCodexThreadId(sessionId: string, threadId: string): void {
   const d = openDb();
   if (!d) return;
@@ -263,6 +267,8 @@ export function bindCodexThreadCapabilities(key: string, threadId: string, toolS
   if (!d) throw new Error("Provider capability binding storage is unavailable.");
   const ts = nowIso();
   d.transaction(() => {
+    // Selection can race a later binding while thread/start is pending.
+    assertCodexThreadMapping(key, previousThreadId);
     d.prepare("INSERT INTO codex_thread_capabilities(thread_id,tool_sha256,previous_thread_id,handoff_text) VALUES(?,?,?,?)").run(threadId, toolSha256, previousThreadId, handoffText);
     d.prepare("INSERT INTO codex_threads(session_id,thread_id,created_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET thread_id=excluded.thread_id,updated_at=excluded.updated_at").run(key,threadId,ts,ts);
   })();

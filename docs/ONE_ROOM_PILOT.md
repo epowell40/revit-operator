@@ -26,11 +26,19 @@ Check the exact link instance and point differences. Hold coordinated work if th
 
 ## 3. Sketch the office
 
-Choose a rectangular dry office with one inward door and a suspended grid. Provide dimensions, door swing, grid origin, access tile, existing devices and obstacles. Mark 1 to 16 stations along walls that need both power and data.
+Choose a rectangular dry office with one inward door and a suspended grid. Provide dimensions, door swing, grid origin, access tile, existing devices and obstacles. Identify 1 to 16 service areas at walls. For an all-pairs exercise each site gets power and data. If requirements differ, list every site with power, data, both or unknown. A blank on a schedule is unresolved. Record the requested height or leave it open. Mark any proposed requirement or height. A power reservation alone gives no circuit class or connector type.
 
 > Can you lay out a first pass on the mechanical and electrical design for this office, including data? Show supply, return, lights, a sensor and the switch. Put the power and network plates side by side at each station. Give offsets in inches from one corner. Flag conflicts. No edits.
 
 Compare the sketch to the floor and reflected ceiling plans. Check swing, glazing, casework, backing, box spacing and access. Sizing, performance and actual mounting remain open.
+
+> I moved a light and a sensor in the sketch. Recheck the final reservations against the original room and identify exactly what changed. Include the minimum supply-to-return spacing from the project notes if the measurement basis is clear. Check lighting at each task area when photometry is available.
+
+Use the same office inputs plus the final ceiling and wall arrays for a proposal check. Review omissions, conflicts and performance separately. Changing the arrays or inputs invalidates that check.
+
+> The next office shares this wall. Compare the service boxes on both sides. Distinguish a possible plan conflict from actual interference. Leave missing measurements open.
+
+Use a common wall axis, elevations and measured inward reaches, correcting for any flipped local frame. Plan outlines alone can identify a potential issue. Report actual overlap only from the supported dimensions.
 
 ## 4. Check drawings and plan sheets
 
@@ -59,4 +67,4 @@ Supply the measured outlet, routing elevation, circulation areas, obstacles and 
 
 ## What to keep
 
-Retain the source revision, affected rooms, proposed locations, measured sheet boxes, unresolved decisions and an independent comparison with the original inputs. A successful calculation alone cannot demonstrate a native edit, verified clearance or final design. Have a qualified reviewer decide whether the next step is warranted.
+Retain the source revision, affected rooms, proposed locations, measured sheet boxes, unresolved decisions and an independent comparison with the original inputs. A successful calculation alone cannot demonstrate a native edit, verified clearance or final design. Have a qualified reviewer decide whether the next step is warranted. When carrying a decision or release between steps, record whether the decision was deferred or cleared by the responsible person. Unanswered decisions stay open. A reported disposition is evidence for planning and carries no authority.
