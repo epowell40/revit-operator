@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { reconcileOutletRoles } from "../equipment/general_power.js";
+import { checkService, familyEvidence, service } from "./service.js";
 import { id } from "./inventory.js";
 
 const point = z.strictObject({
@@ -15,7 +16,8 @@ const input = z.strictObject({
   maxIn: z.number().min(0).max(480),
   tieIn: z.number().min(0).max(120),
   expected: z.array(point).min(1).max(16),
-  observed: z.array(point).max(24)
+  requiredService: service.optional().describe("One service per comparison. Requires outlet evidence on each eligible observation. Defaults to data when family evidence is supplied."),
+  observed: z.array(point.extend({ family: familyEvidence.optional() })).max(24)
 });
 
 type Point = z.infer<typeof point>;
@@ -28,11 +30,25 @@ function project(p: Point) {
   return { x: p.x, y: p.y, kind: JSON.stringify([p.room, p.role, p.side ?? null]), aff: 0 };
 }
 
-function calculate({ scope, maxIn, tieIn, expected, observed }: z.infer<typeof input>) {
+function calculate({ scope, maxIn, tieIn, expected, observed, requiredService }: z.infer<typeof input>) {
   for (const group of [expected, observed]) {
     if (new Set(group.map(p => p.key)).size !== group.length) throw new Error("Resolve duplicate source IDs first.");
   }
-  const a = expected.map(project), b = observed.map(project);
+  // Filter before allocation so an incompatible near neighbor cannot win
+  // or create a false tie. Preserve all original indices and leftovers.
+  const required = requiredService ?? (observed.some(p => p.family) ? "data" : undefined);
+  const withheld: { key: string; reason: string }[] = [];
+  const a = expected.map(project), b = observed.map(p => {
+    const q = project(p);
+    if (required) {
+      const service = checkService(required, p.family);
+      if (!service.supported) {
+        withheld.push({ key: p.key, reason: service.basis });
+        q.kind = "withheld"; // Expected kinds are JSON tuples.
+      }
+    }
+    return q;
+  });
   const { requestByRole, unmatched } = reconcileOutletRoles(a, b, maxIn / 12);
   function eligible(i: number, j: number) {
     return a[i].kind === b[j].kind && distance(expected[i], observed[j]) <= maxIn + 1e-8;
@@ -54,11 +70,11 @@ function calculate({ scope, maxIn, tieIn, expected, observed }: z.infer<typeof i
       heightDeltaIn: p.affIn === undefined || q.affIn === undefined ? null : q.affIn - p.affIn
     };
   });
-  return { scope, rows, leftOver: unmatched.map(j => observed[j].key) };
+  return { scope, rows, ...(required && { requiredService: required, withheld }), leftOver: unmatched.map(j => observed[j].key) };
 }
 
 export const reconcile = {
   input,
   calculate,
-  note: "Compare two inventories one-to-one, including duplicates and gaps. Plan XY in feet, distances and optional AFF in inches. Require registered scale at the measured crop, never an estimated pixel scale. Check the actual work position before using a distance match. Match within the same room, role and serving side. Omit side on both lists only for plan-only hints. Include all competing observations in the same item. Ambiguous assignments need inspection. No pair establishes service or authorizes reuse or deletion."
+  note: "Compare two inventories one-to-one, including duplicates and gaps. Plan XY in feet, distances and optional AFF in inches. Require registered scale at the measured crop, never an estimated pixel scale. Check the actual work position before using a distance match. Match within the same room, role and serving side. Omit side on both lists only for plan-only hints. Include all competing observations in the same item. Ambiguous assignments need inspection. Supply requiredService and observed family evidence to screen service boxes. Otherwise compare geometry only. No pair establishes service or authorizes reuse or deletion."
 };

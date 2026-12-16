@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { TextDecoder } from 'node:util';
 import { findSessionUploadById } from './upload_index.js';
+import { redirectSpecialistAttachment } from './registered_attachment_source.js';
 import { readLocalFileUnderRoots } from './inline_images.js';
 import { getWorkspaceRoot } from '../workspace.js';
 
@@ -29,6 +30,7 @@ export function readRegisteredTextAttachment(sessionId: string, input: unknown):
   const filename = record.filename ?? path.basename(relative);
   if (typeof filename !== 'string' || !filename.length || filename.length > 512 || /[\u0000-\u001f\u007f]/.test(filename))
     throw new Error('The registered attachment filename is invalid; no source identity was truncated.');
+  redirectSpecialistAttachment(record.mime);
   const mediaType = textMediaTypes.get(path.extname(filename).toLowerCase());
   if (!mediaType) throw new Error('Text mode supports UTF-8 .json, .txt and .csv uploads only.');
   const root = getWorkspaceRoot();

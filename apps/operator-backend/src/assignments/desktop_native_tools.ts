@@ -1,4 +1,5 @@
 import {DESIGN_SURVEY_TOOL} from '../design/survey.js';
+import {iesStudyGuidance} from './lighting_upload.js';
 import {DESIGN_STUDY_TOOL,designScope,designStudyGuidance} from '../design/study.js';
 import {powerScope} from '../equipment/power_scope.js';
 import {POWER_SURVEY_TOOL} from '../equipment/power_survey.js';
@@ -98,7 +99,7 @@ function resolve(binding:AssignmentKernelBindingInputV2,responseId?:string) {
   return resolved;
 }
 
-export function desktopNativeModelTools(tools:Tool[],request="") {
+export function desktopNativeModelTools(tools:Tool[],request="",hasIes=false) {
   // The general read/write executor is a primary drafting capability. Keep its
   // current host schema and SDK instructions in Responses.tools, outside the
   // compacted conversation. Only expose it when present in this same catalog;
@@ -111,7 +112,8 @@ export function desktopNativeModelTools(tools:Tool[],request="") {
   const supplemental=new Set(['operator_evaluate_assignment_criteria','operator_retrieve_evidence']);
   const survey=directExecutor && !!powerScope(request);
   const design=directExecutor && !!designScope(request);
-  const result=tools.filter(tool=>(tool.deferLoading!==true||survey&&tool.name===POWER_SURVEY_TOOL.name||design&&(tool.name===DESIGN_STUDY_TOOL.name||tool.name===DESIGN_SURVEY_TOOL.name)||tool.name==='operator_run_dynamic_revit_program'||directExecutor&&['operator_manage_work_plan','revit_search_tools','revit_call_tool'].includes(tool.name))
+  const study=directExecutor && hasIes && tools.filter(tool=>tool.name===DESIGN_STUDY_TOOL.name).length===1;
+  const result=tools.filter(tool=>(tool.deferLoading!==true||study&&tool.name===DESIGN_STUDY_TOOL.name||survey&&tool.name===POWER_SURVEY_TOOL.name||design&&(tool.name===DESIGN_STUDY_TOOL.name||tool.name===DESIGN_SURVEY_TOOL.name)||tool.name==='operator_run_dynamic_revit_program'||directExecutor&&['operator_manage_work_plan','revit_search_tools','revit_call_tool'].includes(tool.name))
     &&!(directExecutor&&supplemental.has(tool.name))).map(tool=>({type:'function',name:PREFIX+tool.name,
     description:tool.description,parameters:tool.inputSchema,strict:false}));
   result.push({type:'function',name:PREFIX+'invoke',strict:false,
@@ -169,8 +171,10 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
   const catalog=await runtime.getDynamicToolNamespace();
   const current=resolve(binding); // Catalog startup may have overlapped Pause or generation change.
   const requested_effect=current.snapshot.spec.requested_effect;
+  const ies=catalog.tools.filter((tool:Tool)=>tool.name===DESIGN_STUDY_TOOL.name).length===1
+    ? iesStudyGuidance(current,"desktop") : "";
   return {schema:'operator.desktop-native-tools.v1',execution_mode:current.snapshot.spec.execution_policy?.mode??null,requested_effect,
-    tools:[...desktopNativeModelTools(catalog.tools,current.snapshot.spec.source_user_request),...(requestsNewProject(current.snapshot.spec)?[NEW_DOCUMENT_HANDOFF_TOOL]:[])],
+    tools:[...desktopNativeModelTools(catalog.tools,current.snapshot.spec.source_user_request,!!ies),...(requestsNewProject(current.snapshot.spec)?[NEW_DOCUMENT_HANDOFF_TOOL]:[])],
     guidance:[
       'You are the sole execution agent. Use native__ tools for native work and tracked SaveAs/file inspection, UI tools for interaction and independent review_current_work for appearance. Keep the whole request here; no execution-agent handoffs.',
       ...(requested_effect==='read'?[]:[
@@ -178,7 +182,7 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
       ]),
       desktopNativeInitialContext(current.snapshot),
       ...powerPlanGuidance(current),
-      ...[powerStudyGuidance(current.snapshot.spec.source_user_request,true),
+      ...[ies,powerStudyGuidance(current.snapshot.spec.source_user_request,true),
           designStudyGuidance(current.snapshot.spec.source_user_request,true)].filter(Boolean),
       ...(current.snapshot.spec.document_parent_binding?['The requested new project has already been created and the host has continued this chat in it. Do not create another project. Continue the remaining original work, using fresh native IDs from this document.']
         :requestsNewProject(current.snapshot.spec)?['Create the requested new project through the Revit UI, then immediately call native__continue_in_new_revit_model alone before native inspection or geometry in it. Do not attempt to edit the original model for a new-project request. Confirm the selected template and version before creation. Stop on ambiguous or archival templates, cancellation, or uncertain creation. Never repeat an uncertain creation. Handoff identifies the new document only and cannot verify its template.']:[]),

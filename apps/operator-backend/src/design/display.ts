@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { outletHint } from "../telecom/inventory.js";
 import { roomSurvey } from "./space_input.js";
 import { boundary } from "../clinical_call/inventory.js";
 import { add, dot, minus, scale, type Point } from "../clinical_call/common.js";
@@ -10,6 +11,9 @@ const size=z.number().positive().max(480);
 const profile=z.strictObject({
   type:key,
   basis:z.string().trim().min(1).max(240).describe("Project evidence for service, mounting and this type's visible extents. Verify original type and family insertion."),
+  equipmentRef:z.string().trim().min(1).max(96).optional().describe(
+    "If a service category or name is ambiguous, cite evidence this exact type models the physical screen itself."
+  ),
   widthIn:size,heightIn:size,
   bottomFromInsertionIn:z.number().min(-480).max(480),
   offsetIn:z.number().min(-240).max(240).describe("Horizontal offset in inches from the display center. Positive follows [-inwardY,inwardX] in host plan."),
@@ -105,6 +109,7 @@ function calculate(q:Request) {
     const p=types.get(m.type)!;
     const key={endpoint:ref(m.id),type:m.type};
     const hold=(reason:string,r?:Room)=>({...key,...(r?{room:ref(r.id),number:r.number}:{}),state:"hold" as const,reason});
+    if(outletHint(m.label,m.category)&&!p.equipmentRef)return hold("distinguish the screen from its service box");
     if(m.joins||m.parent>0||!m.position||!m.center||
        /\b(FUTURE|SPARE|DEMO|REMOVED|ALTERNATE|RECEPTACLE|OUTLET|SYMBOL|BRACKET|SUPPORT)\b/i.test((m.label+" "+m.description).replace(/_/g," ")))
       return hold("verify active, independent wall display");

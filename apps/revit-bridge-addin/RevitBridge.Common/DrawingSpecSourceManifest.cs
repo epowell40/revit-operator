@@ -52,6 +52,9 @@ namespace RevitBridge.Common
 
     public sealed class DrawingSpecRun
     {
+        // Run properties below are already merged. Keep provenance for diagnostics only.
+        internal bool? DirectTracking { get; set; }
+        internal bool? DirectKerning { get; set; }
         public string Text { get; set; } = "";
         public string PropertiesXml { get; set; } = "";
     }

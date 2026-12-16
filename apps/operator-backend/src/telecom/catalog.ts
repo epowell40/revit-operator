@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { z } from "zod";
-import { id, inventory } from "./inventory.js";
+import { id, inventory, outletHint } from "./inventory.js";
 
 const description = z.string().trim().max(240);
 const code = z.string().trim().max(96);
@@ -86,7 +86,7 @@ function calculate({ scope, revision, rows, equipment, offset = 0 }: z.infer<typ
     if (selected && description && selected.description && norm(selected.description) !== norm(description))
       return hold("identity_conflict", "The code and equipment description disagree.");
     if (selected) {
-      if (!observations.some(o => o.source === "equipment" && o.state !== "component" && o.state !== "removed"))
+      if (!observations.some(o => o.source === "equipment" && !outletHint(o.label) && o.state !== "component" && o.state !== "removed"))
         return hold("check_endpoint", "Verify an independent active endpoint before applying this row.");
       if (observations.some(o=>o.ref===selected.ref))
         return hold("row_conflict","Schedule and element references must be distinct.");

@@ -1,6 +1,7 @@
 import { CodexInstructionBindingError } from "../codex/instruction_binding.js";
 import {getWorkspaceMcpRuntime,workspaceMcpRuntimes,desktopNativeCallsByWorkspace} from '../codex/workspace_mcp_runtime.js';
 import {desktopHelperScopeFromContextV1} from '../assignments/desktop_executor_owner.js';
+import {iesStudyGuidance} from '../assignments/lighting_upload.js';
 import {DESKTOP_HELPER_RETURN_REASON,takeDesktopHelperReturnV1,desktopHelperReturnAfterDrainV1,type DesktopHelperReturnV1} from './desktop_helper_return.js';
 import type { ChatRequest, ChatResponse } from "../contracts.js";
 import { OPERATOR_BACKEND_CONTRACT_VERSION } from "../contracts.js";
@@ -728,6 +729,10 @@ async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinRef
         }
         assignmentProgressTurnStart = progression.snapshot;
         input.push({ type: "text", text: progression.prompt, text_elements: [] as any[] });
+        if (!desktopHelperScopeFromContextV1(req.context)) {
+          const ies=iesStudyGuidance({...assignmentKernelV2,snapshot:progression.snapshot},"codex");
+          if (ies) input.push({ type: "text", text: ies, text_elements: [] as any[] });
+        }
       }
     }
     try {

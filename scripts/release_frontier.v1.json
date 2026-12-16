@@ -465,6 +465,7 @@
     "pipe_survey.test.ts",
     "service_access.test.ts",
     "telecom.test.ts",
+    "telecom_service.test.ts",
     "telecom_display.test.ts",
     "telecom_handset.test.ts",
     "telecom_seating.test.ts",
@@ -755,6 +756,34 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "word_style_tracking_and_kerning_reach_native_transaction",
+      "coverage": [
+        "dotnet:DrawingSpecSourceTests",
+        "dotnet:DrawingSpecInspectionTests"
+      ]
+    },
+    {
+      "id": "display_power_only_box_counted_as_a_signal_service",
+      "coverage": [
+        "backend:telecom_service.test.ts",
+        "backend:telecom_display.test.ts"
+      ]
+    },
+    {
+      "id": "attachment_read_misses_registered_ies_calculator",
+      "coverage": [
+        "backend:lighting_upload.test.ts",
+        "backend:read_text_attachment.test.ts"
+      ]
+    },
+    {
+      "id": "growing_context_hides_postcondition_and_summary_budget",
+      "coverage": [
+        "backend:advisory_readback_guidance.test.ts",
+        "backend:advisory_native_read_pacing.test.ts"
+      ]
+    },
     {
       "id": "review_resume_drops_native_only_after_generic_continue",
       "coverage": [

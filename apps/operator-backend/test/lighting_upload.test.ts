@@ -3,8 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createAssignmentKernelForGoalV2 } from "../src/assignments/assignment_kernel_v2_factory.js";
+import { assignmentKernelV2ForBinding, createAssignmentKernelForGoalV2 } from "../src/assignments/assignment_kernel_v2_factory.js";
 import { controlAssignmentExecutionV2 } from "../src/assignments/assignment_kernel_v2_controls.js";
+import { iesStudyGuidance } from "../src/assignments/lighting_upload.js";
+import { desktopNativeModelTools,desktopNativeToolContract } from "../src/assignments/desktop_native_tools.js";
 import { getAssignmentKernelSnapshotV2 } from "../src/assignments/assignment_kernel_v2_store.js";
 import { storeAttachmentUpload } from "../src/attachments/upload_store.js";
 import { handleCodexDynamicToolCall } from "../src/brains/codex_dynamic_tool_handler.js";
@@ -74,6 +76,39 @@ test("host studies use current-task upload pins, never a caller path, header, cr
       const before=getAssignmentKernelSnapshotV2(goal.id)!;
       try {
         assert.throws(()=>analyzeDesignStudy(input));
+        // Short wording has no lighting keyword. Metadata, not user prose,
+        // should surface the path while leaving other uploads and tools alone.
+        const current=assignmentKernelV2ForBinding(binding)!;
+        const desktop=iesStudyGuidance(current,"desktop"),codex=iesStudyGuidance(current,"codex");
+        for(const hint of [desktop,codex]){
+          assert.match(hint,/\["one","two"\].*lighting_grid.*iesAttachmentIds.*ies\/1/);
+          assert.doesNotMatch(hint,/opaque|UNTRUSTED|foreign|previous-task|plain|artifacts|[a-f0-9]{64}/);
+        }
+        assert.match(desktop,/native__operator_design_study.*native__describe_tool.*native__invoke/);
+        assert.match(codex,/operator_design_study with tool search/);
+        assert.doesNotMatch(codex,/native__/);
+        for(const change of [{attachment_ids:[]},{ies_attachments:[]},{attachment_ids:["one","one"]},
+          {ies_attachments:[{id:"one",sha256:"0".repeat(64)}]},{mode:"chat"}]){
+          assert.equal(iesStudyGuidance({...current,goal:{...current.goal,work_budget:{...current.goal.work_budget,...change}}},"desktop"),"");
+        }
+        const program={name:"operator_run_dynamic_revit_program",description:"read",inputSchema:{type:"object"}};
+        const tools=(await runtime.getDynamicToolNamespace()).tools;
+        const short="Compare these options at the work surface.";
+        const exposed=(catalog:Parameters<typeof desktopNativeModelTools>[0],hasIes=false)=>desktopNativeModelTools(catalog,short,hasIes).filter(t=>t.name==="native__operator_design_study");
+        assert.equal(exposed([...tools,program]).length,0);
+        assert.equal(exposed([program],true).length,0);
+        assert.equal(exposed([...tools,program,DESIGN_STUDY_TOOL],true).length,0);
+        assert.deepEqual(exposed([...tools,program],!!desktop).map(t=>t.parameters),[DESIGN_STUDY_TOOL.inputSchema]);
+        assert.equal(exposed(tools,true).length,0);
+        assert.equal(desktopNativeToolContract(tools,{tool:DESIGN_STUDY_TOOL.name}).tool,DESIGN_STUDY_TOOL);
+        for(const args of [{mode:"text"},{pages:[1]},{mode:"vector",pages:[1]}]){
+          const reader=await handleCodexDynamicToolCall(runtime,{id:String(++seq),method:"item/tool/call",
+            params:{namespace:"revit_operator",turnId,tool:"operator_read_attachment",arguments:{attachment_id:"one",...args}}} as any);
+          assert.ok(reader && typeof reader==="object" && "success" in reader);
+          assert.equal(reader.success,false);
+          assert.match(JSON.stringify(reader),/operator_design_study.*lighting_grid.*iesAttachmentIds/);
+          assert.doesNotMatch(JSON.stringify(reader),/UNTRUSTED|opaque|artifacts|100 100 100/);
+        }
         assert.throws(()=>runtime.analyzeDesignForTurn(input,{turnId,sessionId:"another"}));
         assert.equal((await dispatch(input,"wrong-turn")).success,false);
         const reply=await dispatch(input);
@@ -97,9 +132,11 @@ test("host studies use current-task upload pins, never a caller path, header, cr
         fs.writeFileSync(saved,fs.readFileSync(saved,"utf8").replace("100 100 100","600 600 600"));
         assert.equal((await dispatch(input)).success,false);
         upload("one",web.replace("100 100 100","900 900 900"));
+        assert.doesNotMatch(iesStudyGuidance(assignmentKernelV2ForBinding(binding),"desktop"),/"one"/);
         assert.equal((await dispatch(input)).success,false);
         assert.deepEqual(getAssignmentKernelSnapshotV2(goal.id),before);
         controlAssignmentExecutionV2({binding,command_id:"pause",expected_command_id:null,action:"pause"});
+        assert.equal(iesStudyGuidance(assignmentKernelV2ForBinding(binding),"codex"),"");
         assert.equal((await dispatch({...input,iesAttachmentIds:["two"]})).success,false);
         assert.equal(sends,0);
       } finally {

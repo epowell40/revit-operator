@@ -30,6 +30,14 @@ const input = z.strictObject({
 type Duty = z.infer<typeof duty>;
 type Observation = z.infer<typeof observation>;
 
+// A service category or explicit outlet noun makes an ambiguous endpoint.
+// This is a triage hint only. It cannot identify which services a box provides.
+export function outletHint(label: string, category = "") {
+  const c = category.toLowerCase().replace(/^ost_|[\s_-]/g, "");
+  return /^(?:electricalfixtures?|datadevices?|communicationdevices?|telephonedevices?)$/.test(c)
+    || /\b(?:plate|jack|outlet|receptacle|junction box|back ?box|rough in)\b/i.test(label.replace(/[-_]/g, " "));
+}
+
 function role(label: string) {
   const s = label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   // Resolve qualifiers before matching a broad equipment noun. A TV control, a
@@ -53,11 +61,12 @@ function role(label: string) {
 }
 
 function classify(o: Observation) {
-  const kind = role(o.label);
+  const use = role(o.label);
+  const plate = o.source === "plate" || (o.source === "equipment" && outletHint(o.label));
+  const kind = plate && use !== "component" && use !== "other_system" ? "service_marker" : use;
   const nonFixed = o.state === "future" || o.state === "mobile"
     || /\b(future|mobile|on wheels|portable|transport|wireless only|wow)\b/i.test(o.label.replace(/[_-]/g, " "));
   const component = o.state === "component" || kind === "component" || kind === "other_system";
-  const plate = o.source === "plate";
   const direct = o.service === "wired" && o.source !== "raceway" && o.source !== "precedent" && !nonFixed && o.state !== "component";
   const likely = o.source === "equipment" && !nonFixed && !component
     && ["display", "computer", "printer", "phone", "dispenser"].includes(kind);
@@ -155,5 +164,5 @@ function calculate({ endpoint, observations }: z.infer<typeof input>) {
 export const inventory = {
   input,
   calculate,
-  note: "Triage one physical service at a time, independent of port count. Group verified duplicates, not nearby devices. Check phase, option and link transform. Match schedule ID and description and include connection notes. Use capability for device options, never as a project service order. Use service only for explicit evidence. Separate future equipment from current rough-in notes. A precedent is a verified applicable example, never current authority. Do not infer a plate from a family name, electrical power, or a displayed line of a raceway. Only requested and likely can progress to data_rough_in."
+  note: "Triage one physical service at a time, independent of port count. Group verified duplicates, not nearby devices. Check phase, option and link transform. Match schedule ID and description and include connection notes. Use capability for device options, never as a project service order. Use service only for explicit evidence. Separate future equipment from current rough-in notes. A precedent is a verified applicable example, never current authority. Do not infer a plate from a family name, electrical power, or a displayed line of a raceway. These decisions describe demand only. Check serving types separately with data_service. Only requested and likely can progress to data_rough_in."
 };

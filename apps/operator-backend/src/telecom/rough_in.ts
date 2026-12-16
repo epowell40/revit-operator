@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkService, familyEvidence } from "./service.js";
 import { duty, id } from "./inventory.js";
 
 const span = z.number().positive().max(24000);
@@ -8,11 +9,14 @@ const dimensions = { widthIn: span, heightIn: span };
 const box = z.strictObject({
   key: id,
   kind: z.enum(["power", "data", "obstacle"]),
+  family: familyEvidence.optional().describe("Use the placed instance. Data is the signal position, including AV when requested."),
   serves: id.optional().describe("For existing data only. A confirmed endpoint ID. Omit if not known."),
   xIn: position, affIn: position, ...dimensions
 });
 const target = z.strictObject({
   endpoint: id, duty,
+  signal: z.enum(["data", "av"]).optional().describe("Set to require family evidence for the outlet and any paired power. Default data when checking supplied evidence."),
+  family: familyEvidence.optional().describe("Proposed box family only. Existing service must carry its own evidence."),
   xIn: position.describe("Target center along face, not a plan X coordinate."),
   affIn: position.optional(),
   ...dimensions,
@@ -159,25 +163,45 @@ function calculate(job: Job) {
     reason?: string; existing?: string; power?: string; xIn?: number; affIn?: number;
     alignment?: ReturnType<typeof alignment>;
     serviceArea?: string;
+    outletBasis?: string;
   };
   const rows = new Map<string, Row>();
   const linked = (t: Target) => t.power ? boxes.get(t.power) : undefined;
   function hold(t: Target, reason: string) {
     rows.set(t.endpoint, { endpoint: t.endpoint, duty: t.duty, action: "hold", reason });
   }
+  // Screen only the family actually used. A proposed type cannot vouch for
+  // an existing box. Preserve the legacy geometry study for untyped inputs.
+  const outletBasis = new Map<Target, string>();
+  for (const t of targets) {
+    const power = linked(t);
+    if (t.power && (t.signal || power?.family)) {
+      const pair = checkService("power", power?.family);
+      if (!pair.supported) { hold(t, "Check power outlet: " + pair.basis); continue; }
+    }
+    const reuse = existing.find(b => b.serves === t.endpoint);
+    const family = reuse ? reuse.family : t.family;
+    if (t.signal || family || t.family) {
+      const outlet = checkService(t.signal ?? "data", family);
+      if (!outlet.supported) { hold(t, "Check signal outlet: " + outlet.basis); continue; }
+      outletBasis.set(t, outlet.basis);
+    }
+  }
   function assign(t: Target, p: Place, reuse?: string) {
     rows.set(t.endpoint, {
       endpoint: t.endpoint, duty: t.duty, action: reuse ? "reuse" : "propose",
       xIn: p.xIn, affIn: p.affIn, existing: reuse, power: t.power, alignment: alignment(p, linked(t)),
+      ...((reuse || outletBasis.has(t)) && { outletBasis: outletBasis.get(t) ?? "geometry_only" }),
       ...(t.serviceArea ? { serviceArea: t.serviceArea.ref } : {})
     });
   }
 
   // Reserve fixed positions before fitting flexible rows. When two fixed
   // requests collide, retain both decisions as exceptions rather than moving one.
-  const fixed = targets.flatMap(t => t.mode === "fixed" ? options(t).map(p => ({ t, p })) : []);
+  const fixed = targets.flatMap(t => !rows.has(t.endpoint) && t.mode === "fixed" ? options(t).map(p => ({ t, p })) : []);
   const flexible: { t: Target; choices: Place[] }[] = [];
   for (const t of targets) {
+    if (rows.has(t.endpoint)) continue;
     if (!job.verified) { hold(t, "Serving side or support unverified."); continue; }
     const power = linked(t);
     if (t.power && power?.kind !== "power") { hold(t, "Missing same-face power evidence."); continue; }
@@ -208,6 +232,7 @@ function calculate(job: Job) {
       continue;
     }
     const nearby = existing.some(b => b.kind === "data" && !b.serves &&
+      (!b.family || checkService(t.signal ?? "data", b.family).basis !== "power_only") &&
       (a && inArea(t, b) || locations.some(p => Math.hypot(p.xIn - b.xIn, p.affIn - b.affIn) <= job.checkExistingIn + eps)));
     if (nearby) { hold(t, "Confirm who the nearby data box serves."); continue; }
     const choices = locations.filter(p => fits(t, p) && !existing.some(b => clash(p, b, gapIn))
@@ -253,6 +278,7 @@ function calculate(job: Job) {
     room, face, pathway: job.pathway ?? null,
     ...(job.pathwayCheck && { pathwayReview: reviewPathway(job, job.pathwayCheck) }),
     rows: targets.map(t => rows.get(t.endpoint)!),
+    geometryOnly: targets.filter(t => !outletBasis.has(t) && rows.get(t.endpoint)?.action !== "hold").map(t => t.endpoint),
     unassignedExisting: existing.filter(b => b.kind === "data" && !b.serves).length
   };
 }
@@ -260,5 +286,5 @@ function calculate(job: Job) {
 export const roughIn = {
   input,
   calculate,
-  note: "Plan one verified serving face at a time. Inches, center points, x from face start and height AFF. Supply measured box/obstacle envelopes, openings and a clear gap. Fixed requires a height. Align uses named power height, stack requires a permitted vertical arrangement. Serve prefers alignment within a verified serviceArea, accepts an assigned usable box at another height unless AFF is specified, and checks a limited set of candidate centers. An offset is a coordination issue. For split batches carry forward blockers and proposed boxes. Use pathwayCheck for common route intent only. A valid box position can still have a route hold. Check depth, installation and the model independently. No cable/port count."
+  note: "Plan one verified serving face at a time. Inches, center points, x from face start and height AFF. Supply measured box/obstacle envelopes, openings and a clear gap. Fixed requires a height. Align uses named power height, stack requires a permitted vertical arrangement. Serve prefers alignment within a verified serviceArea, accepts an assigned usable box at another height unless AFF is specified, and checks a limited set of candidate centers. An offset is a coordination issue. For split batches carry forward blockers and proposed boxes. Use pathwayCheck for common route intent only. A valid box position can still have a route hold. Check depth, installation and the model independently. Set signal and supply family evidence before choosing types. The geometryOnly endpoints have no confirmed signal box function. No cable/port count."
 };

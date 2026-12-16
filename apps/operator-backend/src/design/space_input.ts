@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { callInventory, corroborateSides } from "../clinical_call/inventory.js";
 import { infer } from "../clinical_call/plan.js";
+import { outletHint } from "../telecom/inventory.js";
 import { catalog } from "../telecom/catalog.js";
 
 // Parse a retained read, never a filename or executable argument. The caller
@@ -40,8 +41,7 @@ export const roomSurvey=z.strictObject({
 });
 
 function asset(e:z.infer<typeof instance>,ref:string){
-  const plate=/^data devices$/i.test(e.category) ||
-    /\b(plate|wall jack|data outlet|communications? outlet|receptacle|junction box|rough in)\b/i.test(e.label.replace(/[-_]/g," "));
+  const plate=outletHint(e.label,e.category);
   const source=plate?"plate":"equipment";
   return {endpoint:ref,observations:[{
     ref, source, label:e.label, ...(e.description && {notes:e.description}),

@@ -73,6 +73,8 @@ namespace RevitBridge.Handlers
             var paragraphs = source.Blocks.Where(b => b.Kind == "paragraph").Select(b => DrawingSpecRichParagraph.Build(b,
                 fallbackFont, fallbackPoints)).ToArray();
             if (!paragraphs.Any(item => !string.IsNullOrWhiteSpace(item.SourceText))) throw new InvalidOperationException("Specification has no body content.");
+            var characterSpacing = DrawingSpecSpacingReview.Check(paragraphs);
+            if (p.dryRun != true) characterSpacing.RequireSupported();
             var fonts = DrawingSpecNativeFontProfile.CaptureAll(paragraphs);
             if (paragraphs.Any(item => item.NativeText.Length > 1000000)) throw new InvalidOperationException("An individual source paragraph exceeds the bounded native layout limit; split it explicitly before import. No content was truncated.");
             var blockById = source.Blocks.ToDictionary(b => b.SourcePath);
@@ -105,12 +107,12 @@ namespace RevitBridge.Handlers
                 throw new InvalidOperationException("Imported native content changed since its saved manifest. Reconcile those edits before repeating the import.");
             bool unchanged = prior != null && prior.InputSha256 == inputHash && prior.SourceSha256 == source.SourceSha256;
             var plan = new { action = updating ? "update" : "import", sourcePath = p.sourcePath, sourceSha256 = source.SourceSha256, renderer = DrawingSpecNativeLayout.RendererVersion, paragraphs = paragraphs.Length,
-                geometry, fontProfiles = fonts.Values.ToArray(), startXInches = x, startYInches = y, viewName = name,
+                geometry, characterSpacing, fontProfiles = fonts.Values.ToArray(), startXInches = x, startYInches = y, viewName = name,
                 replacedTextNoteCount = updating ? prior!.Notes.Count : 0,
                 sourceWarnings = source.Warnings, sheetsPlaced = false, independentVerificationComplete = false };
             if (p.dryRun == true || unchanged)
                 return new { status = p.dryRun == true ? "Dry Run" : "Success", dryRun = p.dryRun == true,
-                    previewExecuted = false, applied = false, alreadyImported = prior != null && !updating, alreadyUpdated = unchanged && updating,
+                    characterSpacingBlocked = characterSpacing.Blocked, previewExecuted = false, applied = false, alreadyImported = prior != null && !updating, alreadyUpdated = unchanged && updating,
                     transaction = OperatorNativeTransactionReceipt.NotStarted(), plan,
                     viewIds = prior?.ViewIds.ToArray() ?? Array.Empty<long>(), manifestElementId = prior?.StorageId };
             var family = new FilteredElementCollector(document).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().FirstOrDefault(t => t.ViewFamily == ViewFamily.Drafting)
