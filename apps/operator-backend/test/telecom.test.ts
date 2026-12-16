@@ -428,3 +428,22 @@ test("pathway intent depends on the actual project directive, access and verifie
   assert.equal(exercise({ instruction: "continuous_conduit", ceilingAccess: "inaccessible" }).pathwayReview?.action, "propose");
   assert.equal(solve({ verified: false, pathway: "note", pathwayCheck: condition }).pathwayReview?.action, "hold");
 });
+
+test("a new signal point stays near its power on either side of a bracket when both plates fit", () => {
+  const area = { ref: "screen", alongIn: [14, 86], affIn: [35, 63] };
+  const mount = { ...power, key: "bracket", kind: "obstacle", xIn: 50, widthIn: 24, heightIn: 18 };
+  const t = { ...target, xIn: 50, mode: "serve", reachIn: 36, affIn: 48, serviceArea: area };
+  for (const side of [-1, 1]) {
+    const feed = { ...power, xIn: 50 + side * 19 };
+    const settings = { targets: [t], existing: [feed, mount], gapIn: 3 };
+    const close = single(settings);
+    assert.equal(close.action, "propose");
+    assert.equal(close.xIn, feed.xIn + side * 7);
+    assert.equal(close.affIn, feed.affIn);
+    const block = { ...mount, key: "rail", widthIn: 10, xIn: 50 + side * 31 };
+    const split = single({ ...settings, existing: [feed, mount, block] });
+    assert.equal(split.action, "propose");
+    assert.ok((split.xIn! - 50) * side < 0);
+    assert.equal(split.affIn, feed.affIn);
+  }
+});

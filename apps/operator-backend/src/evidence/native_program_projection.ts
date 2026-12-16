@@ -30,7 +30,7 @@ type Row = Record<string, unknown>;
 const record = (value: unknown): Row | null => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Row : null;
 
 /** Historical native identity, not a prediction of collateral safety. Missing
- * types remain unknown even when the type-only baseline was exhaustive. */
+ * identities remain unknown even after the collector finishes normally. */
 function deletedTypeContext(ref: EvidenceRefV1, payload: unknown) {
   const audit = selectNativeExecutionAudit(ref, payload), tx = record(audit?.transaction), context = record(audit?.deleted_type_context);
   if (audit?.success !== true || audit.verified !== false || audit.read_only === true
@@ -61,12 +61,14 @@ function deletedTypeContext(ref: EvidenceRefV1, payload: unknown) {
           unique_id:row.unique_id,class_name:row.class_name,name:row.name,family_name:row.family_name});
     else return null;
   }
-  if (rows.filter(row => row.state === 'observed_type_before_execution').length > Number(context.captured_types)) return null;
+  const observed = rows.filter(row => row.state === 'observed_type_before_execution').length;
+  if (observed > Number(context.captured_types)) return null;
   return {schema:context.schema,purpose:context.purpose,baseline_coverage:context.baseline_coverage,
     examined_types:context.examined_types,captured_types:context.captured_types,read_errors:context.read_errors,
     elapsed_milliseconds:context.elapsed_milliseconds,deleted_count:context.deleted_count,deletion_safety_verified:false,
     rows:rows.slice(0,4), returned_count:Math.min(rows.length,4),
-    guidance:'These are type identities observed before this execution, not current elements or proof that deletion was safe, unused, or intended. Use them to assess the executed code and requested change without reopening the original model solely to recover names. Unobserved IDs remain unknown. Full retained rows: projection.native_execution_audit.deleted_type_context. This grants no verification or retry.'};
+    identity_counts:{observed_type_rows:observed,unknown_rows:rows.length-observed,missing_rows:tx.deleted_element_ids.length-rows.length},
+    guidance:'Complete means the collector finished. It may miss real types. Missing identities stay unknown. Historical only. No proof of safety, use or intent. No verification or retry. For names use projection.native_execution_audit.deleted_type_context without reopening originals.'};
 }
 
 /** Point to an existing exact-field reader instead of paging through a JSON-

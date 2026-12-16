@@ -202,3 +202,19 @@ test("a short request retains deferred tool access and the exact service survey 
   assert.equal(describe("operator_design_study").completion_eligible, false);
   assert.match(describe("operator_survey_power").tool.description!, /data_service.*power-only port list/);
 });
+
+test("brief pairs get fit guidance without adding service to a data-only assignment", () => {
+  for (const desktop of [true, false]) {
+    for (const request of ["Give the monitor power and data. Place it on the end wall.",
+      "Provide data and power at these workstations.", "Add a TV with a duplex and a data jack."]) {
+      const hint = designStudyGuidance(request, desktop);
+      assert.match(hint, /prefer adjacent boxes at the same height/);
+      assert.match(hint, /Respect specified locations and usable existing service/);
+      assert.match(hint, /data_rough_in.*blockers.*plug depth/);
+    }
+    for (const request of ["Add a data outlet behind this TV.", "Put a receptacle at the printer.",
+      "Place power and data labels for the TV.", "Provide a legend for workstations."]) {
+      assert.doesNotMatch(designStudyGuidance(request, desktop), /prefer adjacent boxes/);
+    }
+  }
+});

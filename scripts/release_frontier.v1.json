@@ -1,6 +1,7 @@
 {
   "schema": "revit-operator.release-frontier/v1",
   "backend_tests": [
+    "native_program_projection.test.ts",
     "work_return_terminal_result_http.test.ts",
     "named_pdf_output.test.ts",
     "project_intake.test.ts",
@@ -759,6 +760,28 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "new_paired_boxes_split_despite_available_space",
+      "coverage": [
+        "backend:telecom.test.ts",
+        "backend:telecom_service.test.ts"
+      ]
+    },
+    {
+      "id": "checked_items_stalled_before_advisory_handoff",
+      "coverage": [
+        "backend:advisory_verification_policy.test.ts",
+        "backend:work_review_handoff.test.ts",
+        "mcp:lib/workPlanStdio.test.ts"
+      ]
+    },
+    {
+      "id": "unseen_types_in_complete_collector",
+      "coverage": [
+        "backend:native_program_projection.test.ts",
+        "dotnet:OperatorDeletedTypeContextTests"
+      ]
+    },
     {
       "id": "duplicate_stopped_summary_with_saved_followups",
       "coverage": [

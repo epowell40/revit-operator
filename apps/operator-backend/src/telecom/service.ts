@@ -70,5 +70,9 @@ export function serviceGuidance(request: string): string {
   const pair = /\b(?:(?:power|receptacles?)\s*(?:and|with|[+&/,])\s*(?:data|network|signal|a\/?v)|(?:data|network|signal|a\/?v)\s*(?:and|with|[+&/,])\s*(?:power|receptacles?))\b/;
   const related = /\bdata\b/.test(s) && /\b(?:power|duplex|outlet|jack|receptacle)\b/.test(s);
   if (!pair.test(s) && !(endpoint.test(s) && (signal.test(s) || related))) return "";
-  return "Before placing outlets, inspect the exact family role, active flags and electrical ports. Power alone or an equipment name cannot establish data or AV. Check each duty with operator_design_study data_service. Cite a matching detail, legend or active parameter for a connectorless box. Recheck placed instances.";
+  const coordinate = endpoint.test(s) && (pair.test(s) || related) && /\b(?:power|receptacles?|duplex)\b/.test(s);
+  const fit = coordinate
+    ? " For new paired rough-ins, prefer adjacent boxes at the same height on one clear side of the support. Respect specified locations and usable existing service. Use data_rough_in with measured limits, blockers and gap. Check plug depth, cable access and plan legibility separately."
+    : "";
+  return "Before placing outlets, inspect the exact family role, active flags and electrical ports. Power alone or an equipment name cannot establish data or AV. Check each duty with operator_design_study data_service. Cite a matching detail, legend or active parameter for a connectorless box. Recheck placed instances." + fit;
 }

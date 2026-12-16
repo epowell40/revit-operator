@@ -20,7 +20,7 @@ import { assignmentSpecFromGoalV2, createAssignmentKernelForGoalV2, assignmentKe
 import { getAssignmentKernelSnapshotV2, appendCurrentAssignmentKernelEventV2 } from "../src/assignments/assignment_kernel_v2_store.js";
 import { openAssignmentKernelOperationV2, markAssignmentKernelOperationDispatchStartedV2, settleAssignmentKernelOperationV2, failAssignmentKernelOperationV2 } from "../src/assignments/assignment_kernel_v2_execution.js";
 import { selectLocalAdvisoryPolicy,nativeScopePlanningIntentV1 } from "../src/assignments/local_advisory_policy.js";
-import { manageAssignmentWorkPlan } from "../src/assignments/assignment_work_plan.js";
+import { advisoryChecklistNotice, manageAssignmentWorkPlan } from "../src/assignments/assignment_work_plan.js";
 import { assertNextChatRequest } from '../src/assignments/next_chat_request.js';
 import { settleAssignmentKernelExecutionFailureV2 } from '../src/assignments/assignment_kernel_v2_execution_failure.js';
 import { createExternalAssignmentGoal, startExternalAssignmentRun } from '../src/assignments/external_assignment_start.js';
@@ -87,6 +87,33 @@ test('advisory owner written body reaches canonical review without strict retent
    assert.ok(message.includes(written_findings));assert.match(message,/not independent certification of the entire task/);assert.doesNotMatch(message,/All work complete/);
  }
 }));
+
+test('advisory notice distinguishes recorded claims from checked scope without urging a handoff during holds',()=>{
+ const advice={reason:'ordinary_task_reporting',resource_advice_only:true};
+ const reported={total:3,counts:{reported_unverified:3},checked_edit_count:2,checked_edits_without_checklist_item:1};
+ const hint='All declared items have unverified claims';
+ const text=advisoryChecklistNotice(advice,reported,0,0);
+ assert.ok(text.startsWith(hint));
+ assert.match(text,/completed_count can still be zero/);
+ assert.match(text,/finish any missing work.*visual or save checks/);
+ assert.match(text,/independent review.*propose_completion.*uncertainties/);
+ assert.match(text,/never certifies completion/);
+ assert.ok(advisoryChecklistNotice({...advice,reason:'no_ready_work'},reported,0,0).startsWith(hint));
+ const partial={...reported,counts:{reported_unverified:1}};
+ assert.match(advisoryChecklistNotice(advice,partial,2,0),/independent items already supported by evidence.*Wait for their results/);
+ for(const notice of [
+  advisoryChecklistNotice(advice,reported,1,0), advisoryChecklistNotice(advice,reported,undefined,0),
+  advisoryChecklistNotice(advice,reported,0,1), advisoryChecklistNotice(advice,partial,0,0),
+  advisoryChecklistNotice(advice,{...reported,checked_edit_count:1},0,0),
+  advisoryChecklistNotice(advice,{...reported,total:0,counts:{reported_unverified:0}},0,0),
+  advisoryChecklistNotice({reason:'no_ready_work'},reported,0,0),
+  ...['paused','pending_usage','unsettled_model_effect','input_or_review_pending','budget_exhausted','ready_work_remaining']
+    .flatMap(reason=>[advisoryChecklistNotice({reason},reported,0,0),advisoryChecklistNotice({reason},partial,2,0)])
+ ]){
+  assert.match(notice,/^Record complete for each declared item/);
+  assert.doesNotMatch(notice,/group separate complete calls/);
+ }
+});
 
 test('retained74 omitted-reference completion reaches durable advisory claim without inventing an edit or certifying work',()=>fixture(true,f=>{
  const retained=JSON.parse(fs.readFileSync(path.resolve('test/fixtures/work-plan-completion-refusal-74.json'),'utf8'));

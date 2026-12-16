@@ -169,6 +169,34 @@ test('deleted native type identity reaches model input without classifying unkno
   assert.equal(selected.selection['projection.native_execution_audit.deleted_type_context'].rows.length,2);
 }));
 
+test('complete type collector can miss types and inline limits are separate from retained identity counts',()=>isolated(()=>{
+  for(const scenario of [{deleted:14,retained:14,observed:0},{deleted:19,retained:16,observed:1}]){
+    const raw=deletionFixture(), r=JSON.parse(raw.evidence.nativeExecutionReceipt);
+    const ids=Array.from({length:scenario.deleted},(_,i)=>100+i);
+    r.transaction.deleted_element_ids=ids;
+    r.transaction.affected_element_ids=[...ids,9];
+    const ctx=r.deleted_type_context;
+    const observed=ctx.rows[0];
+    ctx.deleted_count=ids.length;
+    ctx.returned_count=scenario.retained;
+    ctx.rows=ids.slice(0,scenario.retained).map((element_id,i) => i===7 && scenario.observed
+      ? {...observed,element_id,unique_id:'retained-symbol'} : {element_id,state:'not_observed_as_type'});
+    raw.evidence.nativeExecutionReceipt=JSON.stringify(r);
+    const saved=save(raw), inline:any=saved.projection.inline_payload;
+    const diagnostic=inline.deleted_type_context;
+    assert.equal(diagnostic.baseline_coverage,'complete');
+    assert.equal(diagnostic.returned_count,4);
+    assert.deepEqual(diagnostic.rows,ctx.rows.slice(0,4));
+    assert.deepEqual(diagnostic.identity_counts,{observed_type_rows:scenario.observed,
+      unknown_rows:scenario.retained-scenario.observed,missing_rows:scenario.deleted-scenario.retained});
+    assert.match(diagnostic.guidance,/Complete means the collector finished.*miss real types/);
+    assert.equal(diagnostic.deletion_safety_verified,false);
+    assert.equal(inline.native_outcome.task_verified,false);
+    assert.equal(inline.retry_authorized,false);
+    assert.deepEqual(JSON.parse(readAuthoritativeEvidence(saved.ref,scope).toString()),raw);
+  }
+}));
+
 test('legacy absent, wrong scope, foreign, inconsistent and malformed deletion context never gains diagnosis',()=>isolated(()=>{
   const mutations=[
     (r:any)=>{delete r.deleted_type_context;},(r:any)=>{r.success=false;},(r:any)=>{r.read_only=true;},(r:any)=>{r.verified=true;},

@@ -1,8 +1,8 @@
 {
   "schema": "revit-operator.epic-0437-native-build-manifest.v2",
   "candidate_source_hash": "sha256:daec4b624b7a0ca07d67fe78bd4f56bf5e5277e7254dfcddf0acc31c344604cc",
-  "policy_hash": "sha256:adbf81a41b4efd674fc4b071f33ac453d692666157d79b67f10cb5bcbfb42470",
-  "source_inputs_hash": "sha256:102808ba80a760715ef5bd6ce329bf9aaa661ae0ed08d37785b56d0590b722c3",
+  "policy_hash": "sha256:75be4ac7a95741424c6959adf94153fae1215d2fa83c4eb8eec6f307eb8f646f",
+  "source_inputs_hash": "sha256:eaf7c469309d1cdb33443607b76b7368248b192ebfcabdb698f82dcec848c8f0",
   "source_inputs": [
     {
       "path": "apps/mcp-server/package-lock.json",
@@ -1027,7 +1027,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/assignment_work_plan.ts",
-      "sha256": "sha256:9cfa5a9cbd168b67014eda2000fc42def7f1d59ceadf2a179df5896d7ac8b480"
+      "sha256": "sha256:02e482ed2c4bc268404fc0641570654c1e27b889263c066a6a0595de5ce528e1"
     },
     {
       "path": "apps/operator-backend/src/assignments/async_tool_settlement.ts",
@@ -4040,7 +4040,7 @@
     },
     {
       "path": "apps/operator-backend/src/evidence/native_program_projection.ts",
-      "sha256": "sha256:233a9aa4c91693755fa312fa83e7bd110f6add2fe33337582f70bf1eefd1efa4"
+      "sha256": "sha256:fbf3b6706b3359b30eb0b6fde2a660184a8145314aafdd890e05a6ed546f18f4"
     },
     {
       "path": "apps/operator-backend/src/evidence/parameter_table_projection.ts",
@@ -5028,7 +5028,7 @@
     },
     {
       "path": "apps/operator-backend/src/telecom/service.ts",
-      "sha256": "sha256:78172072dddcfc9aaacec26d6947298621d9f621f95b579951c64fa653bb8b85"
+      "sha256": "sha256:876262c86ec99dc0d9d2a24e3b689da6814f9b726d409d122d359e7ad3c8b528"
     },
     {
       "path": "apps/operator-backend/src/telecom/station.ts",
@@ -5800,7 +5800,7 @@
     },
     {
       "path": "apps/operator-backend/test/advisory_verification_policy.test.ts",
-      "sha256": "sha256:db11a6284a0d68b8cd1d954304d1ef2e5058c67dea8ba29ac6e7e411e1807640"
+      "sha256": "sha256:907f366d29c15b2944e67985ab26426ceecf7a421a10759cb407a09561460124"
     },
     {
       "path": "apps/operator-backend/test/aec_intent_evidence.test.ts",
@@ -8592,7 +8592,7 @@
     },
     {
       "path": "apps/operator-backend/test/native_program_projection.test.ts",
-      "sha256": "sha256:0ebf35067591a200f2c761b7a41d3a9cafa993eee8caad24689317bac7765c6e"
+      "sha256": "sha256:b51e765e1976485e23e0796dba014703b04a5ee39a2ea205c68eb7e4dcfed254"
     },
     {
       "path": "apps/operator-backend/test/native_property_comparison_v2.test.ts",
@@ -9520,7 +9520,7 @@
     },
     {
       "path": "apps/operator-backend/test/telecom.test.ts",
-      "sha256": "sha256:5f855549cfdf056737e8cf1f8485542ff3bb04877f935c30b3ea25a6a1032e0d"
+      "sha256": "sha256:e3bfb8ab78e8c3d594932d328a0efb1b8b79d2fd87561cc633dd6ebceb8829da"
     },
     {
       "path": "apps/operator-backend/test/telecom_catalog.test.ts",
@@ -9544,7 +9544,7 @@
     },
     {
       "path": "apps/operator-backend/test/telecom_service.test.ts",
-      "sha256": "sha256:cba9ffb23c93b1484c2987c0963b20f3e5ebe7d96078ec3455c3497231581c58"
+      "sha256": "sha256:a905cc7c36413cf1f1c6d43e4be9d691729d7c0f6542d62a926ef4bad6517f96"
     },
     {
       "path": "apps/operator-backend/test/template_assignment_plan_v2.test.ts",
@@ -14157,15 +14157,15 @@
   "binaries": {
     "common": {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/bin/Release/net48/RevitBridge.Common.dll",
-      "sha256": "sha256:9a3a5f841bf006951caad84a3539b945e9168211ef0f08a9482176b0c6122b13"
+      "sha256": "sha256:c097fdf534d5f77055760f319bbfeb9f875e74a7e0482aa276fbe32a6ddcb179"
     },
     "logic": {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/bin/Release/net48/RevitBridge.Logic.dll",
-      "sha256": "sha256:367264e85361199a0541e230d71ae69bb4d77e2a3a076d91253fb6304cb07ecf"
+      "sha256": "sha256:75dfc62a9105393da65d4189735671ee143067f0de20316bc384f42d2c2b8083"
     },
     "bridge": {
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:a9f0cf5021ec3291ca96db65ae50d32b97f3e9e2cb91ace3bf2f948454e889a7"
+      "sha256": "sha256:d2a3afcc929b2cb89f60ae16c38f42698d9e86d2a86e0d7a2ec0d26be2874d09"
     }
   },
   "runtime_dependencies": [
@@ -14212,19 +14212,19 @@
     {
       "name": "RevitBridge.Common.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Common.dll",
-      "sha256": "sha256:9a3a5f841bf006951caad84a3539b945e9168211ef0f08a9482176b0c6122b13",
+      "sha256": "sha256:c097fdf534d5f77055760f319bbfeb9f875e74a7e0482aa276fbe32a6ddcb179",
       "host": null
     },
     {
       "name": "RevitBridge.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:a9f0cf5021ec3291ca96db65ae50d32b97f3e9e2cb91ace3bf2f948454e889a7",
+      "sha256": "sha256:d2a3afcc929b2cb89f60ae16c38f42698d9e86d2a86e0d7a2ec0d26be2874d09",
       "host": null
     },
     {
       "name": "RevitBridge.Logic.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Logic.dll",
-      "sha256": "sha256:367264e85361199a0541e230d71ae69bb4d77e2a3a076d91253fb6304cb07ecf",
+      "sha256": "sha256:75dfc62a9105393da65d4189735671ee143067f0de20316bc384f42d2c2b8083",
       "host": null
     },
     {
@@ -14312,6 +14312,6 @@
       "host": null
     }
   ],
-  "runtime_dependencies_hash": "sha256:3de26589d9d92446b3d8e05e41897dccd5c04da609076566db7269823438d945",
-  "built_at_utc": "2026-12-16T04:52:36.906Z"
+  "runtime_dependencies_hash": "sha256:6e0fc7d2e2ba0e9740966a89af437fd6f84b5743adcfb73830f7732be6b569ed",
+  "built_at_utc": "2026-12-16T05:25:07.401Z"
 }
