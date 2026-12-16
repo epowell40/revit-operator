@@ -140,7 +140,7 @@ namespace RevitBridge.Common
 
     public sealed class OperatorNativeToolExposureEmbeddedAuthority : IOperatorNativeToolExposureAuthority
     {
-        public const string CompiledPolicyHash = "sha256:a40dfb1435cc6b2bb4a338f91015c3e3803b5c5c4900a4df26306039124d1225";
+        public const string CompiledPolicyHash = "sha256:884baa20c782bf7d416adb4705b2cc289d9ce4eceba9217bc20fd18de38fb4e5";
         public const string ResourceName = "RevitBridge.Common.tool_exposure_policy.v1.json";
 
         private static readonly Regex Sha256 = new Regex("^sha256:[0-9a-f]{64}$", RegexOptions.CultureInvariant | RegexOptions.Compiled);

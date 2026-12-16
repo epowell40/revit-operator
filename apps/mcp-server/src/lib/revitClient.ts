@@ -145,8 +145,36 @@ export function revitBridgeFailurePayload(error: RevitBridgeCallError): RevitBri
     path: error.path,
     ...(error.status === undefined ? {} : { status: error.status }),
     ...(error.correlation_id ? { correlation_id: error.correlation_id } : {}),
-    error: error.message + rejectedReadCorrectionHint(error)
+    error: error.message + rejectedReadCorrectionHint(error) + familyReadTimeoutHint(error)
   };
+}
+
+/** A native read can still be running after the HTTP deadline. Keep the original
+ * failure and both meanings of unknown intact. A dialog is possible, not proven. */
+function familyReadTimeoutHint(error: RevitBridgeCallError): string {
+  const d = error.bridgeDetails;
+  const s = d?.canonical_attempt_settlement as Record<string, unknown> | undefined;
+  const deadline = "revit_action_deadline_elapsed_outcome_unknown";
+  if (!(error instanceof RevitBridgeCallError) || error.code !== "revit_bridge_http_error"
+    || error.transportCode !== error.code || error.status !== 408 || error.method !== "POST"
+    || error.path !== "/revit/inspect-family-content" || error.retryable !== false
+    || error.request_dispatched !== true || error.outcome_unknown !== false
+    || d?.ok !== false || d.code !== deadline || d.phase !== "revit_external_event"
+    || d.host_health !== "unavailable" || d.opens_circuit !== true || d.retryable !== false
+    || d.request_dispatched !== true || d.dispatched === false || d.outcome_unknown !== true
+    || d.deadline_class !== "bounded_read" || typeof d.deadline_ms !== "number"
+    || !Number.isSafeInteger(d.deadline_ms) || d.deadline_ms <= 0
+    || typeof d.error !== "string" || !d.error.trim()
+    || typeof d.correlation_id !== "string" || !d.correlation_id.trim()
+    || !s || s.schema !== "revit-operator.native-attempt-settlement.v1"
+    || s.attempt_id !== d.correlation_id || s.method !== error.method || s.path !== error.path
+    || s.requested_effect !== "read" || s.request_dispatched !== true
+    || s.effect_state !== "unknown" || s.effect_reason !== deadline || s.effect_authority !== "native_host"
+    || typeof s.settled_at_utc !== "string" || !Number.isFinite(Date.parse(s.settled_at_utc))
+    || ![s.affected_target_identities, s.receipt_refs, s.evidence_refs].every(v => Array.isArray(v) && v.length === 0)) return "";
+  return "\nFamily inspection timed out after dispatch. Revit may still be waiting for a dialog. "
+    + "This attempt provided no family evidence. Do not repeat it, issue edits or dismiss warnings. "
+    + "Ask the user to check Revit and report any warning before resuming. The native outcome remains unknown.";
 }
 
 /** Model-facing explanation only: never dispatch, retry, settle or grant authority.

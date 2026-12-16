@@ -14,7 +14,7 @@ const poses=z.array(z.tuple([z.number().min(.01).max(2400),z.union([z.literal(-9
 const spec=z.strictObject({
   target_revit_year:z.enum(["2023","2024","2025","2026","2027"]),
   section:z.enum(sheetSections).optional(),sheet_id:id.optional(),
-  step:z.enum(["project_coordinates","fixture_inventory","sheet_inventory","sources","rooms","room_context","air_context","air_catalog","air_floor","air_devices","air_runouts","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","round_profile","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options","panel_faces"]),
+  step:z.enum(["project_coordinates","fixture_inventory","sheet_inventory","sources","rooms","room_context","room_shapes","air_context","air_catalog","air_floor","air_devices","air_runouts","air_branch","pipe_devices","pipe_branch","pipe_coils","pipe_fixtures","pipe_drops","round_profile","inline_examples","inline_fit","access_path","light_types","light_instances","light_web","ceiling_context","sightlines","zone_rooms","zone_envelope","zone_controls","section","openings","mount_face","mount_options","panel_faces"]),
   source:z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   level:id.optional(),phase:id.optional(),
   floor_ft:axis.optional(),
@@ -67,6 +67,7 @@ export const DESIGN_SURVEY_TOOL={
     "air_floor reads physical HVAC topology for an entire selected level or verified band_ft. Use page 1 then each remaining page with identical scope. For large floors select successive ranges by offset and limit, up to 320 devices. Send one complete ordered series to operator_design_study air_floor. unlocated counts active devices anywhere in this source without usable level or position for this filter. Reconcile with the plan. Use smaller air_branch for placement geometry only where needed.",
     "air_runouts reads up to 20 current air devices by offset and limit at level or band_ft. Measure instance CFM, service, round neck and the first round duct or flex directly or across one transition. Pass this readOperationId to air_runout. Use air_branch for unresolved paths.",
     "air_devices lists active air terminals on that level with type remarks, offset and limit up to 48. For unreliable levels use a verified host insertion band_ft [low,high) instead of level filtering on both air steps, and check unresolved positions. air_branch takes element_ids of 1 to 6 of those devices. Repeat the identical query with page=2 through pages for multi-part graphs. Pass the ordered operations to operator_design_study air_balance. Do not infer absence at cuts.",
+    "room_shapes takes 1–4 room_ids. It separately reports DirectShape furnishings, casework and Generic Models with host bounds in feet and source room probes, plus aggregate ImportInstance bounds. Optional element_ids selects up to 64. A candidate can overlap multiple rooms. This supports geometry review only. Use room_context for family evidence.",
     "rooms lists room IDs, names and areas (optional offset, limit, exact room_numbers for a short list including suffixes). room_context takes 1–12 room_ids. It returns room outlines, edge owners and nearby model instances including doors, equipment and accessories in host feet. Use focus call or data to screen likely families (up to 64). Check omissions with focus all (default) on a smaller scope, or element_ids to isolate measured items. A closed_shell outline uses the base face when finish segments are incomplete. Owner -1 is unknown. Verify host, exposure and service separately. Use the returned operation_id with operator_design_study readOperationId for call_inventory or data_inventory.",
     "ceiling_context measures flat ceiling undersides and cutouts near 1–4 room_ids in the selected source. Set height_in for the search above level (72–240, default 144). Partial, curved or sloping faces do not establish support. Check other links and conflicts.",
     "sightlines samples actual model surfaces from walk_ft (2–16 ordered host XY points) at eye height_in above level to targets_ft (1–4 host XYZ lens positions). Up to 120 feet per walk and 192 samples, spacing_in 3–24 (default 12). Optional element_ids limits the check to those obstacles. Check other links, glazing, materials and openings separately. Complement call_route with these samples.",
@@ -121,6 +122,7 @@ export function expandDesignSurvey(args:unknown) {
     pipe_devices:["kind","offset","limit","band_ft"],pipe_branch:["port_id","anchor_id","page","band_ft","service"],pipe_coils:["page","band_ft"],pipe_fixtures:["page","band_ft"],pipe_drops:["page","band_ft"],
     light_web:["element_ids","web_field","page","band_ft"],
     light_types:["offset","limit","band_ft"],light_instances:["offset","limit","band_ft"],rooms:["offset","limit","room_numbers"],
+    room_shapes:["room_ids","element_ids"],
     room_context:["room_ids","element_ids","focus"],
     zone_rooms:["room_ids","floor_number","series","page","pages"],
     sightlines:["walk_ft","targets_ft","spacing_in","height_in","element_ids"],
@@ -193,6 +195,7 @@ export function expandDesignSurvey(args:unknown) {
     if(q.limit!==undefined&&q.limit>20)throw invalid();
     q.limit??=20;
   }
+  if(q.step==="room_shapes"&&(!q.room_ids||q.room_ids.length>4))throw invalid();
   if(q.step==="room_context"&&(!q.room_ids||q.room_ids.length>12||q.element_ids&&q.focus))throw invalid();
   if(q.step==="sightlines"){
     if(!q.walk_ft||!q.targets_ft||!q.height_in||q.height_in<12||q.height_in>120||

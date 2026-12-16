@@ -1,3 +1,4 @@
+import { roomShapesBody } from "./room_shapes.js";
 import { webBody } from "./light_web.js";
 import { accessBody } from "./access_survey.js";
 import { inlineBody } from "./inline_survey.js";
@@ -178,6 +179,7 @@ function roomGeometry(q:DesignSurveyQuery){
 }
 
 export function roomProgram(q:DesignSurveyQuery){
+  if(q.step==="room_shapes")return roomGeometry(q)+roomShapesBody(q);
   if(q.step==="round_profile")return preamble(q)+deviceScope(q)+profileBody(q);
   if(q.step==="inline_examples"||q.step==="inline_fit")return preamble(q)+deviceScope(q)+inlineBody(q);
   if(q.step==="access_path")return preamble(q)+accessBody(q);

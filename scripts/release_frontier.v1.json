@@ -1,6 +1,8 @@
 {
   "schema": "revit-operator.release-frontier/v1",
   "backend_tests": [
+    "task_contract.test.ts",
+    "room_shapes.test.ts",
     "native_program_projection.test.ts",
     "work_return_terminal_result_http.test.ts",
     "named_pdf_output.test.ts",
@@ -532,6 +534,7 @@
     "lib/connectorWorkGuidance.test.ts"
   ],
   "desktop_tests": [
+    "test/single_execution_loop.test.js",
     "test/computer_completion_persistence.test.js",
     "test/write_grant_preference.test.js",
     "test/completion_polling.test.js",
@@ -760,6 +763,38 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "read_assignment_offered_invalid_apply_plan",
+      "coverage": [
+        "backend:task_contract.test.ts",
+        "backend:desktop_native_tool_exposure.test.ts",
+        "backend:work_plan_inspection.test.ts",
+        "desktop:test/single_execution_loop.test.js"
+      ]
+    },
+    {
+      "id": "import_inspection_guessed_missing_source_from_history",
+      "coverage": [
+        "backend:task_contract.test.ts",
+        "backend:advisory_verification_policy.test.ts"
+      ]
+    },
+    {
+      "id": "dispatched_family_read_can_wait_on_dialog",
+      "coverage": [
+        "backend:task_contract.test.ts",
+        "mcp:lib/revitClient.test.ts"
+      ]
+    },
+    {
+      "id": "room_survey_missed_non_family_furnishings",
+      "coverage": [
+        "backend:room_shapes.test.ts",
+        "backend:desktop_native_tool_exposure.test.ts",
+        "backend:design_survey.test.ts",
+        "backend:codex_tool_catalog.test.ts"
+      ]
+    },
     {
       "id": "native_packed_lm63_cache_misread_as_missing_tilt",
       "coverage": [

@@ -1,6 +1,7 @@
 import type { UserInput } from "../codex/generated/app_server_0_157_0/v2/UserInput.js";
 import { iesStudyGuidance } from "../assignments/lighting_upload.js";
 import type { DynamicToolSpec } from "../codex/generated/app_server_0_157_0/v2/DynamicToolSpec.js";
+import { shapeContextRelevant } from "../assignments/observation_hints.js";
 import { designScope } from "../design/study.js";
 import { powerScope } from "../equipment/power_scope.js";
 import { generalPowerGuidance } from "../equipment/general_power.js";
@@ -13,7 +14,7 @@ export function assignmentStudyTools(brief: string, currentIes: boolean) {
   const power = !!powerScope(brief);
   return {
     operator_design_study: currentIes || design,
-    operator_survey_design: design,
+    operator_survey_design: design || shapeContextRelevant(brief),
     operator_survey_power: power,
     operator_analyze_power: !!generalPowerGuidance(brief)
   };

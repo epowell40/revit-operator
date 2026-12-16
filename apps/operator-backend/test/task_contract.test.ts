@@ -20,3 +20,31 @@ test("read-only guidance retains working evidence checks and omits construction 
     for(const g of [DESKTOP_READ_GUIDANCE,DESKTOP_EXECUTION_EFFICIENCY_GUIDANCE])
       assert.ok(g.includes(shared),shared);
 });
+
+test("source and family hints follow the question and preserve read-only reporting",async()=>{
+ const {observationHints}=await import("../src/assignments/observation_hints.js");
+ assert.deepEqual(observationHints("Count doors in both floors."),[]);
+ const docs=observationHints("Are the imported Word specifications still current?").join(" ");
+ for(const s of ["manifestElementId","sourceIdentity","sourcePath","Never guess","retained evidence"])assert.ok(docs.includes(s));
+ assert.doesNotMatch(docs,/family editor/);
+ const fill=observationHints("Does any sheet rely on that hatch, including nested symbols?").join(" ");
+ for(const s of ["cannot establish","modal warning","stop native calls","unchecked scope"])assert.ok(fill.includes(s));
+ assert.doesNotMatch(fill,/sourcePath/);
+ const mixed=observationHints("Compare DOCX with native notes and find the desk.").join(" ");
+ assert.match(mixed,/room_shapes/);assert.match(mixed,/sourcePath/);
+ assert.match(DESKTOP_READ_GUIDANCE,/track the questions in context/);
+ assert.doesNotMatch(DESKTOP_READ_GUIDANCE,/native__operator_manage_work_plan|verified checklist updates|complete_inspection_item_id/);
+ assert.match(DESKTOP_EXECUTION_EFFICIENCY_GUIDANCE,/native__operator_manage_work_plan/);
+});
+
+test("ask for a model survey only when a physical work surface is in scope",async()=>{
+ const {observationHints}=await import("../src/assignments/observation_hints.js");
+ for(const prompt of ["Is the desktop app installed?","Estimate both options at the work surface. Show your basis."])
+  assert.deepEqual(observationHints(prompt),[]);
+ for(const prompt of ["Measure the desktop height.","How deep is that work surface?","Check for DirectShapes in the room."]){
+  const hints=observationHints(prompt).join(" ");
+  assert.match(hints,/operator_survey_design/);
+  assert.match(hints,/route search cannot find it/);
+  assert.match(hints,/link phase map alone/);
+ }
+});

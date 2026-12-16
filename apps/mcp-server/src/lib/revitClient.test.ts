@@ -794,6 +794,79 @@ test("missing family close session retains native no-effect refusal without retr
   } finally {restore();await close(server);}
 });
 
+function familyReadDeadlineDetails() {
+  const code = "revit_action_deadline_elapsed_outcome_unknown";
+  return {
+    ok: false, error: "The Revit action exceeded its bounded_read local deadline of 60000 ms; the outcome is unknown.",
+    code, retryable: false, phase: "revit_external_event", host_health: "unavailable", opens_circuit: true,
+    request_dispatched: true, outcome_unknown: true, correlation_id: "family-read-test", deadline_class: "bounded_read", deadline_ms: 60000,
+    canonical_attempt_settlement: {
+      schema: "revit-operator.native-attempt-settlement.v1", assignment_id: null, attempt_id: "family-read-test",
+      run_id: null, generation: null, requested_effect: "read", method: "POST", path: "/revit/inspect-family-content",
+      action_signature: null, target_fingerprint: null, request_dispatched: true, effect_state: "unknown",
+      effect_reason: code, effect_authority: "native_host", affected_target_identities: [], receipt_refs: [],
+      evidence_refs: [], settled_at_utc: "2026-01-01T00:00:00.0000000+00:00"
+    }
+  };
+}
+
+test("dispatched family read timeout retains native ambiguity and gives a passive diagnostic without replay", async () => {
+  const details = familyReadDeadlineDetails();
+  let requests = 0;
+  const server = http.createServer((_request, response) => {
+    requests++;
+    response.writeHead(408, {"content-type": "application/json"});
+    response.end(JSON.stringify(details));
+  });
+  const port = await listen(server), restore = setTestEnvironment('http://127.0.0.1:' + port, 2000);
+  try {
+    await assert.rejects(callRevit("/revit/inspect-family-content", "POST", {elementId: 42}), (e: unknown) => {
+      assert(e instanceof RevitBridgeCallError);
+      const p = revitBridgeFailurePayload(e);
+      assert.deepEqual(e.bridgeDetails, details);
+      assert.equal(e.outcomeUnknown, false);
+      assert.deepEqual({...p, error: e.message}, {
+        schema: "revit-operator.revit-bridge-failure.v1", ok: false, code: "revit_bridge_http_error",
+        transport_code: "revit_bridge_http_error", bridge_code: details.code, phase: details.phase,
+        retryable: false, request_dispatched: true, outcome_unknown: false, method: "POST",
+        path: "/revit/inspect-family-content", status: 408, correlation_id: details.correlation_id, error: e.message
+      });
+      assert.ok(p.error.startsWith(e.message + "\nFamily inspection timed out after dispatch."));
+      assert.match(p.error, /may still be waiting for a dialog/);
+      assert.match(p.error, /Do not repeat it, issue edits or dismiss warnings/);
+      assert.match(p.error, /Ask the user to check Revit/);
+      assert.match(p.error, /native outcome remains unknown/);
+      assert.doesNotMatch(p.error, /Read-only request correction/);
+      return true;
+    });
+    assert.equal(requests, 1);
+  } finally { restore(); await close(server); }
+});
+
+test("family read timeout hint requires a matching native deadline and dispatched unknown read settlement", () => {
+  const d = familyReadDeadlineDetails(), s = d.canonical_attempt_settlement;
+  const base = {code: "revit_bridge_http_error" as const, method: "POST", path: s.path, status: 408,
+    message: d.error, requestDispatched: true, outcomeUnknown: false, retryable: false, bridgeDetails: d};
+  for (const change of [
+    {method: "GET"}, {path: "/revit/get-parameters"}, {status: 500}, {status: 409},
+    {code: "revit_bridge_timeout"}, {transportCode: "revit_bridge_timeout"},
+    {outcomeUnknown: true}, {requestDispatched: false}, {retryable: true}, {bridgeDetails: undefined},
+    ...[{ok: true}, {error: ""}, {code: "other"}, {phase: "pre_dispatch"}, {host_health: "healthy"},
+      {opens_circuit: false}, {request_dispatched: false}, {dispatched: false}, {retryable: true},
+      {outcome_unknown: false}, {deadline_class: "model_mutation"}, {deadline_ms: 0},
+      {correlation_id: undefined}, {canonical_attempt_settlement: undefined}]
+      .map(fields => ({bridgeDetails: {...d, ...fields}})),
+    ...[{schema: "unknown"}, {attempt_id: "different"}, {method: "GET"}, {path: "/revit/other"},
+      {requested_effect: "apply"}, {requested_effect: "preview"}, {request_dispatched: false},
+      {effect_state: "none"}, {effect_state: "applied"}, {effect_reason: "other"}, {effect_authority: "schema_validator"},
+      {settled_at_utc: undefined}, {affected_target_identities: ["target"]}, {receipt_refs: ["receipt"]}, {evidence_refs: undefined}]
+      .map(fields => ({bridgeDetails: {...d, canonical_attempt_settlement: {...s, ...fields}}}))
+  ]) {
+    const e = new RevitBridgeCallError({...base, ...change} as ConstructorParameters<typeof RevitBridgeCallError>[0]);
+    assert.equal(revitBridgeFailurePayload(e).error, e.message, JSON.stringify(change));
+  }
+});
+
 test("family inspection refusal preserves read failure without unknown mutation or retry", async () => {
   const errorText = "The family is already open for editing. Close the existing edit session before inspecting loaded project content; this read did not close the editor or discard its edits.";
   let requests = 0;

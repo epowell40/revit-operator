@@ -175,6 +175,20 @@ test("assignment calculators are callable without route search and never leak in
   assert.deepEqual(diff(promote("Check photometrics at the work surface.")),["operator_design_study","operator_survey_design"]);
   assert.ok(diff(promote("Lay out power for the whole floor.")).includes("operator_survey_power"));
   assert.equal(promote("Export this sheet."),base);
+  const desk = "From the architectural link, how big and how high is the work surface of the main desk in the new office? Read only.";
+  assert.deepEqual(diff(promote(desk)), ["operator_survey_design"]);
+  assert.deepEqual(diff(promote("Check casework dimensions.")), ["operator_survey_design"]);
+  assert.deepEqual(diff(promote("Measure the desktop height.")), ["operator_survey_design"]);
+  assert.equal(promote("Is the Desktop app running?"), base);
+  assert.equal(promote("Compare options at the work surface."), base);
+  // An absent or duplicated tool is never supplied by a prompt.
+  if (base.type !== "namespace") throw Error("expected namespace");
+  const survey = base.tools.find((tool:{name:string})=>tool.name==="operator_survey_design");
+  assert.ok(survey);
+  for(const tools of [base.tools.filter((t:unknown)=>t!==survey),[...base.tools,survey]]) {
+    const changed = {...base,tools};
+    assert.equal(promote(desk,false,changed), changed);
+  }
   assert.equal(await runtime.getDynamicToolNamespace(),base);
   assert.equal(codexToolCatalogHash([base]),hash);
   assert.equal(taskCatalog(base),base);

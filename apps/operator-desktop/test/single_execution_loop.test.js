@@ -9,7 +9,7 @@ const noInputScope={assertControl:async()=>{},authorizeInput:async()=>{throw Err
 const catalog={schema:'operator.desktop-native-tools.v1',guidance:'You are the sole execution agent.',
  tools:[{type:'function',name:'native__revit_ping',description:'Read',parameters:{type:'object'},strict:false}]};
 
-for(const [executionMode,requested_effect] of [[undefined],['single_actor_review_v1'],['single_actor_review_v1','read']])test('ordinary desktop loop dispatches native work and mode-specific review '+(executionMode??'legacy')+' '+(requested_effect??'original'),async()=>{
+for(const [executionMode,requested_effect] of [[undefined],[undefined,'read'],['single_actor_review_v1'],['single_actor_review_v1','read']])test('ordinary desktop loop dispatches native work and mode-specific review '+(executionMode??'legacy')+' '+(requested_effect??'original'),async()=>{
  const routes=[];let providers=0,delegates=0;
  const assignment=await desktop.beginSidecarComputerAssignment(prompt,[],{
   ensureComputerBackendSession:async()=>'session',readBackendJson:async(route,opts)=>{
@@ -51,7 +51,7 @@ for(const [executionMode,requested_effect] of [[undefined],['single_actor_review
    providers++;assert(!body.tools.some(t=>t.name==='delegate_revit_task'));assert(body.tools.some(t=>t.name==='native__revit_ping'));
    assert(body.tools.some(t=>t.name==='review_current_work'));assert.match(body.instructions,/sole execution agent/);
    assert.doesNotMatch(body.instructions,/delegate_revit_task|queue_revit_batch_job|inspect_revit_context|helper performs|helper findings|scoped handoff/);
-   if(executionMode==='single_actor_review_v1'){
+   if(executionMode==='single_actor_review_v1'||requested_effect==='read'){
     assert.doesNotMatch(body.instructions,/final native inspection checklist item pending|For the final review, pass complete_inspection_item_id/);
     if(!requested_effect)assert.match(body.instructions,/work-plan item IDs are not native inspection IDs/);
     assert.equal(body.tools.find(t=>t.name==='review_current_work').parameters.properties.complete_inspection_item_id,undefined);

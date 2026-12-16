@@ -70,3 +70,26 @@ test('catalog without the general executor preserves legacy eager and already-de
  assert(!ordinary.some(t=>t.name==='native__'+program.name));
  assert.throws(()=>desktopNativeToolContract(supplemental,{tool:program.name}),/not_exposed/);
 });
+
+test('read owners keep deferred discovery and reporting without an apply checklist',()=>{
+ const catalog=[program,...supplemental], plan=supplemental.find((t:any)=>t.name==='operator_manage_work_plan');
+ const before=JSON.stringify(catalog);
+ for(const request of ['Check two rooms and report.','Change this drawing, then check it.']){
+  const tools=desktopNativeModelTools(catalog,request,false,true);
+  assert.ok(!tools.some(t=>t.name==='native__operator_manage_work_plan'));
+  for(const name of ['describe_tool','invoke','operator_run_dynamic_revit_program'])
+   assert.ok(tools.some(t=>t.name==='native__'+name));
+  assert.equal(desktopNativeToolContract(catalog,{tool:plan.name}).tool,plan);
+  assert.ok(desktopNativeModelTools(catalog,request,false,false).some(t=>t.name==='native__operator_manage_work_plan'));
+ }
+ assert.equal(JSON.stringify(catalog),before);
+});
+test('furnishing questions expose the actual survey if available, never an invented tool',()=>{
+ const row=(name:string)=>({name,inputSchema:{type:'object'},description:'read',deferLoading:true});
+ const shape=row('operator_survey_design'),study=row('operator_design_study');
+ const request='Where is the desk relative to the window?';
+ const shown=(catalog:any[],q:string)=>desktopNativeModelTools(catalog,q,false,true).map(x=>x.name);
+ assert.ok(shown([program,shape,study],request).includes('native__operator_survey_design'));
+ assert.ok(!shown([program,study],request).includes('native__operator_survey_design'));
+ assert.ok(!shown([program,shape],'List levels').includes('native__operator_survey_design'));
+});

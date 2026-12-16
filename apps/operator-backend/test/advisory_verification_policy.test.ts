@@ -457,6 +457,31 @@ test('scoped work-order reminders never override a real whole-assignment input s
   assert.equal(Object.keys(stopped.snapshot.operations).length,0);
 }));
 
+test("Word spec reads distinguish import identity from a verified current source in the provider prompt", () => fixture(false, () => {
+  function readPrompt(session: string, objective: string) {
+    const goal = createGoal({ title: "Drawing review", objective, acceptance_criteria: ["Answer the questions from available evidence."],
+      status: "active", related_session_id: session, created_by: "local-host",
+      work_budget: { requested_effect: "read", document_fingerprint: "disposable-linked-model" } });
+    const binding = createAssignmentKernelForGoalV2({ goal, run_id: session + "-run" });
+    const { snapshot, prompt } = prepareCodexAssignmentProgressV2(binding);
+    assert.equal(snapshot.spec.requested_effect, "read");
+    assert.equal(snapshot.spec.source_user_request, objective);
+    assert.ok(prompt.includes(objective));
+    assert.match(prompt, /track the questions in context/i);
+    assert.equal(snapshot.work_plan, undefined);
+    assert.equal(Object.keys(snapshot.operations).length, 0);
+    return prompt;
+  }
+  const word = readPrompt("spec-read", "Are the imported Word specifications current? What can you verify if the originals are missing?");
+  assert.match(word, /manifestElementId/);
+  assert.match(word, /sourceIdentity.*not a current file path/i);
+  assert.match(word, /inspect-drawing-spec.*verified workspace sourcePath/i);
+  assert.match(word, /Never guess directories/i);
+  assert.match(word, /retained evidence.*ask once for the missing originals/i);
+  const other = readPrompt("view-read", "What is the scale of the active view? Which level does it show?");
+  assert.doesNotMatch(other, /inspect-drawing-spec|sourcePath|manifestElementId|sourceIdentity/);
+}));
+
 test("work-plan and provider prompt expose the same host-owned remaining allowance", () => fixture(true, f => {
   const before=structuredClone(f.state().spec.execution_policy);
   const status=manageAssignmentWorkPlan({binding:f.binding,action:"status"});

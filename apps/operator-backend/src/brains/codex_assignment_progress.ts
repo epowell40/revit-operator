@@ -3,6 +3,7 @@ import { powerStudyGuidance } from '../equipment/analyze_power.js';
 import { fireAlarmGuidance } from '../equipment/fire_alarm.js';
 import { strobeGuidance } from '../equipment/strobe.js';
 import { equipmentInventoryGuidance } from '../equipment/inventory.js';
+import { observationHints, READ_SCOPE } from "../assignments/observation_hints.js";
 import { electricalPlacementGuidance } from "./electrical_placement_guidance.js";
 import { advisoryFollowupsContextV2, advisoryFollowupsHandoffV2 } from "../assignments/advisory_followups_projection.js";
 import { loadPriorAssignmentContext } from "../assignments/prior_assignment_context.js";
@@ -139,6 +140,7 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
     snapshot: progression.snapshot,
     prompt: prompt ? [prompt,
       TASK_DISCRETION_GUIDANCE,
+      ...observationHints(progression.snapshot.spec.source_user_request),
       scopedHelper ? "" : powerStudyGuidance(progression.snapshot.spec.source_user_request,false),
       scopedHelper ? "" : designStudyGuidance(progression.snapshot.spec.source_user_request,false),
       scopedHelper ? "" : fireAlarmGuidance(progression.snapshot.spec.source_user_request),
@@ -150,7 +152,9 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
         // The advisory branch already includes this exact host guidance.
         // Deduplicate host-owned text only; user content cannot suppress it.
         ...advisoryTurn&&scopedHelper?[]:[DESKTOP_SCOPED_HELPER_GUIDANCE]]:[]),
-      "For multi-part work, retain a source-linked checklist, group related marks, and check operator_manage_work_plan status after each useful batch. Record completed operations and unresolved questions promptly. A near-limit warning means retain an honest checkpoint, not automatically propose completion. Continue ready independent work when the current remaining budget can cover the next useful batch, verification and final save/handoff; recheck host status after the batch. Stop for a user pause, an actual blocking condition or insufficient remaining resources, not merely because one example or panel succeeded. Do not spend allowance rediscovering completed work. Task counts and assistant claims do not authorize extra budget or prove completion.",
+      progression.snapshot.spec.requested_effect==="read" ? READ_SCOPE :
+        "For multi-part work, retain a source-linked checklist, group related marks, and check operator_manage_work_plan status after each useful batch. Record completed operations and unresolved questions promptly.",
+      "A near-limit warning means retain an honest checkpoint, not automatically propose completion. Continue ready independent work when the current remaining budget can cover the next useful batch, verification and final save/handoff; recheck host status after the batch. Stop for a user pause, an actual blocking condition or insufficient remaining resources, not merely because one example or panel succeeded. Do not spend allowance rediscovering completed work. Task counts and assistant claims do not authorize extra budget or prove completion.",
       executionControlContext(progression.snapshot), loadPriorAssignmentContext(progression.snapshot)].filter(Boolean).join("\n\n") : "",
     message: progression.snapshot.terminal
       ? renderTerminalResultV2(progression.snapshot)
