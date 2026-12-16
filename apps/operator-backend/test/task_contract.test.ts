@@ -48,3 +48,34 @@ test("ask for a model survey only when a physical work surface is in scope",asyn
   assert.match(hints,/link phase map alone/);
  }
 });
+
+test("face-hosted placement and explicit level repairs distinguish schedule and physical height", async () => {
+  const { observationHints } = await import("../src/assignments/observation_hints.js");
+  for (const task of [
+    "Install a duplex receptacle.",
+    "Add a display. Give it power and data behind the screen.",
+    "Put a data jack next to the monitor.",
+    "Place two wall sconces.",
+    "Finish the air terminals.",
+    "Complete the thermostat installation.",
+    "Correct the schedule levels for the devices on this floor.",
+    "Populate the missing level on this face-hosted instance."
+  ]) {
+    const hint = observationHints(task, "apply").join(" ");
+    for (const expected of ["INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM", "level-filtered survey", "unique host Level",
+        "transforming linked datums", "writable ElementId", "Elevation from Level", "finished floor",
+        "displayed zero", "XYZ, host or connections", "read-only or ambiguous"]) assert.ok(hint.includes(expected), task);
+    assert.ok(!hint.includes(task));
+    for (const effect of ["read", "preview", undefined]) assert.doesNotMatch(observationHints(task, effect).join(" "), /SCHEDULE_ONLY/);
+  }
+  for (const task of [
+    "Add a TV to the wall.",
+    "Place receptacle tags in both views.",
+    "Insert the air terminal schedule.",
+    "Complete the lighting fixture inventory.",
+    "Set the switch label.",
+    "Place a note about power and data.",
+    "Circuit the TV outlets.",
+    "Fix the device schedule sort order."
+  ]) assert.doesNotMatch(observationHints(task, "apply").join(" "), /SCHEDULE_ONLY/, task);
+});

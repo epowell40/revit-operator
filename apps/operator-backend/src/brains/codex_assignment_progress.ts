@@ -140,7 +140,7 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
     snapshot: progression.snapshot,
     prompt: prompt ? [prompt,
       TASK_DISCRETION_GUIDANCE,
-      ...observationHints(progression.snapshot.spec.source_user_request),
+      ...observationHints(progression.snapshot.spec.source_user_request, progression.snapshot.spec.requested_effect),
       scopedHelper ? "" : powerStudyGuidance(progression.snapshot.spec.source_user_request,false),
       scopedHelper ? "" : designStudyGuidance(progression.snapshot.spec.source_user_request,false),
       scopedHelper ? "" : fireAlarmGuidance(progression.snapshot.spec.source_user_request),

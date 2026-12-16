@@ -1512,3 +1512,19 @@ test("equipment service completion filters linked instances first and preserves 
     assert.doesNotMatch(electricalPlacementGuidance("apply", request), /BoundingBoxIntersectsFilter/);
   }
 });
+
+test("only an apply turn for hosted placement receives level write guidance", () => fixture(false, () => {
+  for (const effect of ["apply", "read"] as const) {
+    const objective = "Place the diffuser in the ceiling.";
+    const session = "host-level-" + effect;
+    const goal = createGoal({ title: "Ceiling", objective, acceptance_criteria: ["Check the device."],
+      status: "active", related_session_id: session, created_by: "local-host",
+      work_budget: { requested_effect: effect, document_fingerprint: "linked-ceiling" } });
+    const binding = createAssignmentKernelForGoalV2({ goal, run_id: session + "-run" });
+    const { snapshot, prompt } = prepareCodexAssignmentProgressV2(binding);
+    assert.equal(snapshot.spec.requested_effect, effect);
+    assert.ok(prompt.includes(objective));
+    assert.equal(prompt.includes("INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM"), effect === "apply");
+    assert.equal(Object.keys(snapshot.operations).length, 0);
+  }
+}));

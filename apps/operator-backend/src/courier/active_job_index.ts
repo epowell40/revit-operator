@@ -89,7 +89,12 @@ export function enumerateActiveJobs<Job extends IndexedJob>(
     }
     for (const id of [...index.activeJobs.keys()]) {
       const job = readJob(id);
-      if (!job || isTerminal(job)) index.activeJobs.delete(id);
+      if (!job) {
+        // An active record can be temporarily unreadable during replacement.
+        // Withhold the stale snapshot and reuse the discovery retry window.
+        index.activeJobs.delete(id);
+        index.unresolvedUntil.set(id, now + UNRESOLVED_JOB_RETRY_MS);
+      } else if (isTerminal(job)) index.activeJobs.delete(id);
       else index.activeJobs.set(id, job);
     }
     return [...index.activeJobs.values()];

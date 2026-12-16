@@ -1,6 +1,7 @@
 {
   "schema": "revit-operator.release-frontier/v1",
   "backend_tests": [
+    "active_job_index.test.ts",
     "task_contract.test.ts",
     "room_shapes.test.ts",
     "native_program_projection.test.ts",
@@ -763,6 +764,28 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "warm_active_job_lost_after_one_unreadable_poll",
+      "coverage": [
+        "backend:active_job_index.test.ts",
+        "backend:revit_courier_contract.test.ts"
+      ]
+    },
+    {
+      "id": "denied_claim_summary_locked_after_terminal_receipt",
+      "coverage": [
+        "backend:revit_courier_contract.test.ts",
+        "backend:native_csharp_courier_claim.test.ts"
+      ]
+    },
+    {
+      "id": "face_hosted_device_can_show_blank_schedule_level",
+      "coverage": [
+        "backend:task_contract.test.ts",
+        "backend:desktop_native_tools.test.ts",
+        "backend:advisory_verification_policy.test.ts"
+      ]
+    },
     {
       "id": "read_assignment_offered_invalid_apply_plan",
       "coverage": [

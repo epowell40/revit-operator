@@ -1092,7 +1092,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/desktop_native_tools.ts",
-      "sha256": "sha256:aafc1caadfe133b35544c4c61f9c5928ee88790c5a6e2dbf4814d9f371100a68"
+      "sha256": "sha256:73b4eac5dcbc27d836834d2f2b40876200162766c05c2548c73b8bd91cddf853"
     },
     {
       "path": "apps/operator-backend/src/assignments/desktop_native_transport_policy.ts",
@@ -1212,7 +1212,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/observation_hints.ts",
-      "sha256": "sha256:0bfb7f5ea630e2a213a11d767c313f14bfb9fca975c29e89ded399ed395bd6f4"
+      "sha256": "sha256:148bc0498c51bae498f6eaa899ef7dc2ca46667a86b215382026b09de3effc38"
     },
     {
       "path": "apps/operator-backend/src/assignments/outcome_handoff.ts",
@@ -1904,7 +1904,7 @@
     },
     {
       "path": "apps/operator-backend/src/brains/codex_assignment_progress.ts",
-      "sha256": "sha256:72ed0287f5260d9466a51d1e0d04ef3e5e97ed7f8bb9a011294d205ff8b71892"
+      "sha256": "sha256:91c518e6035c2b50cb51aa0eebdc653667dd23486736b6f3cd30a2f6117d83b6"
     },
     {
       "path": "apps/operator-backend/src/brains/codex_assignment_studies.ts",
@@ -3221,7 +3221,7 @@
     },
     {
       "path": "apps/operator-backend/src/courier/active_job_index.ts",
-      "sha256": "sha256:5c2b8cd6a643bab803af4b1ca0a8928fd3e3f7a053d6df5b24dd390a74386bde"
+      "sha256": "sha256:cab5dcee659a0d5816618727200896c8ffbfa7a6eecc07af74025f0036a3bddd"
     },
     {
       "path": "apps/operator-backend/src/courier/completed_saved_document_target.ts",
@@ -5808,6 +5808,10 @@
       "sha256": "sha256:d6a45fc90816d4bdebdce9bcaa5ebc2c57b4b76d792f2537d2035b174fa2413b"
     },
     {
+      "path": "apps/operator-backend/test/active_job_index.test.ts",
+      "sha256": "sha256:be1541dec38f251514ae10b7c1edbbf1faa5e2b276837562b571d2778ef51fb4"
+    },
+    {
       "path": "apps/operator-backend/test/advisory_native_read_pacing.test.ts",
       "sha256": "sha256:c651146ee0408aae082ee9b6f6d929fed119f904b20bdcdd3c92bca60746ea11"
     },
@@ -5817,7 +5821,7 @@
     },
     {
       "path": "apps/operator-backend/test/advisory_verification_policy.test.ts",
-      "sha256": "sha256:907a2ce0695f8ed77abfd42ef4f617c2de48fac04ac102104ba1cb6d28f3a3ef"
+      "sha256": "sha256:2f6c90442728b0667ddb459426623a0180af4dbc970c7f789af87bbe40616a90"
     },
     {
       "path": "apps/operator-backend/test/aec_intent_evidence.test.ts",
@@ -6753,7 +6757,7 @@
     },
     {
       "path": "apps/operator-backend/test/desktop_native_tools.test.ts",
-      "sha256": "sha256:e17a987c99c897479d58db9edb625cd4208127dfe55bdf6014533d8b061b22e8"
+      "sha256": "sha256:c0c587a663364696e61b4300e47a5b3f21ed08e4084cdcd50e1bdcd950b36413"
     },
     {
       "path": "apps/operator-backend/test/desktop_observation_replay.test.ts",
@@ -8509,7 +8513,7 @@
     },
     {
       "path": "apps/operator-backend/test/native_csharp_courier_claim.test.ts",
-      "sha256": "sha256:5a1311e8b0e5de6eb3beb512d8b783e706dbb5694a3fd55b905bac9f83518498"
+      "sha256": "sha256:2d39ff5ca0f2f5a8afc79423c0e3f791bee8453d02e2f90aa0bf9186307f24c9"
     },
     {
       "path": "apps/operator-backend/test/native_detail_line_graph.fixtures.ts",
@@ -9149,7 +9153,7 @@
     },
     {
       "path": "apps/operator-backend/test/revit_courier_contract.test.ts",
-      "sha256": "sha256:0debe5737fa8902f12050f8d7bcd1108991f469605984f48f9ebb5b9d14f8624"
+      "sha256": "sha256:78b8c2ec314a877864751ce4cab5c2d20d10d38d17094ba3433e14205cd37e5c"
     },
     {
       "path": "apps/operator-backend/test/revit_discovery.test.ts",
@@ -9465,7 +9469,7 @@
     },
     {
       "path": "apps/operator-backend/test/task_contract.test.ts",
-      "sha256": "sha256:2b36da342da64c55edd076dc897b3db0d0a15858a73dab17d5be6817e1f11b3a"
+      "sha256": "sha256:3df9800d30ab399575b12789a109fd465f63430ef6d2724e53c0028400b2cb1c"
     },
     {
       "path": "apps/operator-backend/test/task_memory_prompt.test.ts",
@@ -14173,7 +14177,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:14c6bb9532f7b125f4fb56bbdbffed2fa46cb30766b70b40d8082364df084164",
+  "inputs_hash": "sha256:410953c4cfc4e68331ca5178a00598062ba76ec424b69da8874ec6cad032fb33",
   "result": {
     "passed": true,
     "checks": [

@@ -187,7 +187,7 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
       ]),
       desktopNativeInitialContext(current.snapshot),
       ...powerPlanGuidance(current),
-      ...observationHints(current.snapshot.spec.source_user_request),
+      ...observationHints(current.snapshot.spec.source_user_request,requested_effect),
       ...[ies,powerStudyGuidance(current.snapshot.spec.source_user_request,true),
           designStudyGuidance(current.snapshot.spec.source_user_request,true)].filter(Boolean),
       ...(current.snapshot.spec.document_parent_binding?['The requested new project has already been created and the host has continued this chat in it. Do not create another project. Continue the remaining original work, using fresh native IDs from this document.']

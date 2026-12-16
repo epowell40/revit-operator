@@ -59,6 +59,43 @@ for(const change of [{path:'/revit/context'},{method:'GET'},{source:'untrusted_c
     assert.equal(claimNextRevitToolJob({session_id:'session-a',executor_id:'worker-1'}).job,null);
   }));
 
+for (const fault of ["claim", "publication", "EACCES", "changed lease", "changed payload", "changed receipt", "changed stage"] as const)
+  test(`hosted native v1 claim never retries across ${fault}`, t => hosted(root => {
+    const {file} = writeNativeJob(root, "read", {}, fault === "claim" ? {} : { general_agent_admission: undefined });
+    const result = path.join(path.dirname(file), "result.json"), original = fs.readFileSync(file);
+    const rename = fs.renameSync, link = fs.linkSync;
+    const lock = Object.assign(new Error("controlled lock"), {code: fault === "EACCES" ? "EACCES" : "EPERM"});
+    let publications = 0, attempts = 0, stage = "";
+    const update = fault === "changed lease" ? {status: "running", claim: {executor_id: "other"}}
+      : fault === "changed payload" ? {body: {changed: true}} : undefined;
+    const replacement = update ? JSON.stringify({ ...JSON.parse(original.toString()), ...update }) : original.toString();
+    t.mock.method(fs, "linkSync", (src: fs.PathLike, dst: fs.PathLike) => {
+      if (String(dst) === result) {
+        publications++;
+        if (fault === "publication") throw lock;
+      }
+      return link(src, dst);
+    });
+    t.mock.method(fs, "renameSync", (src: fs.PathLike, dst: fs.PathLike) => {
+      if (String(dst) !== file) return rename(src, dst);
+      attempts++;
+      stage = String(src);
+      if (update) fs.writeFileSync(file, replacement);
+      if (fault === "changed receipt") fs.writeFileSync(result,
+        JSON.stringify({...JSON.parse(fs.readFileSync(result, "utf8")), outcome_unknown: true}));
+      if (fault === "changed stage") fs.writeFileSync(stage, "foreign");
+      throw lock;
+    });
+    assert.throws(() => claimNextRevitToolJob({session_id: "session-a", executor_id: "worker-1"}), e => e === lock);
+    assert.equal(attempts, fault === "publication" ? 0 : 1);
+    assert.equal(publications, fault === "claim" ? 0 : 1);
+    assert.equal(fs.readFileSync(file, "utf8"), replacement);
+    if (fault === "changed stage") assert.equal(fs.readFileSync(stage, "utf8"), "foreign");
+    if (fault === "claim" || fault === "publication") assert.equal(fs.existsSync(result), false);
+    else if (fault === "changed receipt") assert.equal(JSON.parse(fs.readFileSync(result, "utf8")).outcome_unknown, true);
+    else assert.equal(JSON.parse(fs.readFileSync(result, "utf8")).code, "CERTIFICATION_LEGACY_V1_DENIED");
+  }));
+
 test('native CSharp claim preserves missing-admission, foreign-executor and live-lease fences',()=>{
   hosted(root=>{writeNativeJob(root,'read',{}, {general_agent_admission:undefined});assert.equal(claimNextRevitToolJob({session_id:'session-a',executor_id:'worker-1'}).job,null);});
   hosted(root=>{const job=writeNativeJob(root,'apply',{}, {target_executor_id:'other-worker'}),before=fs.readFileSync(job.file,'utf8');assert.equal(claimNextRevitToolJob({session_id:'session-a',executor_id:'worker-1'}).job,null);assert.equal(fs.readFileSync(job.file,'utf8'),before);});
