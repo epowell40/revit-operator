@@ -27,7 +27,7 @@ export const ANALYZE_POWER_TOOL = {
 export function powerStudyGuidance(request:string, desktop:boolean) {
   const scope=powerScope(request);
   const survey=surveyGuidance(request,desktop);
-  if (scope==="televisions" || scope==="equipment") return survey;
+  if (scope && scope!=="layout") return survey;
   const guidance=generalPowerGuidance(request);
   if (!guidance) return survey;
   const how=desktop ? "Use native__describe_tool then native__invoke for operator_analyze_power." :

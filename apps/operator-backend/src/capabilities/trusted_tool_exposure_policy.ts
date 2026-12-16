@@ -16,7 +16,7 @@ import {
   type ValidatedCertifiedRequestFamilyAdmission
 } from "./certified_request_family_admission.js";
 
-export const BUNDLED_TOOL_EXPOSURE_POLICY_HASH = "sha256:8a51d3df9b6262407c4dc4a60b76bff9f77fc9546ef8c50e5b5f9be2b57c4216";
+export const BUNDLED_TOOL_EXPOSURE_POLICY_HASH = "sha256:db9de0d36914496b23e6f4ff3caef6b339c0c727378194601bf5693598f125f0";
 
 const POLICY_FILENAME = "tool_exposure_policy.v1.json";
 const SHA256 = /^sha256:[0-9a-f]{64}$/;

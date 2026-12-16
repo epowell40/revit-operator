@@ -3,6 +3,7 @@ import {projectConnectorWorkGuidance,AIR_TERMINAL_CONNECTION_GUIDANCE}from'./con
 import{nativeReadEvidence}from'./nativeReadEvidence.js';
 import {DYNAMIC_REVIT_NATIVE_GUIDE} from './dynamicRevitSdkGuide.js';
 test('active native code contract exposes scoped room-space-link discovery and guarded HVAC properties',()=>{
+ assert.match(DYNAMIC_REVIT_NATIVE_GUIDE,/get_Geometry\(new Options\(\)\).*rejects Options setters.*symbolic geometry.*without editing/);
  for(const expected of [/host Rooms and MEP Spaces together/,/No matching host Room does not mean/,/all eight bounding-box corners/,/Origin alone is not the transform/,/DuctSystemType applies only to DomainHvac/])assert.match(DYNAMIC_REVIT_NATIVE_GUIDE,expected);
 });
 const row=(id=42)=>({id,ok:true,category:'OST_DuctTerminal',connectorCount:1,returnedConnectorCount:1,connectorScanTruncated:false,
@@ -29,6 +30,24 @@ test('native code discovery and multi-terminal readback expose bounded native at
  }
  assert.deepEqual(nativeReadEvidence('/revit/get-connectors',request,view),nativeReadEvidence('/revit/get-connectors',request,p));
  assert.equal(view.operator_connection_guidance.connection_verified,false);
+});
+test('terminal advice keeps opposite axes and missing geometry separate from airflow',()=>{
+ const terminals=[1,-1].map((z,i)=>{
+  const t=row(42+i);
+  return {...t,connectors:t.connectors.map(c=>({...c,direction:'Out',origin:[0,i,9],coordinateSystem:{basisZ:[0,0,z]}}))};
+ });
+ const p={...payload(),results:[...terminals,row(44)]},before=structuredClone(p);
+ const view=projectConnectorWorkGuidance(p,{elementIds:[42,43,44]}) as any;
+ assert.deepEqual(view.results,before.results);
+ assert.equal(view.operator_connection_guidance.compatibility_verified,false);
+ assert.equal(view.operator_connection_guidance.connection_verified,false);
+ for(const text of [DYNAMIC_REVIT_NATIVE_GUIDE,view.operator_connection_guidance.message]){
+  assert.match(text,/origin along coordinateSystem\.basisZ/);
+  assert.match(text,/Direction is airflow/);
+  assert.match(text,/plenum.*returns.*side grilles/);
+  assert.match(text,/Hold blocked, unclear or unmodeled/);
+  assert.match(text,/Never auto-flip.*authorized.*CanFlipWorkPlane.*roll back/);
+ }
 });
 test('open-terminal advice preserves all native evidence and makes no compatibility or connection claim',()=>{
  const p=payload(),before=structuredClone(p),request={elementIds:[42]},view=projectConnectorWorkGuidance(p,request) as any;

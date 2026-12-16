@@ -2,9 +2,12 @@
  * Local drawing edits, a sheet title and a panel-schedule lookup do not imply
  * a floor survey. A targeted equipment job stays targeted even at building scale.
  */
-type Scope = "televisions" | "equipment" | "layout";
+type Scope = "televisions" | "equipment" | "layout" | "services" | "explicit";
 
 export function powerScope(request:string): Scope | undefined {
+  // The named survey is a host tool, outside the bridge route index. Promote
+  // only its existing contract. Its schema and executor still govern the call.
+  if (/\b(?:native__)?operator_survey_power\b/i.test(request)) return "explicit";
   const s=request.replace(/[\s_-]+/g," ").trim();
   if(!s) return;
   const layout=/\b(?:lay out|layout|design|plan|provide|propose|draft|place|add|distribute|designing|laying out)\b/i;
@@ -26,6 +29,12 @@ export function powerScope(request:string): Scope | undefined {
       !/\b(?:tv|television) (?:stand|cabinet|bracket|mount|dimension)s?\b/i.test(s)) return "televisions";
   if (direct.test(s) && equipment.test(s) && (utility.test(s) || /\b(?:inventory|survey|wire|connect)\b/i.test(s)))
     return "equipment";
+  // A room inventory may never mention a TV, a load or a design action.
+  // Keep questions about legends, code requirements and local edits separate.
+  if (/\b(?:inventory|count|how many|list|where are|locate|find|show me|total)\b/i.test(s)
+      && /\b(?:receptacles?|outlets?|data jacks?|data drops?|duplexes)\b/i.test(s)
+      && !/\b(?:legends?|symbols?|sheets?|schedules?|details?|drawings?|keynotes?|tags?|labels?|required|need(?:ed)?|code|minimum|nec|planning|ducts?|diffusers?|plumbing|sewer|drains?|(?:air|gas|gases|oxygen|vacuum|nitrogen|suction|sprinkler|water|exhaust) outlets?)\b/i.test(s))
+    return "services";
   if (direct.test(s) && /\b(?:what needs power|which (?:items|devices|loads) need power|where (?:we )?need power|what requires (?:power|electricity)|power requirements for|(?:receptacles?|outlets?|power) (?:for|behind) (?:every|each|all|the) )\b/i.test(s)) return "equipment";
   if (layout.test(s) && utility.test(s) && (/\b(?:whole|entire|all|across|throughout)\b/i.test(s) ||
       /\b(?:power layout|power design|receptacle layout|outlet layout)\b/i.test(s))) return "layout";
@@ -37,6 +46,8 @@ export function surveyGuidance(request:string,desktop:boolean) {
   const how=desktop
     ? "Use native__operator_survey_power when available."
     : "Find operator_survey_power in the active tools when available.";
+  if(scope==="explicit")return how+" This helper is outside revit_search_tools. Use only the requested survey scope and report unresolved evidence.";
+  if(scope==="services")return how+" For a scoped outlet count, use service in the host with the appropriate room source. Get source and level IDs if needed. Check all pages, omissions and demolition phases. Confirm room and side for boundary hits. Count locations separately from sockets, cables and circuits. Distinguish retained from new. A count does not establish connected service.";
   const first=scope==="televisions"
     ? "Target the requested TVs. Use step televisions in the relevant sources. Separate TVs from computer monitors, future devices, brackets, outlets and placeholders. For each present TV, check its served wall face, power and data. Do not inventory unrelated equipment."
     : scope==="equipment"

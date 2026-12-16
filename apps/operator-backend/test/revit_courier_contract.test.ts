@@ -10,6 +10,7 @@ import { OPERATOR_BACKEND_CONTRACT_VERSION } from "../src/contracts.js";
 import { beginRevitCourierTurnContext, endRevitCourierTurnContext } from "../src/courier/revit_courier_context.js";
 import {
   REVIT_COURIER_JOB_VERSION,
+  REVIT_COURIER_RESULT_VERSION,
   __testOnlyResetRevitCourierJobIndexCache,
   authorizeRevitToolJobExecution,
   claimNextRevitToolJob,
@@ -89,17 +90,75 @@ test("context-free courier claims skip document-bound work while Revit is on Hom
   assert.equal(claimNextRevitToolJob({ session_id: "session-a", executor_id: "worker-1" }).job?.id, documentBoundId);
 });
 
-test("excluded pending courier work is denied while running outcome evidence remains untouched", () => {
+async function checkExcludedWork(t: import("node:test").TestContext, simulateLock: boolean) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "revit-courier-supported-scope-"));
+  const prior = process.env.OPERATOR_WORKSPACE_ROOT;
   process.env.OPERATOR_WORKSPACE_ROOT = root;
-  const pending = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST" });
-  const running = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST", status: "running" });
-  assert.equal(claimNextRevitToolJob({ session_id: "session-a", executor_id: "worker-1" }).job, null);
-  const read = (id: string) => JSON.parse(fs.readFileSync(path.join(root, "artifacts/revit-courier/jobs", id, "job.json"), "utf8"));
-  assert.equal(read(pending).status, "failed");
-  assert.match(read(pending).error, /fixed supported product inventory/);
-  assert.equal(read(running).status, "running", "An existing in-flight operation cannot be reclassified as no effect.");
-});
+  try {
+    const pending = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST" });
+    const running = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST", status: "running" });
+    const file = (id: string, name: string) => path.join(root, "artifacts", "revit-courier", "jobs", id, name);
+    const job = file(pending, "job.json"), result = file(pending, "result.json"), active = file(running, "job.json");
+    const before = fs.readFileSync(job), inFlight = fs.readFileSync(active);
+    const poll = () => claimNextRevitToolJob({ session_id: "session-a", executor_id: "worker-1" }).job;
+    let replacements = 0;
+    if (simulateLock) {
+      const rename = fs.renameSync;
+      t.mock.method(fs, "renameSync", (src: fs.PathLike, dst: fs.PathLike) => {
+        if (String(dst) === job && ++replacements === 1) throw Object.assign(new Error("sharing violation"), {
+          code: "EPERM", errno: -4048, syscall: "rename", path: String(src), dest: String(dst)
+        });
+        return rename(src, dst);
+      });
+    }
+
+    let winner: Buffer | undefined;
+    try {
+      assert.equal(poll(), null);
+    } catch (error) {
+      // Only the Windows rename of this fixture's job summary after durable rejection.
+      const e = error as NodeJS.ErrnoException & { dest?: string };
+      const prefix = job + "." + process.pid + ".";
+      if (e?.code !== "EPERM" || e.errno !== -4048 || e.syscall !== "rename" || e.dest !== job
+        || typeof e.path !== "string" || !e.path.startsWith(prefix) || !/^\d+\.tmp$/.test(e.path.slice(prefix.length))) throw error;
+      winner = fs.readFileSync(result);
+      const denial = JSON.parse(winner.toString());
+      const reason = { code: "PRODUCT_TOOL_NOT_SUPPORTED", phase: "certification_final_execution", retryable: false, outcome_unknown: false };
+      assert.match(denial.error, /fixed supported product inventory/);
+      assert.equal(new Date(denial.finished_at).toISOString(), denial.finished_at);
+      assert.deepEqual(readRevitToolJobTerminalOutcome(pending), { status: "failed", error: denial.error, result: reason });
+      assert.deepEqual(denial, { version: REVIT_COURIER_RESULT_VERSION, id: pending, correlation_id: pending,
+        status: "failed", finished_at: denial.finished_at, error: denial.error, ...reason, result: reason });
+      assert.deepEqual(JSON.parse(fs.readFileSync(e.path, "utf8")), {
+        ...JSON.parse(before.toString()), status: "failed", finished_at: denial.finished_at, error: denial.error
+      });
+      t.diagnostic("Pending denial durable, summary rename hit EPERM. Checking one fresh poll.");
+      await new Promise(resolve => setTimeout(resolve, 50));
+      assert.deepEqual(fs.readFileSync(job), before);
+      assert.deepEqual(fs.readFileSync(active), inFlight);
+      assert.equal(fs.existsSync(file(running, "result.json")), false);
+      assert.deepEqual(fs.readFileSync(result), winner);
+      assert.equal(poll(), null);
+      assert.deepEqual(fs.readFileSync(result), winner);
+    }
+    if (simulateLock) { assert.ok(winner); assert.equal(replacements, 2); }
+    const summary = JSON.parse(fs.readFileSync(job, "utf8"));
+    assert.equal(summary.status, "failed");
+    assert.match(summary.error, /fixed supported product inventory/);
+    const receipt = JSON.parse(fs.readFileSync(result, "utf8"));
+    assert.deepEqual(summary, { ...JSON.parse(before.toString()), status: "failed", finished_at: receipt.finished_at, error: receipt.error });
+    assert.deepEqual(fs.readFileSync(active), inFlight, "An in-flight operation may have committed.");
+    assert.equal(fs.existsSync(file(running, "result.json")), false);
+  } finally {
+    t.mock.restoreAll();
+    __testOnlyResetRevitCourierJobIndexCache();
+    if (prior === undefined) delete process.env.OPERATOR_WORKSPACE_ROOT; else process.env.OPERATOR_WORKSPACE_ROOT = prior;
+  }
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+test("excluded pending courier work is denied while running outcome evidence remains untouched", t => checkExcludedWork(t, false));
+test("one interrupted summary rename reconciles the same denied receipt without claiming a sibling", t => checkExcludedWork(t, true));
 
 test("a persistently locked pending denial remains visible and a fresh poll reconciles its durable winner", t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "revit-courier-reconcile-"));

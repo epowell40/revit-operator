@@ -39,7 +39,11 @@ test("only relevant assignments promote the survey. It never expands a local edi
       "Draft the receptacle layout for the ward", "Plan outlets for the whole floor, including all televisions."]],
     ["equipment",["Survey the equipment on level 3","Determine what needs power here","Check receptacles for the ice machines",
       "Inventory the headwalls and their power","Connect all the water coolers","Which equipment needs power?"]],
-    [undefined,["","Move one receptacle 3 inches", "Rotate the TV at the desk", "How many TV tags are there?",
+    ["explicit",["Run operator_survey_power step service on one level.", "Read only. Use native__operator_survey_power."]],
+    ["services",["How many power and data outlets are left in the office?", "List the data jacks in the wing.",
+      "Count receptacles after renovation.", "Find the existing data drops.", "Where are the duplexes?", "List receptacles for the vacuum cleaner."]],
+    [undefined,["", "Count the outlet tags", "How many receptacles are required by code?", "Count the air outlets",
+      "List the oxygen outlets", "How many medical gas outlets?", "Count outlet symbols on this sheet.", "Run operator_survey_power_extra.", "Move one receptacle 3 inches", "Rotate the TV at the desk", "How many TV tags are there?",
       "Add a TV bracket","Show me the panel schedule","Find the TV family","Locate the power sheet",
       "Draft a power legend","Find monitor labels on sheet 122","Rename the power layout",
       "Change the type of this receptacle","Update the equipment schedule","Add a receptacle symbol to the detail",
@@ -51,6 +55,11 @@ test("only relevant assignments promote the survey. It never expands a local edi
     const catalog=desktopNativeModelTools([executor,tool],q);
     assert.equal(catalog.some(x=>x.name==="native__"+tool.name),!!scope,q);
     assert.equal(guidance.includes(tool.name),!!scope,q);
+    if(scope==="services" || scope==="explicit"){
+      assert.match(powerStudyGuidance(q,false),/operator_survey_power/);
+      assert.doesNotMatch(guidance,/operator_analyze_power|room_access|corridor|lay out|layout options/);
+      if(scope==="services")assert.match(guidance,/retained from new/);
+    }
     if(scope==="televisions")assert.doesNotMatch(guidance,/corridor|room_access|seat|layout options/);
   }
   const circuit=powerStudyGuidance("Find the TVs and circuit them",false);
@@ -109,6 +118,31 @@ test("only a bounded nonmutating native read can be generated, same contract on 
       {...tv,step:"instances",element_ids:Array.from({length:65},(_,i)=>i+1)},
       {...tv,room_source:undefined},{...tv,mode:"apply"},{...tv,native_program:{}},{...tv,element_ids:[1]}])
     assert.throws(()=>expandPowerSurvey(bad));
+});
+
+test("television discovery keeps named DirectShapes separate from connectable family instances",()=>{
+  assert.match(tool.description,/DirectShape centers are bounds hints/);
+  for(const source of [0,91]){
+    const read=expandPowerSurvey({...tv,source,phase:8,offset:3,limit:7});
+    assert.equal(read.mode,"read");
+    const code=read.source;
+    assert.match(code,/if\(Step=="televisions"\)\{\s*var displayCats=[\s\S]*?new FilteredElementCollector\(src\)\.OfClass\(typeof\(DirectShape\)\)\s*\.WhereElementIsViewIndependent/);
+    assert.match(code,/string role=TV\(name,true\)/);
+    assert.match(code,/return "DirectShape "\+role/);
+    for(const token of [" KIT "," NOTE "," MOUNTING "," POWER "," TAG "," BACKBOX "," RECEPTACLE "," BRACKET "," NIC "])assert.ok(code.includes('"'+token+'"'));
+    assert.match(code,/phased && Key\(shape.DemolishedPhaseId\)>0/);
+    assert.match(code,/Created>0 && \(!phased \|\| Key\(shape.CreatedPhaseId\)!=Created\)/);
+    assert.match(code,/heldShapes\+\+;continue/);
+    assert.match(code,/Reconcile once without level, same source and phase/);
+    assert.match(code,/scope\.Cast<Element>\(\)\.Concat\(shapes.Keys\)[\s\S]*?selection.OrderBy\(x=>Key\(x.Id\)\)\.Skip\(Offset\)\.Take\(Limit\)/);
+    assert.match(code,/rows,scope.Count\+shapes.Count/);
+    const row=code.slice(code.indexOf("static string Display("),code.indexOf("static string Slice("));
+    assert.match(row,/map.OfPoint\(box.Transform.OfPoint/);
+    assert.match(row,/Probes\(null,mid,rooms,phase,inverse\)/);
+    assert.match(row,/from box center: .*NearbyPoint\(mid,shape.Id/);
+    assert.match(row,/no connector evidence/);
+    assert.doesNotMatch(row,/Attached\(|Mount\(|\.Symbol|LocationPoint/);
+  }
 });
 
 function runtimeAt(root:string, include=true) {
@@ -229,3 +263,25 @@ for(const mode of ["live","pause","stale","terminal"] as const)
 
 for(const mode of ["live","pause","stale","terminal"] as const)
   test("a design survey stays inside the same native admission and lease ("+mode+")",()=>exercise(mode,true));
+
+test("face-based power surveys filter and report the same source-local schedule level", () => {
+  for (const target_revit_year of ["2023","2024","2025","2026","2027"]) {
+    for (const args of [
+      { step:"service", level:17 }, { step:"service", element_ids:[31,32] },
+      { step:"types", source:81, level:17 }, { step:"televisions", source:81, level:17 },
+      { step:"instances", source:81, element_ids:[31], level:17 }, { step:"panels", level:17 }
+    ]) {
+      const read = expandPowerSurvey({ ...args, target_revit_year });
+      assert.equal(read.mode, "read");
+      assert.match(read.source, /INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM/);
+      assert.match(read.source, /p\.HasValue && p\.StorageType==StorageType\.ElementId/);
+      assert.match(read.source, /e\.Document\.GetElement\(id\) is Level/);
+      assert.match(read.source, /direct>0 && direct!=schedule/);
+      assert.match(read.source, /long level=SurveyLevel\(e,out basis,out schedule\);[\s\S]*?level!=LevelKey/);
+      assert.match(read.source, /by Schedule Level=.*conflicting\/invalid=/);
+      assert.match(read.source, /\\nid\|level\|phase\|type/);
+      assert.match(read.source, /\|level basis/);
+      assert.doesNotMatch(read.source, /Key\(e\.LevelId\)<1 && LevelKey>0|Transaction|\.Set\(/);
+    }
+  }
+});

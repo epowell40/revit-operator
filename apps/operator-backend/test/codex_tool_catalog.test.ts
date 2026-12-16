@@ -174,6 +174,12 @@ test("assignment calculators are callable without route search and never leak in
   assert.notEqual(codexToolCatalogHash([selected]),hash);
   assert.deepEqual(diff(promote("Check photometrics at the work surface.")),["operator_design_study","operator_survey_design"]);
   assert.ok(diff(promote("Lay out power for the whole floor.")).includes("operator_survey_power"));
+  for (const short of ["Read only. Run operator_survey_power step service on this level.",
+    "How many data outlets are in the suite?", "Count receptacles in the renovated offices."]) {
+    assert.ok(diff(promote(short)).includes("operator_survey_power"));
+  }
+  assert.ok(!diff(promote("List outlet tags.")).includes("operator_survey_power"));
+  assert.ok(!diff(promote("Try operator_survey_power_extra.")).includes("operator_survey_power"));
   assert.equal(promote("Export this sheet."),base);
   const desk = "From the architectural link, how big and how high is the work surface of the main desk in the new office? Read only.";
   assert.deepEqual(diff(promote(desk)), ["operator_survey_design"]);
@@ -185,6 +191,12 @@ test("assignment calculators are callable without route search and never leak in
   if (base.type !== "namespace") throw Error("expected namespace");
   const survey = base.tools.find((tool:{name:string})=>tool.name==="operator_survey_design");
   assert.ok(survey);
+  const power = base.tools.find((t:{name:string})=>t.name==="operator_survey_power");
+  assert.ok(power);
+  for(const tools of [base.tools.filter((t:unknown)=>t!==power),[...base.tools,power]]){
+    const changed = {...base,tools};
+    assert.equal(promote("Run operator_survey_power.",false,changed),changed);
+  }
   for(const tools of [base.tools.filter((t:unknown)=>t!==survey),[...base.tools,survey]]) {
     const changed = {...base,tools};
     assert.equal(promote(desk,false,changed), changed);

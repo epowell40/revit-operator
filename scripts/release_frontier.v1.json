@@ -1,6 +1,7 @@
 {
   "schema": "revit-operator.release-frontier/v1",
   "backend_tests": [
+    "power_survey.test.ts",
     "active_job_index.test.ts",
     "task_contract.test.ts",
     "room_shapes.test.ts",
@@ -764,6 +765,43 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "power_survey_missed_nonfamily_displays_and_room_counts",
+      "coverage": [
+        "backend:power_survey.test.ts",
+        "backend:codex_tool_catalog.test.ts"
+      ]
+    },
+    {
+      "id": "denied_pending_job_interrupted_after_durable_result_before_summary",
+      "coverage": [
+        "backend:revit_courier_contract.test.ts",
+        "backend:active_job_index.test.ts"
+      ]
+    },
+    {
+      "id": "power_survey_missed_face_hosted_service_with_schedule_datum",
+      "coverage": [
+        "backend:power_survey.test.ts",
+        "backend:telecom_service.test.ts",
+        "backend:task_contract.test.ts",
+        "backend:advisory_verification_policy.test.ts"
+      ]
+    },
+    {
+      "id": "open_air_terminal_axis_confused_with_flow",
+      "coverage": [
+        "mcp:lib/connectorWorkGuidance.test.ts",
+        "backend:air_survey.test.ts"
+      ]
+    },
+    {
+      "id": "completion_repeated_location_fields_after_redline",
+      "coverage": [
+        "mcp:lib/workPlanStdio.test.ts",
+        "backend:work_plan_location.test.ts"
+      ]
+    },
     {
       "id": "warm_active_job_lost_after_one_unreadable_poll",
       "coverage": [

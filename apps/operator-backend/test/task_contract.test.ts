@@ -62,7 +62,7 @@ test("face-hosted placement and explicit level repairs distinguish schedule and 
     "Populate the missing level on this face-hosted instance."
   ]) {
     const hint = observationHints(task, "apply").join(" ");
-    for (const expected of ["INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM", "level-filtered survey", "unique host Level",
+    for (const expected of ["INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM", "Element.LevelId can stay invalid", "without a level filter", "unique host Level",
         "transforming linked datums", "writable ElementId", "Elevation from Level", "finished floor",
         "displayed zero", "XYZ, host or connections", "read-only or ambiguous"]) assert.ok(hint.includes(expected), task);
     assert.ok(!hint.includes(task));

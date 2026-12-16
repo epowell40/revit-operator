@@ -31,6 +31,9 @@ test("durable multi-room plan uses authenticated host binding and rejects invali
   assert(workPlanTool);
   const actionField = workPlanTool.inputSchema.properties?.action as { description?: string } | undefined;
   assert.match(actionField?.description ?? "", /complete.*itemId.*operationIds.*Omit reason and completionProposal/);
+  assert.match(actionField?.description ?? "", /Omit locationHint on complete/);
+  const hintField = workPlanTool.inputSchema.properties?.locationHint as { description?: string } | undefined;
+  assert.match(hintField?.description ?? "", /For locate only.*Omit on complete/);
   assert.match(actionField?.description ?? "", /Only defer and resume_item accept top-level reason.*Use propose_completion for the separate handoff/);
   assert.match(workPlanTool.description??'',/at most 24 entries.*at most 1000 characters/);
   assert.match(workPlanTool.description??'',/Correct rejected report arguments without redoing model edits/);
@@ -227,6 +230,10 @@ test("durable multi-room plan uses authenticated host binding and rejects invali
     {action:"locate",itemId:"room_a_supply",locationHint:{...locationHint,native:{...locationHint.native,view_id:0}}}])
     assert.equal((await client.callTool({name:"operator_manage_work_plan",arguments:args,_meta})).isError,true);
   assert.equal((await client.callTool({name:"operator_manage_work_plan",arguments:{action:"locate",itemId:"room_a_supply",locationHint}})).isError,true);
+  const extraLocation = await client.callTool({name:"operator_manage_work_plan",
+    arguments:{action:"complete",itemId:"room_a_supply",operationIds:["native-op-a"],locationHint},_meta});
+  assert.equal(extraLocation.isError,true);
+  assert.match(JSON.stringify(extraLocation.content),/locationHint is only for locate.*complete with itemId.*operationIds only.*Do not repeat model edits/);
   assert.equal(requests.length,locationCount,"invalid or unbound locations must not reach HTTP");
   const invalidRead='opv2_'+'b'.repeat(64),goodRead='opv2_'+'a'.repeat(64);
   inspectionError=`work_plan_inspection_incomplete_native_read: Rejected operationIds[1] (${invalidRead}). The retained find-text-notes request lacks an exact elementIds array. Every cited read must qualify. Adding a valid read does not repair a rejected citation.`;

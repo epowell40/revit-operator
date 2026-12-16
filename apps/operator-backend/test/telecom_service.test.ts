@@ -198,6 +198,9 @@ test("a short request retains deferred tool access and the exact service survey 
   assert.ok(!tools.some(t => t.name === "native__operator_design_study"));
   assert.match(tools.find(t => t.name === "native__describe_tool")!.description!, /operator_design_study/);
   const describe = (tool: string) => desktopNativeToolContract(catalog, { tool });
+  const service = describe("operator_survey_power");
+  assert.equal(service.authorizationGranted, false);
+  assert.match(service.tool.description!, /Schedule Level.*level basis.*without the level filter/);
   assert.equal(describe("operator_design_study").authorizationGranted, false);
   assert.equal(describe("operator_design_study").completion_eligible, false);
   assert.match(describe("operator_survey_power").tool.description!, /data_service.*power-only port list/);

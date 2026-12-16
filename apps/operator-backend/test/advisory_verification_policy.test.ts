@@ -1525,6 +1525,7 @@ test("only an apply turn for hosted placement receives level write guidance", ()
     assert.equal(snapshot.spec.requested_effect, effect);
     assert.ok(prompt.includes(objective));
     assert.equal(prompt.includes("INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM"), effect === "apply");
+    assert.equal(prompt.includes("Element.LevelId can stay invalid"), effect === "apply");
     assert.equal(Object.keys(snapshot.operations).length, 0);
   }
 }));
