@@ -13,6 +13,7 @@ import { POWER_SURVEY_TOOL, surveyTools } from "../equipment/power_survey.js";
 import { ANALYZE_POWER_TOOL } from "../equipment/analyze_power.js";
 import { DESIGN_SURVEY_TOOL } from "../design/survey.js";
 import { DESIGN_STUDY_TOOL } from "../design/study.js";
+import { studyIesAttachments } from "../assignments/lighting_upload.js";
 import { analyzeDesignInput } from "../assignments/design_read_input.js";
 import { analyzePowerInput } from "../assignments/power_read_input.js";
 import { assignmentKernelV2ForBinding } from "../assignments/assignment_kernel_v2_factory.js";
@@ -294,10 +295,13 @@ export class CodexMcpToolRuntime {
 
   analyzeDesignForTurn(args:unknown, binding:{turnId:unknown; sessionId:string}) {
     this.backendAuthLeases.resolve(binding.turnId,binding.sessionId);
-    const result=analyzeDesignInput(args,()=>{
+    const current=()=>{
       const task=this.assignmentKernelV2Binding(binding.turnId,binding.sessionId);
-      return task?.session_id===binding.sessionId ? assignmentKernelV2ForBinding(task)?.snapshot??null : null;
-    });
+      return task?.session_id===binding.sessionId ? assignmentKernelV2ForBinding(task) : null;
+    };
+    const result=args && typeof args==="object" && Object.hasOwn(args,"iesAttachmentIds")
+      ? studyIesAttachments(args,current())
+      : analyzeDesignInput(args,()=>current()?.snapshot??null);
     return {content:[{type:"text",text:JSON.stringify(result)}]};
   }
 

@@ -450,6 +450,7 @@
     "clinical_call_wet_limit.test.ts",
     "design_study.test.ts",
     "design_survey.test.ts",
+    "lighting_upload.test.ts",
     "inline_survey.test.ts",
     "desktop_cache_stable_history.test.ts",
     "desktop_compacted_pixels.test.ts",
@@ -548,6 +549,8 @@
     "test/idle_batch_worker.test.js",
     "test/composer_intake.test.js",
     "test/desktop_preview_isolation.test.js",
+    "test/delegate_request_effect.test.mjs",
+    "test/ies_attachment.test.js",
     "test/conversation_rendering.test.js",
     "test/sidecar_revit_listener_identity.test.js",
     "test/task_navigation.test.js",
@@ -752,6 +755,41 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "review_resume_drops_native_only_after_generic_continue",
+      "coverage": [
+        "desktop:test/desktop_preview_isolation.test.js",
+        "desktop:test/saved_computer_owner.test.js"
+      ]
+    },
+    {
+      "id": "direct_native_apply_is_labeled_a_read_in_desktop_history",
+      "coverage": [
+        "desktop:test/delegate_request_effect.test.mjs",
+        "desktop:test/sidecar_supporting_receipt.test.js"
+      ]
+    },
+    {
+      "id": "linked_origin_plan_without_transaction_lacks_actionable_retry_boundary",
+      "coverage": [
+        "backend:assignment_kernel_v2_execution.test.ts",
+        "mcp:lib/payloadDigestV2.test.ts"
+      ]
+    },
+    {
+      "id": "provider_progress_heartbeat_uses_racy_worker_sleeps",
+      "coverage": [
+        "backend:codex_app_server_lifecycle.test.ts",
+        "backend:codex_turn_completions.test.ts"
+      ]
+    },
+    {
+      "id": "lighting_upload_bypasses_assignment_scope_or_uses_stale_source",
+      "coverage": [
+        "backend:lighting_upload.test.ts",
+        "desktop:test/ies_attachment.test.js"
+      ]
+    },
     {
       "id": "native_only_intent_captures_desktop_before_dispatch_or_after_answer",
       "coverage": [

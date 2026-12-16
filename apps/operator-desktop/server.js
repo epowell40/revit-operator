@@ -10,6 +10,7 @@ import { namedObjectTopologyIdentity } from "./named_object_topology.mjs";
 import { immutableEvidenceRetryReason } from "./immutable_evidence_retry.mjs";
 import { unresolvedSheetTarget, executionFailureMessage } from "./target_resolution_failure.mjs";
 import {executionOrientationInput} from './execution_orientation.mjs';
+import {isIesAttachment,iesWorkScope,retainedIesInput} from './retained_ies_input.mjs';
 import {retainedPdfInput,summarizeInputEnvelope} from './retained_pdf_input.mjs';
 import {rasterDelivery} from './raster_delivery.mjs';
 import { computerDragArguments, summarizeComputerDrag } from './computer_drag.mjs';
@@ -309,6 +310,7 @@ const SHELL_BLOCKED_PATTERNS = [
 const ATTACHMENT_MIME_BY_EXTENSION = new Map([
   [".csv", "text/csv"],
   [".dwg", "application/acad"],
+  [".ies", "application/x-ies"],
   [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
   [".jpeg", "image/jpeg"],
   [".jpg", "image/jpeg"],
@@ -322,6 +324,7 @@ const ATTACHMENT_MIME_BY_EXTENSION = new Map([
 const EXTENSIONLESS_ATTACHMENT_MIME_TYPES = new Set(ATTACHMENT_MIME_BY_EXTENSION.values());
 // DWG source binding requires a named file with a .dwg extension.
 EXTENSIONLESS_ATTACHMENT_MIME_TYPES.delete("application/acad");
+EXTENSIONLESS_ATTACHMENT_MIME_TYPES.delete("application/x-ies");
 
 const CERTIFIED_READ_STATUSES = new Set(["off", "configured", "available", "degraded", "unknown"]);
 const CERTIFIED_READ_LIFECYCLES = new Set([
@@ -5427,7 +5430,7 @@ function computerFunctionToolPath(toolName = "", result = {}) {
   })[toolName] || `${result?.path || ""}`.trim();
 }
 
-function computerFunctionToolRequestEffect(toolName = "", result = {}, args = {}) {
+function computerFunctionToolRequestEffect(toolName = "", result = {}, args = {}, directAssignment = null) {
   if(toolName.startsWith('native__'))return 'unknown'; // Native journal, not this UI receipt, classifies the effect.
   if (toolName === "revit_action" && ["read", "preview", "apply"].includes(result?.request_effect)) return result.request_effect;
   if (toolName === "delegate_revit_task") {
@@ -5438,7 +5441,23 @@ function computerFunctionToolRequestEffect(toolName = "", result = {}, args = {}
     // actions that happened before a blocker. A mutation contract that failed
     // before dispatch must remain an apply request in receipts and diagnostics.
     if (receipt?.turn_kind === "mutation") return "apply";
-    return "read";
+    if (["inspection", "navigation", "conversation"].includes(receipt?.turn_kind)) return "read";
+    // Older, completed action ledgers have no turn_kind. An explicit empty
+    // pair means read only for that format, never for a V2 or helper handoff.
+    if (directAssignment == null && !result?.durable_assignment_kernel_v2 && !result?.desktop_helper_return
+        && receipt?.turn_kind === undefined && receipt?.apply_action_id === null
+        && Array.isArray(receipt?.preview_action_ids) && receipt.preview_action_ids.length === 0) return "read";
+    // Only a direct handoff represents the whole assignment. A narrower
+    // helper cannot inherit its parent's intent. This label grants no authority.
+    if (directAssignment?.kernel_version !== 2 || !directAssignment.session_id
+        || result?.session_id !== directAssignment.session_id || result?.desktop_helper_return) return "unknown";
+    try {
+      const effect = readCanonicalAssignmentRequestedEffect(directAssignment);
+      const { snapshot } = validateSidecarAssignmentKernelPublication(result.durable_assignment_kernel_v2, directAssignment);
+      return snapshot.spec?.requested_effect === effect ? effect : "unknown";
+    } catch {
+      return "unknown";
+    }
   }
   if (toolName === "export_revit_sheets_pdf") return "apply";
   if (toolName === "run_dynamic_revit_program") {
@@ -5447,7 +5466,7 @@ function computerFunctionToolRequestEffect(toolName = "", result = {}, args = {}
   return "read";
 }
 
-function recordComputerFunctionToolReceipt(toolCall, functionOutput, step) {
+function recordComputerFunctionToolReceipt(toolCall, functionOutput, step, { directAssignment = null } = {}) {
   const toolName = `${toolCall?.name || ""}`.trim();
   if (!toolName) return;
   const result = parseFunctionToolOutput(functionOutput);
@@ -5458,7 +5477,7 @@ function recordComputerFunctionToolReceipt(toolCall, functionOutput, step) {
     args = {};
   }
   const ok = result.ok === true || result.execution_ok === true;
-  const requestEffect = computerFunctionToolRequestEffect(toolName, result, args);
+  const requestEffect = computerFunctionToolRequestEffect(toolName, result, args, directAssignment);
   const receipt = {
     schema: "revit-operator.sidecar-function-tool-receipt/v1",
     execution_binding:computerState.sidecarAssignment?.kernel_version===2?desktopNativeBinding(computerState.sidecarAssignment):null,
@@ -6014,6 +6033,7 @@ async function restoreSavedComputerAssignment(binding, control, options = {}) {
   computerState.canonicalAssignmentOutcome = null;
   computerState.workReturn = null;
   computerState.workReturnTerminalPresentation = null;
+  options.observeRestoredPolicy?.(fresh.snapshot);
   return computerState.sidecarAssignment;
 }
 
@@ -6054,6 +6074,7 @@ async function beginSidecarComputerAssignment(prompt, attachments = [], options 
     execution_substrate: "operator_desktop_outer_agent",
     ...target,
     attachment_count: Array.isArray(attachments) ? attachments.length : 0,
+    ...iesWorkScope(registeredAttachments, sessionId),
     attachment_ids: registeredAttachments.map(attachment => attachment.id).filter(Boolean)
   };
   const requestedRunId = options.nextRequestAfter && conversationMessageId
@@ -10752,6 +10773,19 @@ function automaticDirectRevitDelegateTurnPolicy(userText, attachments = []) {
   return excludesComputerUse(text);
 }
 
+// A saved review may resume with generic control text. Only the validated
+// task's original request and authenticated directions can carry its restriction
+// forward. Never infer permissions from a report, chat history or prior task.
+function restoredNativeOnlyTurnPolicy(snapshot, prompt) {
+  if (!snapshot || deterministicDelegateOnlyTurnPolicy(prompt)) return false;
+  const restricted = text => typeof text === "string"
+    && (excludesComputerUse(text) || deterministicDelegateOnlyTurnPolicy(text));
+  return restricted(prompt) || restricted(snapshot.spec?.source_user_request)
+    || Object.entries(snapshot.input_values ?? {}).some(([id, text]) =>
+      /^user_direction_[a-f0-9]{32}$/.test(id) && restricted(text));
+}
+
+
 function parseFastSheetNameUpdate(userText) {
   const text = `${userText || ""}`.trim();
   if (!/\b(change|set|update|rename|make)\b/i.test(text)) return null;
@@ -11023,6 +11057,7 @@ function toComputerInputMessage(message, options = {}) {
   }
 
   const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+  for (const file of attachments.filter(isIesAttachment)) content.push(retainedIesInput(file, options.attachmentDelivery?.sessionId));
   const cadAttachments = attachments.filter(isCadDrawingAttachment);
   const cadReferences = cadAttachments.flatMap(attachment => retainedCadDrawingReference(attachment, options.attachmentDelivery?.sessionId));
   const retainedPdfs = new Map(includeBinaryAttachments ? attachments.map(attachment =>
@@ -11030,7 +11065,7 @@ function toComputerInputMessage(message, options = {}) {
   const retainedTexts = new Map(includeBinaryAttachments ? attachments.map(attachment =>
     [attachment, retainedTextAttachmentInput(attachment, options.attachmentDelivery ?? undefined)]).filter(([, input]) => input) : []);
   const originalReferences = attachments.flatMap(attachment => {
-    if (isCadDrawingAttachment(attachment) || retainedTexts.has(attachment)) return [];
+    if (isIesAttachment(attachment) || isCadDrawingAttachment(attachment) || retainedTexts.has(attachment)) return [];
     const reference = attachment?.backendAttachment;
     if (!reference?.id || !reference?.relative_path || !reference?.sha256) return [];
     const hint = includeBinaryAttachments ? retainedWorkbookInspectionHint(attachment, options.attachmentDelivery ?? undefined) : null;
@@ -11069,7 +11104,7 @@ function toComputerInputMessage(message, options = {}) {
   if (includeBinaryAttachments) {
     let imageAttached = false;
     for (const attachment of attachments) {
-      if (!attachment || typeof attachment !== "object" || isCadDrawingAttachment(attachment)) continue;
+      if (!attachment || typeof attachment !== "object" || isIesAttachment(attachment) || isCadDrawingAttachment(attachment)) continue;
       const retained = retainedPdfs.get(attachment) ?? retainedTexts.get(attachment);
       if (retained) {
         content.push(retained);
@@ -13702,7 +13737,7 @@ async function executeComputerLoop(options = {}) {
   computerState.authorizedRuntimeProfile = assertGeneralAgentAvailable();
   if(!directRevitDelegate&&!deterministicDelegateOnly)await prepareDesktopInputAuthority(()=>assertComputerActionControl({readBackendJson:testHooks.readBackendJson}));
 
-  if (!deterministicDelegateOnly) {
+  if (!deterministicDelegateOnly && !(directRevitDelegate && options.restrictedContinuation === true)) {
     const fastScheduleOpenResult = await tryFastScheduleOpen(latestUserText);
     if (fastScheduleOpenResult) {
       updateComputerProgress({
@@ -13780,7 +13815,7 @@ async function executeComputerLoop(options = {}) {
     };
     const output = await executeFunction(call);
     const recordFunctionReceipt = testHooks.recordComputerFunctionToolReceipt || recordComputerFunctionToolReceipt;
-    recordFunctionReceipt(call, output, 1);
+    recordFunctionReceipt(call, output, 1, { directAssignment: computerState.sidecarAssignment });
     let result;
     try {
       result = JSON.parse(`${output?.output || ""}`);
@@ -16488,7 +16523,9 @@ app.post("/api/computer/run", async (req, res) => {
   const startupAbortController = new AbortController();
   computerState.running = true;
   computerState.checkedProjectCopy = null;
-  computerState.desktopCaptureSuppressed = deterministicDelegateOnlyTurnPolicy(prompt) || automaticDirectRevitDelegate || phase4CBPdfTransport;
+  // Do not expose even retained screen pixels while saved ownership is checked.
+  computerState.desktopCaptureSuppressed = Boolean(savedBinding || retainedDirection)
+    || deterministicDelegateOnlyTurnPolicy(prompt) || automaticDirectRevitDelegate || phase4CBPdfTransport;
   computerState.error = "";
   computerState.providerFailureDiagnostic = null;
   computerState.stopRequested = false;
@@ -16523,14 +16560,18 @@ app.post("/api/computer/run", async (req, res) => {
     });
     computerState.authorizedRuntimeProfile = assertGeneralAgentAvailable();
     const sidecarOwnsAssignment = !computerRunTestHooks || computerRunTestHooks.enableSidecarAssignment === true;
+    let restrictedContinuation = false;
+    const observeRestoredPolicy = snapshot => { restrictedContinuation = restoredNativeOnlyTurnPolicy(snapshot, prompt); };
     if (savedBinding) {
       await restoreSavedComputerAssignment(savedBinding, req.body?.resume_control, {
+        observeRestoredPolicy,
         readBackendJson: computerRunTestHooks?.readBackendJson || readBackendJson,
         buildHybridBackendContext: computerRunTestHooks?.buildHybridBackendContext || buildHybridBackendContext
       });
       addComputerMessage("user", prompt, attachments, messageId, resumeActivity);
     } else if(sidecarOwnsAssignment&&retainedDirection){
       await restoreSavedComputerAssignment(retainedDirection.binding,null,{
+        observeRestoredPolicy,
         userDirection:{command_id:messageId||`direction:${randomId()}`,text:prompt,expected_control_command_id:retainedDirection.expected_control_command_id},
         readBackendJson:computerRunTestHooks?.readBackendJson||readBackendJson,
         buildHybridBackendContext:computerRunTestHooks?.buildHybridBackendContext||buildHybridBackendContext
@@ -16609,7 +16650,7 @@ app.post("/api/computer/run", async (req, res) => {
     const mepServiceAccessoryTransport = semanticMepServiceAccessoryTransportEligible(semanticAecTransport, prompt);
     const scheduleCellUpdateTransport = semanticScheduleCellUpdateTransportEligible(semanticAecTransport, prompt);
     const groupedScheduleClarificationTransport = semanticGroupedScheduleClarificationTransportEligible(semanticAecTransport, prompt);
-    const desktopCaptureSuppressed = deterministicDelegateOnlyTurnPolicy(prompt) || automaticDirectRevitDelegate || phase4CBPdfTransport || roomReceptacleAnalogTransport || documentTopologyTransport || mepServiceAccessoryTransport || scheduleCellUpdateTransport || groupedScheduleClarificationTransport;
+    const desktopCaptureSuppressed = restrictedContinuation || deterministicDelegateOnlyTurnPolicy(prompt) || automaticDirectRevitDelegate || phase4CBPdfTransport || roomReceptacleAnalogTransport || documentTopologyTransport || mepServiceAccessoryTransport || scheduleCellUpdateTransport || groupedScheduleClarificationTransport;
     computerState.desktopCaptureSuppressed = desktopCaptureSuppressed;
     res.json({ ok: true, desktopCaptureSuppressed });
     assignmentExecutionStarted=true;
@@ -16626,7 +16667,8 @@ app.post("/api/computer/run", async (req, res) => {
         : groupedScheduleClarificationTransport
           ? runGroupedScheduleClarificationTransport(prompt, { semanticAecTransport, __testHooks: computerRunTestHooks || {} })
         : await executeComputerLoop({
-            directRevitDelegate: automaticDirectRevitDelegate,
+            directRevitDelegate: automaticDirectRevitDelegate || restrictedContinuation,
+            restrictedContinuation,
             ...(computerRunTestHooks ? { __testHooks: computerRunTestHooks } : {})
           });
     // A native stop can return normally after canonical Pause. It must use the

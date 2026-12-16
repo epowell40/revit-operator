@@ -78,6 +78,17 @@ input.on("line", line => {
     respond({ thread: { id: threadId, status: { type: resumeStatus }, turns: JSON.parse(process.env.CODEX_FIXTURE_RESUME_TURNS || "[]") } });
     return;
   }
+  if (process.env.CODEX_FIXTURE_PROGRESS_TURN === "1" && message.method === "fixture/progress") {
+    const { threadId, step } = message.params;
+    const turnId = activeTurns.get(threadId);
+    if (!turnId) throw new Error("Progress requires an active fixture turn.");
+    if (step === "other") notify("item/started", { threadId, turnId: "another-turn", item: { id: "wrong", type: "agentMessage" } });
+    else if (step === "matching") notify("item/started", { threadId, turnId, item: { id: "right", type: "agentMessage" } });
+    else if (step === "complete") notify("turn/completed", { threadId, turn: { id: turnId, status: "completed", error: null } });
+    else throw new Error("Unexpected progress step.");
+    respond({}); // Same pipe, after the notification has been sent.
+    return;
+  }
   if (message.method === "turn/start") {
     if (process.env.CODEX_FIXTURE_REUSE_ACTIVE_TURN === "1" && activeTurns.has(message.params.threadId)) {
       respond({ turn: { id: activeTurns.get(message.params.threadId) } });
@@ -125,12 +136,7 @@ input.on("line", line => {
       return;
     }
     respond({ turn: { id: turnId } });
-    if (process.env.CODEX_FIXTURE_PROGRESS_TURN === "1") {
-      setTimeout(() => notify("item/started", { threadId: message.params.threadId, turnId: "another-turn", item: { id: "wrong", type: "agentMessage" } }), 35);
-      setTimeout(() => notify("item/started", { threadId: message.params.threadId, turnId, item: { id: "right", type: "agentMessage" } }), 70);
-      setTimeout(() => notify("turn/completed", { threadId: message.params.threadId, turn: { id: turnId, status: "completed", error: null } }), 140);
-      return;
-    }
+    if (process.env.CODEX_FIXTURE_PROGRESS_TURN === "1") return;
     const shouldWaitForInterrupt = JSON.stringify(message.params?.input ?? []).includes("interrupt-me");
     if (shouldWaitForInterrupt) {
       pendingToolTimers.set(turnId, setTimeout(() => {

@@ -1406,6 +1406,62 @@ for (const [route,fixtureName] of [["/revit/mep-route-workflow","c35-open-duct-r
   }
 }));
 
+test("only a retained origin-link plan explains the failed preview without changing its authority", () => workspace(() => {
+  const { goal, snapshot } = setup("apply");
+  const sourcePath = "C:/Example/HostShell.rvt";
+  const args = { method: "POST", path: "/revit/link-revit", body: { sourcePath, dryRun: true } };
+  const lease = openAssignmentKernelOperationV2({ snapshot, controller_request_id: "origin-plan", provider_turn_id: "turn-plan",
+    capability_id: "revit_call_tool", classified_effect: "preview", arguments: args });
+  markAssignmentKernelOperationDispatchStartedV2(lease);
+  const payload = { status: "Dry Run", dryRun: true,
+    plan: { sourcePath, sourceFullPath: "C:\\Example\\HostShell.rvt", dryRun: true, placement: "origin", offset: { x: 0, y: 0, z: 0 }, pin: false },
+    transaction: { status: "not_started", committed: false, modified_element_ids: [], affected_element_ids: [], added_element_ids: [], deleted_element_ids: [] } };
+  const raw = envelope(lease.operation_id, lease.binding, payload);
+  Object.assign(raw.structuredContent.operation_result_v2, { status: "failed_after_dispatch", native_transaction_state: "not_started",
+    error_code: "native_preview_execution_unproven", result_schema_id: "operator-native/POST:/revit/link-revit/v2", affected_target_identities: [] });
+  raw.structuredContent.observation.semantic_facts = [];
+  const settled = settleAssignmentKernelOperationV2(lease, raw);
+  const op = settled.snapshot.operations[lease.operation_id]!;
+  const present = (operation = op, result = raw) => adaptMcpToolCallResultToDynamicResponse(result, {
+    tool: "revit_call_tool", canonicalStatus: operation.result!.status, canonicalOperation: operation
+  });
+  const response = present();
+  assert.equal(response.success, false);
+  assert.deepEqual(response.contentItems[0], { type: "inputText", text: raw.content[0]!.text });
+  assert.match(JSON.stringify(response.contentItems[1] ?? ""), /link_plan_only/);
+  assert.doesNotMatch(JSON.stringify(response.contentItems[1]), /HostShell/);
+  for (const change of [
+    (o: any) => { o.requested_effect = "apply"; },
+    (o: any) => { o.result.persistent_effect = "unknown"; },
+    (o: any) => { o.result.native_transaction_state = "rolled_back"; },
+    (o: any) => { o.result.error_code = "native_operation_failed"; },
+    (o: any) => { o.result.affected_target_identities = ["element_id:99"]; },
+    (o: any) => { o.input.body.sourcePath = "C:/Example/Other.rvt"; },
+    (o: any) => { o.input.body.action = "unload"; },
+    (o: any) => { o.input.path = "/revit/create-view"; },
+    (o: any) => { o.result.raw_payload_hash = "0".repeat(64); },
+    (o: any) => { o.observation_ids = []; }
+  ]) {
+    const changed = structuredClone(op);
+    change(changed);
+    assert.equal(present(changed).contentItems.length, 1);
+  }
+  for (const changed of [{ ...payload, success: false }, { ...payload, plan: {} },
+    { ...payload, transaction: { ...payload.transaction, added_element_ids: [4] } }]) {
+    const modified = structuredClone(raw), operation = structuredClone(op);
+    modified.structuredContent.observation.raw_payload = changed;
+    operation.result!.raw_payload_hash = hash(changed);
+    assert.equal(present(operation, modified).contentItems.length, 1);
+  }
+  __testOnlyResetGoalListCache();
+  const retained = getAssignmentKernelSnapshotV2(goal.id)!;
+  assert.equal(retained.operations[lease.operation_id]!.result!.status, "failed_after_dispatch");
+  assert.equal(retained.operations[lease.operation_id]!.persistent_effect, "none");
+  assert.notEqual(retained.outcome, "complete");
+  assert.doesNotThrow(() => openAssignmentKernelOperationV2({ snapshot: retained, controller_request_id: "link-edit", provider_turn_id: "next-turn",
+    capability_id: "revit_call_tool", classified_effect: "apply", arguments: { ...args, body: { ...args.body, dryRun: false } } }));
+}));
+
 test("plan-only preview settles without invented rollback and permits the authorized apply", () => workspace(() => {
   const { goal, snapshot } = setup("apply");
   const args = { method: "POST", path: "/revit/create-view", body: { action: "create_floor_plan", name: "M-LEVEL 2 COORDINATION", levelName: "L2", dryRun: true } };

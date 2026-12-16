@@ -666,7 +666,8 @@ export async function handleCodexDynamicToolCall(runtime: CodexMcpToolRuntime, r
         arguments: boundArguments.arguments,
         projections: context.projections,
         omitted: context.omitted,
-        canonicalStatus: settled.result.status
+        canonicalStatus: settled.result.status,
+        canonicalOperation: settled.snapshot.operations[lease.operation_id]
       });
       if (hostReadResponse) response.contentItems.push({ type:"inputText", text:
         "Host requested a separate bounded native readback. Its result and verification status are retained in the assignment context; the edit receipt itself is not proof." },
