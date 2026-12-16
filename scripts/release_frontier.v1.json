@@ -757,6 +757,13 @@
   ],
   "failure_families": [
     {
+      "id": "assignment_study_missing_from_native_route_discovery",
+      "coverage": [
+        "backend:codex_tool_catalog.test.ts",
+        "backend:lighting_upload.test.ts"
+      ]
+    },
+    {
       "id": "word_style_tracking_and_kerning_reach_native_transaction",
       "coverage": [
         "dotnet:DrawingSpecSourceTests",

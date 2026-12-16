@@ -8,6 +8,7 @@ import { CodexAppServer } from "../src/codex/app_server.js";
 import { CodexMcpToolRuntime } from "../src/codex/mcp_tool_runtime.js";
 import { READ_ATTACHMENT_TOOL } from "../src/attachments/read_attachment.js";
 import { CODE_MODE_IMAGE_DISPLAY } from "../src/codex/code_mode_images.js";
+import { assignmentStudyTools, taskCatalog } from "../src/brains/codex_assignment_studies.js";
 import { getOrCreateCodexThread } from "../src/brains/codex_thread_lifecycle.js";
 import { getCodexThreadStartProfile } from "../src/brains/codex_turn_profile.js";
 import { codexTelemetryThreadKey } from "../src/brains/codex_turn_model_telemetry.js";
@@ -144,4 +145,42 @@ test("saved pre-reader thread receives a new catalog without losing conversation
   assert.equal(requests.filter(r=>r.method==='turn/start').length,1);
   assert.equal(requests.filter(r=>r.method==='turn/interrupt').length,0);
   assert.equal(requests.filter(r=>r.method==='thread/start')[1].params.dynamicTools[0].tools[0].name,"operator_read_attachment");
+});
+
+test("assignment calculators are callable without route search and never leak into the cached namespace", async () => {
+  const runtime = new CodexMcpToolRuntime({backendCwd:process.cwd(), workspaceRoot:process.cwd(), codexHome:process.cwd(), spawnEnv:{}});
+  (runtime as any).ensureStarted = async () => {};
+  const listed = ["operator_run_dynamic_revit_program", "revit_delete_elements"].map(name =>
+    ({name, inputSchema:{type:"object"}, description:"test"}));
+  (runtime as any).client = {listTools:async () => ({tools:listed})};
+  const base = await runtime.getDynamicToolNamespace();
+  const hash = codexToolCatalogHash([base]);
+  const promote = (req:string, pinned=false, src=base):any =>
+    taskCatalog(src, assignmentStudyTools(req,pinned));
+  const diff = (catalog:any) => {
+    assert.equal(catalog.tools.length,base.tools.length);
+    return catalog.tools.filter((tool:any,i:number)=>{
+      if(tool===base.tools[i])return false;
+      assert.deepEqual(tool,{...base.tools[i],deferLoading:false});
+      return true;
+    }).map((tool:any)=>tool.name).sort();
+  };
+  const sparse = "Estimate both options at the work surface. Show your basis.";
+  assert.equal(promote(sparse),base);
+  const leakAttempt = {...assignmentStudyTools(sparse,false),revit_delete_elements:true};
+  assert.equal(taskCatalog(base,leakAttempt),base);
+  const selected = promote(sparse,true);
+  assert.deepEqual(diff(selected),["operator_design_study"]);
+  assert.notEqual(codexToolCatalogHash([selected]),hash);
+  assert.deepEqual(diff(promote("Check photometrics at the work surface.")),["operator_design_study","operator_survey_design"]);
+  assert.ok(diff(promote("Lay out power for the whole floor.")).includes("operator_survey_power"));
+  assert.equal(promote("Export this sheet."),base);
+  assert.equal(await runtime.getDynamicToolNamespace(),base);
+  assert.equal(codexToolCatalogHash([base]),hash);
+  assert.equal(taskCatalog(base),base);
+  const row = base.tools.find((tool:any)=>tool.name==="operator_design_study");
+  for(const other of [{...base,name:"other"},{...base,tools:base.tools.filter((t:any)=>t!==row)},
+      {...base,tools:[...base.tools,row]},selected]){
+    assert.equal(promote(sparse,true,other),other);
+  }
 });

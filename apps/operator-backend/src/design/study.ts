@@ -92,7 +92,7 @@ export function designStudyGuidance(request:string, desktop:boolean) {
     ...(service ? [service] : []),
     focus,
     desktop ? "Use native__operator_design_study when available or describe and invoke operator_design_study." :
-      "Discover operator_design_study with tool search.",
+      "Use operator_design_study directly when available. This host calculator is outside the Revit route index.",
     ...(projectGuidance(request) || registerGuidance(request) || distributionGuidance(request) ? ["Use method only first for the current schema. Base conclusions on supplied scope and actual observations."] : (lightGuidance(request) || isolationFocus(request) || endpointGuidance(request) || accessGuidance(request)) && !balancingGuidance(request) && !zoneGuidance(request) && !callGuidance(request) && !telecomFocus(request)?
       ["Use operator_survey_design sources first to confirm model, phase and plan extent. Use a checked elevation band where levels are unreliable."]:
       balancingGuidance(request) && !callGuidance(request) && !zoneGuidance(request) && !telecomFocus(request)?

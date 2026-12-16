@@ -4,6 +4,7 @@ import type { CodexMcpToolRuntime } from "../codex/mcp_tool_runtime.js";
 import { getCodexProfilePaths } from "../codex/profile_environment.js";
 import type { DynamicToolSpec } from "../codex/generated/app_server_0_157_0/v2/DynamicToolSpec.js";
 import { appendEvent, assertCodexThreadMapping, getCodexThreadId, getCodexThreadCapabilities, bindCodexThreadCapabilities } from "../memory/sqlite_store.js";
+import { taskCatalog, type AssignmentStudyTools } from "./codex_assignment_studies.js";
 import { codexToolCatalogHash, codexCapabilityHandoff } from "./codex_tool_catalog.js";
 import type { AgentModelSettings } from "../speed_config.js";
 import { isMissingCodexThreadError } from "./codex_tool_observation.js";
@@ -26,7 +27,8 @@ export async function getOrCreateThreadId(
   agent: AgentModelSettings,
   profile: CodexThreadStartProfile,
   monitoringOnly = false,
-  rejectedStartFor?: string
+  rejectedStartFor?: string,
+  assignmentStudies?: AssignmentStudyTools
 ): Promise<string> {
   const profilePaths = getCodexProfilePaths(workspaceRoot, profile);
   return getOrCreateCodexThread({
@@ -41,7 +43,7 @@ export async function getOrCreateThreadId(
       if (profile.dynamicToolMode !== "revit_runtime") return [];
       const runtime = mcpRuntimesByWorkspace.get(workspaceRoot);
       if (!runtime) throw new Error("Revit Operator MCP runtime is not configured for this workspace.");
-      return [await runtime.getDynamicToolNamespace()];
+      return [taskCatalog(await runtime.getDynamicToolNamespace(), assignmentStudies)];
     }
   });
 }

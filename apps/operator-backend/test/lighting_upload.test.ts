@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { assignmentKernelV2ForBinding, createAssignmentKernelForGoalV2 } from "../src/assignments/assignment_kernel_v2_factory.js";
 import { controlAssignmentExecutionV2 } from "../src/assignments/assignment_kernel_v2_controls.js";
+import { prepareAssignmentStudies } from "../src/brains/codex_assignment_studies.js";
 import { iesStudyGuidance } from "../src/assignments/lighting_upload.js";
 import { desktopNativeModelTools,desktopNativeToolContract } from "../src/assignments/desktop_native_tools.js";
 import { getAssignmentKernelSnapshotV2 } from "../src/assignments/assignment_kernel_v2_store.js";
@@ -85,8 +86,15 @@ test("host studies use current-task upload pins, never a caller path, header, cr
           assert.doesNotMatch(hint,/opaque|UNTRUSTED|foreign|previous-task|plain|artifacts|[a-f0-9]{64}/);
         }
         assert.match(desktop,/native__operator_design_study.*native__describe_tool.*native__invoke/);
-        assert.match(codex,/operator_design_study with tool search/);
+        assert.match(codex,/operator_design_study directly in revit_operator/);
+        assert.doesNotMatch(codex,/with tool search|revit_search_tools/);
         assert.doesNotMatch(codex,/native__/);
+        const hostInput: Parameters<typeof prepareAssignmentStudies>[0] = [];
+        assert.equal(prepareAssignmentStudies(hostInput,current,{scope:"delegated"}),undefined);
+        assert.equal(prepareAssignmentStudies(hostInput,null,false),undefined);
+        assert.deepEqual(hostInput,[]);
+        assert.equal(prepareAssignmentStudies(hostInput,current,false)?.operator_design_study,true);
+        assert.deepEqual(hostInput,[{type:"text",text:codex,text_elements:[]}]);
         for(const change of [{attachment_ids:[]},{ies_attachments:[]},{attachment_ids:["one","one"]},
           {ies_attachments:[{id:"one",sha256:"0".repeat(64)}]},{mode:"chat"}]){
           assert.equal(iesStudyGuidance({...current,goal:{...current.goal,work_budget:{...current.goal.work_budget,...change}}},"desktop"),"");

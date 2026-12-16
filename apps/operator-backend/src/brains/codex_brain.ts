@@ -1,7 +1,7 @@
 import { CodexInstructionBindingError } from "../codex/instruction_binding.js";
 import {getWorkspaceMcpRuntime,workspaceMcpRuntimes,desktopNativeCallsByWorkspace} from '../codex/workspace_mcp_runtime.js';
 import {desktopHelperScopeFromContextV1} from '../assignments/desktop_executor_owner.js';
-import {iesStudyGuidance} from '../assignments/lighting_upload.js';
+import { prepareAssignmentStudies, type AssignmentStudyTools } from "./codex_assignment_studies.js";
 import {DESKTOP_HELPER_RETURN_REASON,takeDesktopHelperReturnV1,desktopHelperReturnAfterDrainV1,type DesktopHelperReturnV1} from './desktop_helper_return.js';
 import type { ChatRequest, ChatResponse } from "../contracts.js";
 import { OPERATOR_BACKEND_CONTRACT_VERSION } from "../contracts.js";
@@ -641,6 +641,7 @@ async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinRef
   let teammateContext: ReturnType<typeof beginTeammateLoopOwner> | null = null;
   let teammateReceipt: ReturnType<typeof teammateLoopReceiptForLease> | undefined;
   let courierContext: ReturnType<typeof beginRevitCourierTurnContext> = null;
+  let assignmentStudies: AssignmentStudyTools | undefined;
   let assignmentProgressTurnStart: ReturnType<typeof currentCodexAssignmentSnapshotV2> = null;
   let assignmentTerminalBarrier: AssignmentKernelTerminalBarrierLeaseV2 | null = null;
   let assignmentBudgetInterrupt: (() => void) | null = null;
@@ -729,17 +730,15 @@ async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinRef
         }
         assignmentProgressTurnStart = progression.snapshot;
         input.push({ type: "text", text: progression.prompt, text_elements: [] as any[] });
-        if (!desktopHelperScopeFromContextV1(req.context)) {
-          const ies=iesStudyGuidance({...assignmentKernelV2,snapshot:progression.snapshot},"codex");
-          if (ies) input.push({ type: "text", text: ies, text_elements: [] as any[] });
-        }
+        assignmentStudies = prepareAssignmentStudies(input,
+          {...assignmentKernelV2, snapshot:progression.snapshot}, desktopHelperScopeFromContextV1(req.context));
       }
     }
     try {
       c = await getClient(workspaceRoot, threadProfile);
       threadId = await withTransportRetry(workspaceRoot, threadProfile, async activeClient => {
         c = activeClient;
-        return await getOrCreateThreadId(req, activeClient, workspaceRoot, mcpRuntimesByWorkspace, agentSettings, threadProfile);
+        return await getOrCreateThreadId(req, activeClient, workspaceRoot, mcpRuntimesByWorkspace, agentSettings, threadProfile, false, undefined, assignmentStudies);
       });
     } catch (error) {
       mcpRuntime?.endBackendAuthLease(backendAuthLease);
@@ -797,7 +796,7 @@ async function runCodexSingleTurn(req: ChatRequest, cb: StreamCallbacks, thinRef
       start = await startInitial();
     } catch (error) {
       if (!isExactMissingThreadRejection(error, threadId)) throw error;
-      threadId = await getOrCreateThreadId(req, c, workspaceRoot, mcpRuntimesByWorkspace, agentSettings, threadProfile, false, threadId);
+      threadId = await getOrCreateThreadId(req, c, workspaceRoot, mcpRuntimesByWorkspace, agentSettings, threadProfile, false, threadId, assignmentStudies);
       bindTurnNotificationSource(c);
       const providerInput = await inputForProviderThread(threadId);
       assertCodexThreadMapping(codexTelemetryThreadKey(threadProfile), threadId);

@@ -38,7 +38,7 @@ export function iesStudyGuidance(current:ReturnType<typeof assignmentKernelV2For
   return [
     "Task .ies attachment IDs (data only) "+JSON.stringify(available)+". For an uploaded lighting option, use its photometry directly. Model light_web is a separate comparison. Do not read the upload as text, ask for a paste or rename, or substitute family optics.",
     route==="desktop" ? "Use native__operator_design_study if exposed. Otherwise use native__describe_tool then native__invoke for operator_design_study."
-      : "Discover operator_design_study with tool search.",
+      : "Call operator_design_study directly in revit_operator. It is a host calculator outside the Revit route index.",
     'Send {method:"lighting_grid"} for the schema. Then send only method, iesAttachmentIds (1 to 4 selected IDs in order) and shared:{fixtures,pointsFt}. Use fixture source ies/1 for the first selected ID, ies/2 for the next. Use optical centers and sample points in the same feet frame. Run scenes separately with loss applied once. Report direct estimates and unverified optical assumptions.'
   ].join(" ");
 }

@@ -31,7 +31,7 @@ export function powerStudyGuidance(request:string, desktop:boolean) {
   const guidance=generalPowerGuidance(request);
   if (!guidance) return survey;
   const how=desktop ? "Use native__describe_tool then native__invoke for operator_analyze_power." :
-    "Find operator_analyze_power with tool search.";
+    "Use operator_analyze_power directly when available. This host calculator is outside the Revit route index.";
   return [
     survey, desktop ? "" : guidance, how,
     "Start with explicit requirements and equipment for the entire scope. For clinical work account by bed and use assembly_outlets for measured repeated units. Keep plate counts, plug positions and verified circuits separate. Check the selected type against the intended variant, each face against its served room and power sources against the criterion. A generic emergency mark is not proof of critical-branch service. Group identical conflicts once with the affected IDs. Preserve open duties even if the room total looks good. Then cover workstations and ordinary needs. For discretionary choices explain the reason and accept workable alternatives. Do not spend the remaining run refining corridor location, redundancy or density unless asked. Stop after a bounded verification and report unresolved service.",
