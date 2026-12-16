@@ -2,9 +2,15 @@ export const MAX_COMPUTER_TASK_SOURCE_CHARACTERS = 16_000;
 
 /** Respect an explicit tool restriction without requiring users to name UI capabilities for ordinary work. */
 export function excludesComputerUse(userText) {
-  const text = String(userText || "");
-  return /\b(?:native\s+)?api\s+only\b|\bonly\s+use\s+(?:the\s+)?(?:native\s+)?api\b/i.test(text)
-    || /\b(?:without|avoid|never|do\s+not|don't)\s+(?:using\s+|use\s+|opening\s+|open\s+)?(?:the\s+)?(?:desktop(?:\s+(?:input|control))?|computer[\s-]?use|(?:revit\s+)?ui|user\s+interface)\b/i.test(text);
+  // Normalize typography for the routing decision only. Preserve the submitted text verbatim.
+  const text = String(userText || "").replace(/[‘’]/g, "'").replace(/[\s‐‑‒–—-]+/g, " ");
+  if (/\bapi only\b(?! (?:if|when)\b)|\b(?:only use|use only) (?:the )?(?:native )?(?:revit )?api\b/i.test(text)) return true;
+  if (/\b(?:without|avoid|never|do not|don't|dont) (?:(?:using|use|opening|open) )?(?:the )?(?:desktop\b(?! (?:folder|shortcut)\b)|(?:revit )?ui\b|user interface\b)/i.test(text)) return true;
+
+  // Require a refusal. A request to inspect an attachment, a control panel or the screen is not one.
+  return /\b(?:without|avoid|never|do not|don't|dont|no) (?:(?:use|using|open|opening|enable|enabling|allow) )?(?:(?:the|any) )?(?:computer ?(?:use|control)|desktop (?:input|control))\b(?! (?:panels?|systems?)\b)/i.test(text)
+    || /\b(?:without|avoid|never|do not|don't|dont|no) (?:(?:use|using|take|taking|capture|capturing|send|sending|share|sharing) )?(?:(?:a|the|any) )?(?:desktop captures?|(?:desktop )?screen ?(?:shot|capture)s?)\b(?! (?:(?:is|was|are|were) )?(?:provided|attached|available|included)\b)/i.test(text)
+    || /\b(?:without|avoid|never|do not|don't|dont) (?:(?:take|taking) control of|control|controlling|capture|capturing|record|recording|screenshot) (?:(?:the|my|this|your) )?(?:computer|desktop|screen)\b/i.test(text);
 }
 
 /** Capture the exact click before recovery/freshness I/O can yield to another edit. */

@@ -4,15 +4,29 @@ This repository contains the open-source core of Revit Operator. BIMTools also m
 
 ## Local Mode
 
-For Windows/Revit 2023–2027, download and extract this repository, then double-click
-**Setup-OpenCore.cmd**. It builds and registers the public add-in, opens
-**OpenCore.settings.txt** for your OpenAI API key, and provides **Start-OpenCore.cmd**
-for everyday use. Node.js 22.23.4+ (or supported newer LTS) and the .NET SDK are
-prerequisites. See [the step-by-step installation guide](docs/LOCAL_SETUP.md).
+Open Core builds from source on Windows. You need Revit 2023–2027, Node.js LTS
+22.23.4+ or 24.22.1+, and the .NET SDK (8+ for Revit 2023–2026, 10+ for
+Revit 2027). The first build requires internet access. OpenAI bills your API
+key separately from a ChatGPT subscription. No BIMTools account is required.
 
-The public source distribution uses the in-Revit pane. The newer Desktop client
-is part of the separately distributed BIMTools workstation package. No BIMTools
-account is required for Open Core.
+1. Extract the repository into a permanent, short folder. Close Revit.
+2. Run **Setup-OpenCore.cmd**, enter your OpenAI API key in the private
+   **OpenCore.settings.txt** file, then save and close it.
+3. Use **Start-OpenCore.cmd** each time. Open a disposable model and choose
+   **RevitOperator → Operator**. Revit 2023–2025 open a separate window.
+   Revit 2026–2027 use a docked pane by default.
+
+Keep the extracted folder in place. For installation details and how to
+restore a previous registration, see [the Windows setup guide](docs/LOCAL_SETUP.md).
+
+A new agent uses GPT-6.3 Astra at Balanced effort by default. See
+[model selection, task checks and API costs](docs/ASTRA_AND_BENCHMARK_EFFICIENCY.md)
+for configuration and comparison guidance.
+
+Try a [one-room design exercise](docs/ONE_ROOM_PILOT.md) to check incoming
+files, sketch a coordinated office, compare drawing sheets or study a cold-water
+branch. The [file checker](apps/operator-backend/scripts/project-intake/README.md)
+runs locally in a browser without opening Revit.
 
 Use local mode for development and self-host testing:
 

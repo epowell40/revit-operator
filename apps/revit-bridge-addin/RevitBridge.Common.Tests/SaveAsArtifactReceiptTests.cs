@@ -93,9 +93,16 @@ namespace RevitBridge.Common.Tests
                     () => saved && fault == "identity_read_failed" ? throw new IOException("readback failed") : active,
                     () => {
                         saved = true;
-                        if (fault != "missing") File.WriteAllText(Output, fault == "empty" ? "" : "RVT");
+                        if (fault == "unreadable")
+                        {
+                            // Hold the original handle through readback. A reader could win a close/reopen race inside the save callback.
+                            locked = new FileStream(Output, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+                            var bytes = System.Text.Encoding.ASCII.GetBytes("RVT");
+                            locked.Write(bytes, 0, bytes.Length);
+                            locked.Flush();
+                        }
+                        else if (fault != "missing") File.WriteAllText(Output, fault == "empty" ? "" : "RVT");
                         active = Identity(fault == "wrong_path" ? Path.Combine(root, "other.rvt") : Output, fault == "foreign_document" ? "other-document" : "native-document-1");
-                        if (fault == "unreadable") locked = new FileStream(Output, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
                     });
                 Assert.False(result.Ok); Assert.Equal("unknown", Settle(result.Receipt).EffectState);
                 Assert.True(result.Receipt.SaveDocument!.NativeSaveReturned);

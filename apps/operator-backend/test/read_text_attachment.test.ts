@@ -203,3 +203,29 @@ test('production turn reader retains authenticated owner lifetime for text attac
   } finally { runtime.endBackendAuthLease(auth); }
   await assert.rejects(runtime.readAttachmentForTurn(args, { turnId: 'turn', sessionId: 'owner' }), /not bound/);
 });
+
+test('office readers remain deferred and a rejected attachment read suggests only the relevant content preview', async t => {
+  const root = workspace(t);
+  const runtime = new CodexMcpToolRuntime({backendCwd:process.cwd(),workspaceRoot:root,codexHome:root,spawnEnv:{}});
+  const listed = ['read_word','read_excel'].map(name => ({ name, description:'preview', inputSchema:{type:'object',required:['filePath']} }));
+  (runtime as any).ensureStarted = async()=>{};
+  (runtime as any).client = {listTools:async()=>({tools:listed}),close:async()=>{}};
+  try {
+    const catalog = await runtime.getDynamicToolNamespace();
+    for (const [suffix,tool] of [['DOCX','read_word'],['xlsx','read_excel']]) {
+      const item = upload('PRIVATE_CONTENT','private-file.'+suffix);
+      const exposed = catalog.tools.find((t:{name:string})=>t.name===tool);
+      assert.equal(exposed.deferLoading,true);
+      assert.deepEqual(exposed.inputSchema.required,['filePath']);
+      for (const args of [{mode:'text'},{pages:[1]},{mode:'vector',pages:[1]}]) {
+        await assert.rejects(readRegisteredPdfAttachment('owner',{attachment_id:item.id,...args}), (e:Error)=>{
+          assert.match(e.message,new RegExp(tool+'.*native__describe_tool.*native__invoke.*tool search.*relative_path.*filePath'));
+          if(tool==='read_excel') assert.match(e.message,/inspection_hint/);
+          assert.doesNotMatch(e.message,/PRIVATE_CONTENT|private-file|artifacts|lighting_grid/);
+          return true;
+        });
+      }
+      await assert.rejects(read(item.id,{},'another'),/not registered/);
+    }
+  } finally { runtime.stop(); }
+});

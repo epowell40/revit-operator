@@ -54,6 +54,28 @@ test('a natural same-chat new-project follow-up retains its exact request and sc
   assert.equal(requestsNewProject(child),false);
 },'Now make a new Revit project using the Imperial Architectural template. In that new project, rename Level 1 to Ground Floor and verify the name. Leave the room sample model unchanged. Do not save either model.'));
 
+test('new MEP project wording requires a direct request, never just a sheet or template',()=>fixture(s=>{
+  const match=(text:string)=>{
+    const spec=structuredClone(s.spec);
+    spec.source_user_request=text;
+    spec.interpreted_scope.source_request_sha256=operationScopeRequestHash(text);
+    return requestsNewProject(spec);
+  };
+  for(const note of ['Create a new Revit MEP project from the selected template.',
+    'Please start a new MEP Revit model.', 'Could you create a new MEP project for the lab?',
+    'Create a new Revit project using this project template.',
+    'Create a new MEP project based on the office template.', 'Start a new Revit project file.'])assert.equal(match(note),true,note);
+  for(const note of ['Create a new project checklist.','Make a new model parameter.',
+    'Start a new MEP project schedule.', 'Create a new Revit MEP project template.',
+    'Do not create a new MEP project.', 'Start a new Revit MEP project after I approve.',
+    'Create a new MEP model view.', 'Create a new MEP model-based report.',
+    'Create a new project startup checklist.', 'Create a new MEP project submittal.',
+    'Create a new project file template.', 'Create a new project after approval.',
+    'Don\u2019t start a new MEP project.', 'Explain how to create a new MEP project.'])assert.equal(match(note),false,note);
+  const other={...s.spec,source_user_request:'Create a new MEP project.'};
+  assert.equal(requestsNewProject(other),false);
+}));
+
 test('resuming after UI creation validates native provenance without changing the task or its budget',()=>fixture(s=>{
   const target=context(s),native_context={process_id:42,readiness:{document_loaded:true,active_view_ready:true},
     document:{title:target.title,path:'',sessionId:target.session_id,createdAtUtc:target.created_at,isFamilyDocument:false,projectIdentity:{fingerprint:newFingerprint}}};

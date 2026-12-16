@@ -1,3 +1,13 @@
+// Printing an existing file, discussing an input and a physical print job
+// are distinct from naming a requested PDF destination. Only add the latter.
+// Path selection, collision handling and model edits have separate checks.
+function requestsPdfDestination(text: string): boolean {
+  const request = text.replace(/\b(?:do not|don't|dont)\s+(?:modify|change|save|edit|touch)\s+the\s+(?:revit\s+)?model(?=[ \t]*(?:[.!;]|$))/gi, "");
+  if (/\b(?:no|not|never|approv\w*|confirm\w*|explain|check only|only check|inspect only|inspection only|don't|dont|without|except|skip|cancel\w*|defer\w*|before|after|unless|pending|later|if|until|once|when|might|maybe|wait|hold|instead|draft only|review only|read[ -]?only|physical|printer|plotter|paper copy|hard copy)\b/i.test(request)) return false;
+  const destination = /^(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?(?:print|export)\s+[^.!?;:\n"']{1,160}?\s+(?:to|as|into|named|called)\s+(["']?)[a-z0-9][a-z0-9 _-]{0,118}\.pdf\1(?=[ \t]*(?:$|[!?,;\n]|\.(?:\s|$)|at\s+full[ -]size\b))/i;
+  return request.split(/(?:[.!?;]\s+|\bthen\s+)/i).some(clause => destination.test(clause.trim()));
+}
+
 /** Explicit file creation is separate from permission to alter the Revit model. */
 function requestedFileExport(userText: string, kind: "workbook" | "pdf" | "document_copy"): boolean {
   const text = userText.normalize("NFKC").replace(/[\u2018\u2019]/g, "'");
@@ -31,6 +41,7 @@ function requestedFileExport(userText: string, kind: "workbook" | "pdf" | "docum
   // "Print a PDF" requests a file, not permission to operate a physical
   // printer or publish another artifact type. Keep the existing file limits.
   if (kind === "pdf" && /\b(?:do not|don't|dont|never)\s+(?:\w+\s+){0,3}print\b[^.!?;\n]{0,100}\bpdfs?\b/i.test(text)) return false;
+  if (kind === "pdf" && requestsPdfDestination(text)) return true;
   const verbs = "prepare|create|make|produce|generate|write|save|export|put\\s+together" + (kind === "pdf" ? "|print" : "");
   return new RegExp("(?:^|[.!?;,]\\s*|\\bthen\\s+)(?:(?:for|using|from|with|in)\\s+[^.!?;\\n,]{1,100},\\s*)?(?:please\\s+)?(?:(?:can|could|would|will)\\s+you\\s+)?(?:" + verbs + ")\\b[^.!?;\\n]{0,180}\\b(?:" + artifact + ")\\b", "i").test(text);
 }

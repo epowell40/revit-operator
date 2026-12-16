@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-%%JS_HASH%%'; style-src 'sha256-%%CSS_HASH%%'; img-src data:">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<title>Project intake · Operator</title>
+<link rel="icon" href="data:,">
+<style>%%CSS%%</style>
+</head>
+<body>
+<header>
+ <div class="shell mast">
+  <div class="brand"><svg width="29" height="29" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 9 16 2l12 7v14l-12 7-12-7ZM4 9l12 7 12-7M16 16v14M10 6l12 7v7" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>Operator<span>Project intake</span></div>
+  <div class="private"><svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3.5 7h11v9h-11zM6 7V5a3 3 0 0 1 6 0v2M9 10v3" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Local only</div>
+ </div>
+</header>
+<main class="shell">
+ <section class="intro">
+  <div><h1>Choose the project source</h1>
+  <p>Compare file formats and choose the architectural reference for review. Check installed Revit and add-in support separately. This page never opens Revit, links models or uploads files.</p></div>
+  <label class="target">Target Revit format<select id="target" autocomplete="off"></select></label>
+ </section>
+ <noscript>JavaScript is required to read file metadata. Use a recent desktop browser.</noscript>
+ <div id="fatal" class="alert danger" hidden role="alert"></div>
+ <div class="columns">
+  <section class="panel" aria-labelledby="source-heading">
+   <div class="panelhead"><h2 id="source-heading"><span class="num">1</span>Check local files</h2><button class="link" id="clear" type="button" hidden>Clear all</button></div>
+   <div id="drop" class="drop">
+    <svg width="44" height="44" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path fill="#e0efec" d="M6 7h17l9 9v20H6z"/><path d="M7 29V6h17l7 7v6M12 41V15h18l9 9v17H12ZM30 15v9h9M18 29h8v6h-8zM26 32h7v3h-7M18 24h5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <div><strong>Drop .rvt and .rte files here</strong><p>Up to 16 files · 400 MiB each</p></div>
+    <button type="button" id="pick" class="outline">Choose files</button>
+    <input id="chooser" type="file" accept=".rvt,.rte" multiple hidden>
+   </div>
+   <p id="load" class="small" aria-live="polite"></p>
+   <p id="fileAlert" class="alert danger" role="alert" hidden></p>
+   <div id="lists"></div>
+   <div id="empty">
+    <h3>What to bring</h3>
+    <div class="brief"><span class="tag">RVT</span><div><strong>Architecture model</strong><p>Compare candidates against the project issue record. A file name or matching model ID can’t identify the intended revision.</p></div></div>
+    <div class="brief"><span class="tag rte">RTE</span><div><strong>MEP project template <span class="muted">· Optional</span></strong><p>Check the format before starting a project. Older files need separate upgrade review.</p></div></div>
+   </div>
+   <details class="info"><summary>What the check covers</summary><p>Embedded file metadata supplies a preliminary format year. File names, dates and build numbers don’t establish the year. Missing or unsupported metadata stays unknown.</p><p>Only selected files are read in full, to calculate a SHA-256 fingerprint. Identical fingerprints mean identical content for this comparison. They don’t prove the issue is current.</p><p>Confirm the issue, active host, nested links, worksharing, coordinates and levels separately. No model action is approved here.</p></details>
+  </section>
+  <section class="panel side" aria-labelledby="decision-heading">
+   <h2 id="decision-heading"><span class="num">2</span>Confirm the issue</h2>
+   <div id="selection" aria-live="polite"></div>
+   <label for="revision" class="label">Architecture revision code</label>
+   <input type="text" id="revision" autocomplete="off" maxlength="24" placeholder="For example, P03" spellcheck="false" aria-describedby="revision-help">
+   <p id="revision-help" class="small">From the issue record. Use a short code with letters, numbers, dashes or underscores. It will be shared.</p>
+   <label class="attest"><input type="checkbox" id="attested" autocomplete="off"><span>I checked the issue record for this architectural revision and reviewed any selected template.</span></label>
+   <div id="working" hidden><div class="progressline"><span id="operation"></span><button class="link" id="cancel" type="button">Cancel</button></div><progress id="percent" max="100" value="0" aria-label="Reading selected files"></progress></div>
+   <button id="prepare" type="button" class="primary wide" disabled>Prepare manifest <span aria-hidden="true">→</span></button>
+   <p class="small" id="next" role="status"></p>
+   <p id="problem" class="alert danger" role="alert" hidden></p>
+  </section>
+ </div>
+ <section id="handoff" class="panel output" aria-labelledby="out-title" hidden>
+  <div class="panelhead"><h2 id="out-title" tabindex="-1"><span class="num">3</span>Send the manifest to Operator</h2><span class="pill good">Prepared locally</span></div>
+  <div class="outgrid">
+   <div><h3>Share this JSON for review</h3>
+    <p>If authorized, paste the manifest into Operator and ask it to run <code>operator_design_study</code> with these <code>project_intake</code> inputs for review only.</p>
+    <p class="small">Contains file aliases, revision code, format years, byte counts, central-path status and content fingerprints. Original names and paths stay off the manifest.</p>
+    <div class="actions"><button id="copy" class="primary" type="button">Copy JSON</button><button id="save" class="outline" type="button">Save manifest</button></div>
+    <p id="delivery" role="status" class="small"></p>
+    <details id="preview"><summary>Inspect the JSON</summary><textarea id="json" rows="11" readonly aria-label="Operator manifest JSON" spellcheck="false"></textarea></details>
+   </div>
+   <div class="local"><h3>Private file key</h3><p>Check the aliases against your files. Keep this key locally. It contains the original file names.</p>
+    <div id="map"></div><button type="button" class="outline" id="key">Save private key</button>
+    <p class="small" id="key-status" role="status"></p>
+   </div>
+  </div>
+ </section>
+ <footer>Close or reload to clear this page. Saved files and clipboard contents remain under your control.</footer>
+</main>
+<script type="module">%%JS%%</script>
+</body>
+</html>

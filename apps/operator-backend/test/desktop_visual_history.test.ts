@@ -116,3 +116,48 @@ test('same-kind fresh source images supersede old source pixels without touching
  assert.deepEqual(pixels(sent),[image(6),image(22),image(23)]);
  assert.deepEqual(sent.input.find((x:any)=>x.type==='function_call_output'&&x.call_id==='fresh-source'),fresh[1]);
 });
+
+// Real attachment tools return the page identities alongside the pixels.
+// Only reference groups with distinct page keys receive the extra space.
+function book(id:string,attachment_id:string,pages:number[],base=0){
+ const [call,output]=pair(id,"native__operator_read_attachment",pages.map(n=>image(n+base))) as any[];
+ call.arguments=JSON.stringify({attachment_id,pages,mode:"detail"});
+ output.output[0].text=JSON.stringify({attachment_id,page_count:20,pages_returned:pages,sha256:"e".repeat(64)});
+ return [call,output];
+}
+test("keep a plan and complementary legend visible together through a page change",async()=>{
+ const a=book("plan","packet",[1,2,3]),b=book("legend","packet",[4,5,6]);
+ const before=structuredClone([a,b]);
+ const first=await replay(a,b);
+ assert.deepEqual(pixels(first),[1,2,3,4,5,6].map(image));
+ assert.deepEqual([a,b],before);
+ const reread=book("closer","packet",[1,2,3],10);
+ assert.deepEqual(pixels(await replay([...a,...b],reread)),[4,5,6,11,12,13].map(image));
+ const c=book("note","packet",[7]);
+ assert.deepEqual(pixels(await replay([...a,...b],c)),[4,5,6,7].map(image),"retain groups as a whole, never half a drawing set");
+});
+test("separate attachment sources retain complementary page one while stale model groups retire",async()=>{
+ const plan=book("room","plan",[1]),detail=book("enlarged","detail",[1],1);
+ const old=pair("before","review_current_work",[image(3)]);
+ const now=pair("after","review_current_work",[image(4),image(5)]);
+ assert.deepEqual(pixels(await replay([...plan,...old,...detail],now)),[1,2,4,5].map(image));
+});
+test("unknown or mismatched attachment identities cannot expand the history window",async()=>{
+ const a=book("base","a",[1]);
+ for(const mutate of [
+   (pair:any[])=>pair[0].arguments="{",
+   (pair:any[])=>pair[0].arguments=JSON.stringify({attachment_id:"other",pages:[2]}),
+   (pair:any[])=>pair[0].arguments=JSON.stringify({attachment_id:"a",pages:[1]}),
+   (pair:any[])=>pair[1].output[0].text=JSON.stringify({attachment_id:"a",page_count:20,pages_returned:[2],sha256:"unknown"})
+ ]){
+    const b=book("new","a",[2]);
+    mutate(b);
+    assert.deepEqual(pixels(await replay(a,b)),[image(2)]);
+ }
+});
+test("a large old source cannot consume the next native tool reserve",async()=>{
+ const a=book("old","a",[1]),b=book("new","b",[2]);
+ a[1].output[1].image_url="data:image/png;base64,"+Buffer.alloc(3_010_000,2).toString("base64");
+ const sent=await replay(a,b);
+ assert.deepEqual(pixels(sent),[image(2)]);
+});

@@ -156,10 +156,11 @@ for(const descriptionMode of ['invoke','direct','known','missing','large','gemin
   OPERATOR_EXTERNAL_DESKTOP_MODELS:alternate?'1':'0',OPERATOR_GEMINI_API_KEY:'test-only-fake'};
  const old=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);__testOnlyResetGoalListCache();
  try {await runWithRequestContext({operator_backend_auth:createOperatorBackendAuth('shared_token','test-only')},async()=>{
-  const objective='Update the marked note and inspect the actual sheet.';
+  const placement=descriptionMode==='direct';
+  const objective=placement?'Put power and data behind this display.':'Update the marked note and inspect the actual sheet.';
   const intake=await routeConversation({version:'operator.backend.v1',session_id:'session',message_id:'source',user_text:objective},
    {interpret:async()=>({value:{route:'task',answer:null,basis:'needs_tools',requested_effect:'change',entire_request_answered:false,
-    confidence:0.99,reason:'Requested note edit.',question_kind:'current_model',identity_fields:[],read_evidence:'not_applicable',
+    confidence:0.99,reason:'Requested model edit.',question_kind:'current_model',identity_fields:[],read_evidence:'not_applicable',
     operation_scope:{schema:'revit-operator.interpreted-operation-scope/v1',requested_effect:'apply',model_effect:'apply',protected_clauses:[],prerequisites:[]}}})});
   assert.equal(intake.routing_status,'accepted');
   const goal=createGoal({title:'Read context',objective,acceptance_criteria:['Read actual context'],status:'active',related_session_id:'session',created_by:'local-host',
@@ -178,6 +179,7 @@ for(const descriptionMode of ['invoke','direct','known','missing','large','gemin
   runtime.callTool=async(_name,_args,options:any)=>{nativeCalls++;options?.onMcpAccepted?.();return {content:[{type:'text',text:JSON.stringify({ok:true})}]};};
   workspaceMcpRuntimes.set(root,runtime);
   const catalog=await desktopNativeCatalog(binding);assert.equal(catalog.schema,'operator.desktop-native-tools.v1');
+  assert.equal(catalog.guidance.includes('INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM'),placement);
   assert.match(catalog.guidance,/apply the supported change directly/);
   assert.match(catalog.guidance,/compact scope ledger/);
   assert.match(catalog.guidance,/already-known arguments in the same response/);

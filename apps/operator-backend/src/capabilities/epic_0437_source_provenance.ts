@@ -77,6 +77,24 @@ export function epic0437SourceInputPaths(repoRoot: string): string[] {
   return [...inputs].sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
 }
 
+// Certification hashes the canonical net48 paths below. Running a build in a
+// different directory can leave an older DLL in those paths, e.g. while Revit
+// still holds it open. Fail before writing any generated evidence.
+export function assertEpic0437BuildTarget(repoRoot: string, relative: string, evaluatedPath: string): void {
+  const actual = evaluatedPath.trim();
+  if (!path.isAbsolute(actual) || path.relative(path.resolve(repoRoot, relative), path.resolve(actual)) !== "") {
+    throw new Error(`EPIC-0437 requires the canonical build target for ${relative}. Check MSBuild output settings or certify in a clean checkout.`);
+  }
+}
+
+export function assertEpic0437ReviewedHostDependencies(): void {
+  for (const [name, host] of Object.entries(EPIC_0437_REVIT_HOST_RUNTIME_DEPENDENCIES)) {
+    if (!fs.existsSync(host.path) || sha256Bytes(host.path) !== host.sha256) {
+      throw new Error(`EPIC-0437 reviewed Revit host runtime dependency is absent or changed: ${name}`);
+    }
+  }
+}
+
 export const EPIC_0437_NATIVE_BINARIES = {
   common: "apps/revit-bridge-addin/RevitBridge.Common/bin/Release/net48/RevitBridge.Common.dll",
   logic: "apps/revit-bridge-addin/RevitBridge.Logic/bin/Release/net48/RevitBridge.Logic.dll",
@@ -141,7 +159,7 @@ export const EPIC_0437_REVIT_HOST_RUNTIME_DEPENDENCIES: Readonly<Record<string, 
   },
   "System.ValueTuple.dll": {
     path: "C:\\Windows\\Microsoft.Net\\assembly\\GAC_MSIL\\System.ValueTuple\\v4.0_4.0.0.0__cc7b13ffcd2ddd51\\System.ValueTuple.dll",
-    sha256: "sha256:62216986c754ad8f0ee68412c42cfc3fc6e025bd908ae1fef1a3a8d528b1495a",
+    sha256: "sha256:746f0916e33ad75cad0db8fd57c0feda410168e9a96da36b9ff134057890902a",
     assembly_full_name: "System.ValueTuple, Version=4.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51"
   }
 };

@@ -52,10 +52,62 @@ test("actual Sidecar function dispatch passes current host assignment and propag
  const source=readFileSync(new URL("../server.js",import.meta.url),"utf8");
  const start=source.indexOf("async function executeFunctionToolCall(");const end=source.indexOf("\nasync function executeFunctionToolCallSafely",start);
  const events=[];const invoke=runInNewContext(source.slice(start,end)+";executeFunctionToolCall",{
- computerState:{sidecarAssignment:binding},desktopHandoffReadinessRequired:()=>false,submitWorkReportForReview,addComputerEvent:e=>events.push(e),
+ computerState:{sidecarAssignment:binding},latestComputerUserText:()=>"Check the drawing.",desktopHandoffReadinessRequired:()=>false,submitWorkReportForReview,addComputerEvent:e=>events.push(e),
  readBackendJson:async(_route,options)=>JSON.parse(options.body).action==="status"?{verification_policy:"advisory"}:{ok:true,outcome:"active"}});
  const output=await invoke({name:"report_work_for_review",call_id:"call",arguments:JSON.stringify(proposal)});
  assert.equal(JSON.parse(output.output).outcome,"active");assert.match(events[0],/unverified/);
+});
+const requestForm='Review the survey.\nReturn one valid JSON object without code fences. Use {"summary":"Room } and {","items":[{"key":"identifier","xy":[u,v]}],"deferred":[{"id":"reference","why":"reason"}],"ignored":[]}. Empty arrays are fine.';
+test("an explicit schedule template rejects an empty stub before admission and accepts a corrected delivery",async()=>{
+ const actions=[];
+ const send=async(_route,r)=>{
+   const body=JSON.parse(r.body);
+   actions.push(body.action);
+   if(body.action==="status")return {ok:true,verification_policy:"advisory",outcome:"active"};
+   return body.completion_proposal;
+ };
+ let preconditions=0;
+ const opts={userRequest:requestForm,beforePropose:()=>{preconditions++;}};
+ const report={claimed_completed:["Prepared the schedule."],remaining_work:[],uncertainties:[]};
+ const data={summary:"Two locations and one ambiguity.",items:[{key:"A",xy:[0,-3]},{key:"B",xy:[0,0]}],deferred:[{id:"C",why:"Check host"}],ignored:[]};
+ for(const t of ["Here is the schedule.",JSON.stringify({summary:"Five locations",items:[{}]}),
+  JSON.stringify({...data,items:[{key:"A"}]}),JSON.stringify({...data,items:{}}),JSON.stringify({...data,deferred:[null]})]){
+   await assert.rejects(submitWorkReportForReview(binding,{...report,written_findings:t},send,opts),/work_report_incomplete_schedule/);
+ }
+ assert.equal(preconditions,0);
+ assert(actions.every(a=>a==="status"));
+ const body=JSON.stringify(data);
+ const corrected=await submitWorkReportForReview(binding,{...report,written_findings:body},send,opts);
+ assert.equal(corrected.user_facing_text,body);
+ assert.equal(actions.filter(a=>a==="propose_completion").length,1);
+ assert.equal(preconditions,1);
+});
+test("prose, optional examples and partial questions preserve their ordinary reporting path",async()=>{
+ const reply={claimed_completed:[],remaining_work:["Waiting on one host."],uncertainties:[],written_findings:"Checked three items."};
+ const send=async(_route,r)=>JSON.parse(r.body).action==="status"?{ok:true,verification_policy:"advisory",outcome:"active"}:{ok:true};
+ for(const userRequest of ["Summarize this schedule.", "Describe the form. "+requestForm.split("\n")[1], requestForm+" The rows are optional.",'Return one JSON object. Use {invalid}', 'Return JSON. Here is an example: '+requestForm.slice(74)]){
+   assert((await submitWorkReportForReview(binding,reply,send,{userRequest})).ok);
+ }
+ const question=await submitWorkReportForReview(binding,{...reply,needs_input:{question:"Which host?",field:"host"}},send,
+ {userRequest:requestForm,requestInput:q=>q});
+ assert.equal(question.field,"host");
+});
+test("the Sidecar flags only a pre-proposal template failure for one format correction",async()=>{
+ const source=readFileSync(new URL("../server.js",import.meta.url),"utf8");
+ const start=source.indexOf("async function executeFunctionToolCall("),end=source.indexOf("\nfunction desktopReadinessObligation()",start);
+ const events=[];
+ const invoke=runInNewContext(source.slice(start,end)+";executeFunctionToolCallSafely",{
+  Error,computerState:{sidecarAssignment:binding},latestComputerUserText:()=>requestForm,desktopHandoffReadinessRequired:()=>false,
+  submitWorkReportForReview,retainTaskInput:async()=>assert.fail("no question"),addComputerEvent:e=>events.push(e),
+  readBackendJson:async(_route,options)=>{
+    assert.equal(JSON.parse(options.body).action,"status");
+    return {ok:true,outcome:"active",verification_policy:"advisory"};
+  }});
+ const call={name:"report_work_for_review",call_id:"report",arguments:JSON.stringify({...proposal,written_findings:"{}"})};
+ const first=await invoke(call);
+ assert.equal(first.schedule_correction_required,true);
+ assert.equal(JSON.parse(first.output).error,"work_report_incomplete_schedule");
+ assert.equal((await invoke({...call,arguments:"bad"})).schedule_correction_required,undefined);
 });
 test("public and private report adapters are identical",()=>assert.equal(readFileSync(new URL("../work_report.mjs",import.meta.url),"utf8"),readFileSync(new URL("../../../packages/operator-assistant-ui/work_report.mjs",import.meta.url),"utf8")));
 

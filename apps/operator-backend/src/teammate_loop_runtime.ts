@@ -11,7 +11,7 @@ import { canonicalNativeNoChangeForTeammate } from "./teammate_canonical_settlem
 import { createHash } from "node:crypto";
 import { revitRouteEffect } from "./action_path_mutability.js";
 import type { ActionCall, ChatRequest, ChatResponse, ToolResult } from "./contracts.js";
-import { hasExplicitMutationVerb, hasAffirmativeMutationVerb } from "./revit_mutation_intent.js";
+import { hasExplicitMutationVerb, hasAffirmativeMutationVerb, withoutAdjectivalOpenDocumentState, hasLaterEditInstruction } from "./revit_mutation_intent.js";
 import { authorizedArtifactExportPath, requestedArtifactExportPaths } from "./artifact_export_intent.js";
 import { COORDINATED_GLOBAL_NO_WRITE, hasAuthoritativeLeadingNoWriteFraming, hasEffectiveNoWriteFraming, hasNoncommittingChangePreviewRequest, previewIntentText } from "./no_write_intent.js";
 import { activeHostVersionYear, evidenceIsKnownNoEffectFailure, openModelActiveHostMismatch } from "./revit_host_model_inventory.js";
@@ -156,7 +156,7 @@ function sha256(value: string): string {
 }
 
 function isConceptualQuestion(text: string): boolean {
-  const liveCue = /\b(?:current|active|selected|this (?:model|view|sheet|schedule)|in (?:the|this) (?:model|view|sheet|schedule)|room number|element id)\b/i.test(text);
+  const liveCue = /\b(?:current|active|selected|this (?:model|view|sheet|schedule)|in (?:the|this) (?:model|view|sheet|schedule)|the view's scale|room number|element id)\b/i.test(text);
   return !liveCue && /\b(?:explain|what (?:does|is|are)|how (?:does|do|is|are|can|could|should|would)|why (?:does|do|is|are)|should (?:i|we)|tell me about)\b/i.test(text);
 }
 
@@ -166,28 +166,6 @@ function containsMutationVerb(text: string): boolean {
 
 function hasRevitWorkSubject(text: string): boolean {
   return /\b(?:revit|model|project|element|equipment|device|fixture|terminal|duct|pipe|fitting|accessor|connector|family|type|parameter|mark|comment|note|tag|dimension|annotation|room|space|level|view|template|sheet|schedule|title\s*block|viewport|plan|section|elevation|detail|crop|scale|visibility|graphics|filter|workset|phase|system|circuit|panel|print|pdf)\w*\b/.test(text);
-}
-
-function withoutAdjectivalOpenDocumentState(text: string): string {
-  // "the open Revit model" and "the open Snowdon Towers Sample HVAC model"
-  // describe the current model; neither is an imperative to open another
-  // document. Likewise, "which model is open" and "the project is already
-  // open" describe or ask about state rather than authorizing a lifecycle
-  // mutation. Strip both forms before applying the deliberately broad
-  // lifecycle-command grammar.
-  return text
-    .replace(
-      /\b(?:the|this|that|an?|current(?:ly)?|already|presently)\s+open\s+(?:revit\s+)?(?:model|project|document)\b/gi,
-      " "
-    )
-    .replace(
-      /\b(?:the|this|that|an?|current(?:ly)?|already|presently)\s+open\s+(?:(?:(?!\b(?:open|reopen|close|save)\b)[^.!?;\n]){0,120}?\s+)?(?:model|project|document)\b/gi,
-      " "
-    )
-    .replace(
-      /\b(?:(?:which|what|the|this|that|current|active)\s+)?(?:(?:revit\s+)?(?:model|project|document))\s+(?:is|was|remains?|appears?|looks?)\s+(?:already\s+|currently\s+|presently\s+)?open\b/gi,
-      " "
-    );
 }
 
 function containsDocumentLifecycleMutation(text: string): boolean {
@@ -243,8 +221,10 @@ export function classifyAgentTurn(userText: string | null | undefined, context?:
   const explicitlyConceptualFraming = /^(?:please\s+)?(?:for planning\b|explain\b|(?:can|could|would) you explain\b|what\b|how\b|why\b|should\s+(?:i|we)\b|tell me about\b)/.test(text);
   if (isConceptualQuestion(text)
       && !(hasRevitTurnContext(context) && /\b(?:this|that|these|those|it)\b/.test(text.split(/[.!?]/, 1)[0]!))
-      && (!explicitMutation || explicitlyConceptualFraming)
+      && (!explicitMutation || (explicitlyConceptualFraming && !hasLaterEditInstruction(text)))
       && !/\b(?:then|and|also|otherwise)\s+(?:add|fix|change|modify|edit|create|delete|remove|move|place|set|update|replace)\b/.test(text)) return "conversation";
+  if (/^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?explain\s+how\s+to\b/.test(text)
+      && !hasLaterEditInstruction(text)) return "inspection";
   if (explicitMutation) return "mutation";
   if (!/^\s*(?:why|what|how|is|are|does|do|can you tell|could you tell)\b/.test(text) &&
       /\b(?:wrong|incorrect|needs? to be|should be|too (?:large|small|high|low|big))\b/.test(text)) return "mutation";
@@ -258,7 +238,7 @@ export function classifyAgentTurn(userText: string | null | undefined, context?:
   // (for example, "12x10 SUPPLY DUCT at the marked branch"). Once a turn has a
   // concrete Revit subject and is neither a question nor explicitly read-only,
   // default to doing the work instead of requiring a magic mutation verb.
-  if (hasRevitWorkSubject(text) && /^(?:please\s+)?(?:is|are|was|were|does|do|did|has|have|had|should)\b/.test(text)) return "inspection";
+  if (hasRevitWorkSubject(text) && /^(?:please\s+)?(?:what|is|are|was|were|does|do|did|has|have|had|should)\b/.test(text)) return "inspection";
   if (hasRevitWorkSubject(text)) return "mutation";
   return hasRevitTurnContext(context) ? "inspection" : "conversation";
 }
@@ -292,7 +272,8 @@ function explicitlyRequestsExecutablePreview(text: string, kind: AgentTurnKind):
   if (kind === "conversation") return false;
   if (hasNoncommittingChangePreviewRequest(text)) return true;
   if (/\b(?:preflight|dry[ -]?run|simulation|simulate(?:d)?)\b/i.test(text)) return true;
-  return /\bpreview\b/i.test(text) && containsMutationVerb(text.toLowerCase());
+  return /\bpreview\b/i.test(text) && (containsMutationVerb(text.toLowerCase())
+    || /\bpreview\s+(?:moving|deleting|placing|renaming|changing|removing|creating|resizing|rotating|duplicating)\b/i.test(text));
 }
 
 function ambiguityFor(text: string, kind: AgentTurnKind): "none" | "low" | "material" {
@@ -513,7 +494,7 @@ function classifyMcpCall(toolValue: unknown, argsValue: unknown): PendingCall {
   const operation = operationFor(tool, args);
   const expected_values = [...expectedPostconditionValuesV2(args, operation !== "create", { tool })];
   const call = (effect: Effect, signaturePath = tool): PendingCall => ({ effect, signature: actionSignature(signaturePath, args), path: tool, target_tokens, principal_target_tokens, expected_values, operation, raw_body: args });
-  if (isTeammateDiscoveryTool(tool)) return call("discovery");
+  if (tool === "operator_analyze_power" || tool === "operator_design_study" || isTeammateDiscoveryTool(tool)) return call("discovery");
   // Durable EvidenceRef expansion is a bounded certified host read. It neither
   // calls Revit nor creates fresh truth or consumes the Revit discovery budget.
   if (tool === "operator_retrieve_evidence") return call("evidence_read");
@@ -1153,6 +1134,11 @@ export function teammateLoopSessionIdForOwner(owner: object, turnIdValue: unknow
   if (!state) return null;
   const separator = state.key.lastIndexOf("::");
   return separator >= 0 ? state.key.slice(0, separator) : null;
+}
+
+/** The pure planning boundary may not borrow an unbound or adjacent turn. */
+export function teammateLoopHasBoundTurn(owner:object, turn:unknown):boolean {
+  return typeof turn==="string" && !!statesByOwner.get(owner)?.by_turn.has(turn);
 }
 
 export function teammateLoopIsConversationForOwner(owner: object, turnId: unknown): boolean { return ownerState(owner, turnId)?.contract.turn_kind === "conversation"; }

@@ -17,6 +17,10 @@ namespace RevitBridge.Common
         public string VerticalAlignment { get; set; } = "baseline";
         public string Color { get; set; } = "auto";
         public double TrackingPoints { get; set; }
+        internal bool? DirectTracking { get; set; }
+        internal bool? DirectKerning { get; set; }
+        internal double? KerningFromPoints { get; set; }
+        internal bool RequiresKerning => KerningFromPoints.HasValue && PointSize >= KerningFromPoints.Value;
     }
 
     public sealed class DrawingSpecCharacterSpan
@@ -37,6 +41,7 @@ namespace RevitBridge.Common
     public sealed class DrawingSpecRichParagraph
     {
         private static readonly XNamespace W = DocxSourceStyles.W;
+        internal string? ParagraphStyle { get; private set; }
         public string SourceId { get; private set; } = "";
         public string SourceText { get; private set; } = "";
         public string NativeText { get; private set; } = "";
@@ -78,7 +83,7 @@ namespace RevitBridge.Common
                 double.IsNaN(nativeFallbackPointSize) || double.IsInfinity(nativeFallbackPointSize) || nativeFallbackPointSize <= 0)
                 throw new ArgumentException("A source paragraph and actual native fallback font/size are required.");
             if (string.Concat(block.Runs.Select(r => r.Text)) != block.Text) throw new InvalidOperationException("Source run text does not cover the complete paragraph.");
-            var result = new DrawingSpecRichParagraph { SourceId = block.SourcePath, DefaultTabStopInches = block.DefaultTabStopInches, ImplicitHangingTab = block.ImplicitHangingTab };
+            var result = new DrawingSpecRichParagraph { SourceId = block.SourcePath, ParagraphStyle = block.StyleId, DefaultTabStopInches = block.DefaultTabStopInches, ImplicitHangingTab = block.ImplicitHangingTab };
             var language = block.Runs.Select(r => DocxSourceStyles.Val(XElement.Parse(r.PropertiesXml).Element(W + "lang"))).FirstOrDefault(l => l != null);
             if (language != null)
             {
@@ -96,6 +101,8 @@ namespace RevitBridge.Common
             foreach (var run in block.Runs)
             {
                 var style = ReadStyle(XElement.Parse(run.PropertiesXml), fallback, result.Warnings);
+                style.DirectTracking = run.DirectTracking;
+                style.DirectKerning = run.DirectKerning;
                 if (run.Text.Length > 0) result.Spans.Add(new DrawingSpecCharacterSpan { Start = cursor, Length = run.Text.Length, Style = style });
                 cursor += run.Text.Length;
             }
@@ -106,6 +113,10 @@ namespace RevitBridge.Common
                 result.Spans.Insert(0, new DrawingSpecCharacterSpan { Start = 0, Length = prefix.Length, IsNumbering = true,
                     Style = ReadStyle(labelProperties, labelBase, result.Warnings) });
             }
+            // Effective run properties already include inherited styles. A paragraph
+            // mark alone, a superseded default or an unused style is not body text.
+            if (result.Spans.Any(s => s.Style.RequiresKerning))
+                result.Warnings.Add("character_property_requires_native_mapping:kern");
             var properties = XElement.Parse(block.PropertiesXml);
             result.LeftIndentInches = Number(properties.Element(W + "ind")?.Attribute(W + "left")) / 1440;
             result.HangingIndentInches = Number(properties.Element(W + "ind")?.Attribute(W + "hanging")) / 1440;
@@ -146,7 +157,14 @@ namespace RevitBridge.Common
                 VerticalAlignment = DocxSourceStyles.Val(properties.Element(W + "vertAlign")) ?? fallback.VerticalAlignment,
                 Color = DocxSourceStyles.Val(properties.Element(W + "color")) ?? fallback.Color,
                 TrackingPoints = properties.Element(W + "spacing") == null ? fallback.TrackingPoints : Number(properties.Element(W + "spacing")?.Attribute(W + "val")) / 20 };
-            foreach (var name in new[] { "strike", "dstrike", "smallCaps", "vanish", "rtl", "shd", "bdr", "highlight", "w", "kern" })
+            // Unlike character tracking in twentieths of a point, kern specifies
+            // a threshold size in half points. Preserve the native hold when active.
+            var kern = properties.Element(W + "kern");
+            if (kern == null) result.KerningFromPoints = fallback.KerningFromPoints;
+            else if (uint.TryParse(DocxSourceStyles.Val(kern), NumberStyles.None, CultureInfo.InvariantCulture, out var threshold))
+                result.KerningFromPoints = threshold / 2d;
+            else throw new InvalidOperationException("Invalid source kerning threshold.");
+            foreach (var name in new[] { "strike", "dstrike", "smallCaps", "vanish", "rtl", "shd", "bdr", "highlight", "w" })
                 if (properties.Element(W + name) != null) warnings.Add("character_property_requires_native_mapping:" + name);
             return result;
         }

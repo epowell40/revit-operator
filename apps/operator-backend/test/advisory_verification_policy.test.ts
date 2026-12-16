@@ -20,7 +20,7 @@ import { assignmentSpecFromGoalV2, createAssignmentKernelForGoalV2, assignmentKe
 import { getAssignmentKernelSnapshotV2, appendCurrentAssignmentKernelEventV2 } from "../src/assignments/assignment_kernel_v2_store.js";
 import { openAssignmentKernelOperationV2, markAssignmentKernelOperationDispatchStartedV2, settleAssignmentKernelOperationV2, failAssignmentKernelOperationV2 } from "../src/assignments/assignment_kernel_v2_execution.js";
 import { selectLocalAdvisoryPolicy,nativeScopePlanningIntentV1 } from "../src/assignments/local_advisory_policy.js";
-import { manageAssignmentWorkPlan } from "../src/assignments/assignment_work_plan.js";
+import { advisoryChecklistNotice, manageAssignmentWorkPlan } from "../src/assignments/assignment_work_plan.js";
 import { assertNextChatRequest } from '../src/assignments/next_chat_request.js';
 import { settleAssignmentKernelExecutionFailureV2 } from '../src/assignments/assignment_kernel_v2_execution_failure.js';
 import { createExternalAssignmentGoal, startExternalAssignmentRun } from '../src/assignments/external_assignment_start.js';
@@ -87,6 +87,33 @@ test('advisory owner written body reaches canonical review without strict retent
    assert.ok(message.includes(written_findings));assert.match(message,/not independent certification of the entire task/);assert.doesNotMatch(message,/All work complete/);
  }
 }));
+
+test('advisory notice distinguishes recorded claims from checked scope without urging a handoff during holds',()=>{
+ const advice={reason:'ordinary_task_reporting',resource_advice_only:true};
+ const reported={total:3,counts:{reported_unverified:3},checked_edit_count:2,checked_edits_without_checklist_item:1};
+ const hint='All declared items have unverified claims';
+ const text=advisoryChecklistNotice(advice,reported,0,0);
+ assert.ok(text.startsWith(hint));
+ assert.match(text,/completed_count can still be zero/);
+ assert.match(text,/finish any missing work.*visual or save checks/);
+ assert.match(text,/independent review.*propose_completion.*uncertainties/);
+ assert.match(text,/never certifies completion/);
+ assert.ok(advisoryChecklistNotice({...advice,reason:'no_ready_work'},reported,0,0).startsWith(hint));
+ const partial={...reported,counts:{reported_unverified:1}};
+ assert.match(advisoryChecklistNotice(advice,partial,2,0),/independent items already supported by evidence.*Wait for their results/);
+ for(const notice of [
+  advisoryChecklistNotice(advice,reported,1,0), advisoryChecklistNotice(advice,reported,undefined,0),
+  advisoryChecklistNotice(advice,reported,0,1), advisoryChecklistNotice(advice,partial,0,0),
+  advisoryChecklistNotice(advice,{...reported,checked_edit_count:1},0,0),
+  advisoryChecklistNotice(advice,{...reported,total:0,counts:{reported_unverified:0}},0,0),
+  advisoryChecklistNotice({reason:'no_ready_work'},reported,0,0),
+  ...['paused','pending_usage','unsettled_model_effect','input_or_review_pending','budget_exhausted','ready_work_remaining']
+    .flatMap(reason=>[advisoryChecklistNotice({reason},reported,0,0),advisoryChecklistNotice({reason},partial,2,0)])
+ ]){
+  assert.match(notice,/^Record complete for each declared item/);
+  assert.doesNotMatch(notice,/group separate complete calls/);
+ }
+});
 
 test('retained74 omitted-reference completion reaches durable advisory claim without inventing an edit or certifying work',()=>fixture(true,f=>{
  const retained=JSON.parse(fs.readFileSync(path.resolve('test/fixtures/work-plan-completion-refusal-74.json'),'utf8'));
@@ -428,6 +455,31 @@ test('scoped work-order reminders never override a real whole-assignment input s
   assert.equal(stopped.snapshot.outcome,'awaiting_user_input');assert.equal(stopped.prompt,'');
   assert.deepEqual(stopped.snapshot.pending_input_variable_ids,['approved_design']);
   assert.equal(Object.keys(stopped.snapshot.operations).length,0);
+}));
+
+test("Word spec reads distinguish import identity from a verified current source in the provider prompt", () => fixture(false, () => {
+  function readPrompt(session: string, objective: string) {
+    const goal = createGoal({ title: "Drawing review", objective, acceptance_criteria: ["Answer the questions from available evidence."],
+      status: "active", related_session_id: session, created_by: "local-host",
+      work_budget: { requested_effect: "read", document_fingerprint: "disposable-linked-model" } });
+    const binding = createAssignmentKernelForGoalV2({ goal, run_id: session + "-run" });
+    const { snapshot, prompt } = prepareCodexAssignmentProgressV2(binding);
+    assert.equal(snapshot.spec.requested_effect, "read");
+    assert.equal(snapshot.spec.source_user_request, objective);
+    assert.ok(prompt.includes(objective));
+    assert.match(prompt, /track the questions in context/i);
+    assert.equal(snapshot.work_plan, undefined);
+    assert.equal(Object.keys(snapshot.operations).length, 0);
+    return prompt;
+  }
+  const word = readPrompt("spec-read", "Are the imported Word specifications current? What can you verify if the originals are missing?");
+  assert.match(word, /manifestElementId/);
+  assert.match(word, /sourceIdentity.*not a current file path/i);
+  assert.match(word, /inspect-drawing-spec.*verified workspace sourcePath/i);
+  assert.match(word, /Never guess directories/i);
+  assert.match(word, /retained evidence.*ask once for the missing originals/i);
+  const other = readPrompt("view-read", "What is the scale of the active view? Which level does it show?");
+  assert.doesNotMatch(other, /inspect-drawing-spec|sourcePath|manifestElementId|sourceIdentity/);
 }));
 
 test("work-plan and provider prompt expose the same host-owned remaining allowance", () => fixture(true, f => {
@@ -1369,4 +1421,111 @@ for(const transport of ['backend','computer']) test('a settled runtime failure k
       request_context:{ui:{next_request_after:next},revit:{document:{projectIdentity:{fingerprint:next.document_fingerprint}}}}})!;
   assert.notEqual(current.id,f.goal.id);assert.equal(current.related_session_id,f.binding.session_id);
   assert.equal(current.work_budget!.previous_assignment_id,f.goal.id);assert.deepEqual(f.state(),before);
+}));
+
+test('a long requested answer stays in chat, and a note alone is not unfinished work',()=>fixture(true,f=>{
+  const answer='| ID | Mark |\n|---|---|\n'+Array.from({length:37},(_,i)=>'| '+i+' | HRU'+i+' |').join('\n');
+  const note='The count excludes formatting rows.';
+  manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',
+    completion_proposal:{claimed_completed:[answer],remaining_work:[],uncertainties:[note]}});
+  const message=finalCodexAssignmentMessageV2(f.state(),'fallback');
+  assert.ok(message.split('## Details')[0]!.includes(answer));
+  assert.ok(message.includes(note));
+  assert.doesNotMatch(message,/saved unfinished report|Saved unfinished items/);
+  assert.equal(f.state().advisory_followups?.length,1);
+}));
+
+test('current missing deliverable is named once without another unfinished report count',()=>fixture(true,f=>{
+ const gap='The displayed columns do not contain the requested purchase orders.';
+ manageAssignmentWorkPlan({binding:f.binding,action:'propose_completion',completion_proposal:{
+  claimed_completed:['37 units'],user_facing_text:'37 units. '+gap,remaining_work:[gap],uncertainties:[]}});
+ const answer=finalCodexAssignmentMessageV2(f.state(),'fallback').split('## Details')[0]!;
+ assert.equal(answer.split(gap).length,2);
+ assert.doesNotMatch(answer,/saved unfinished report/);
+ assert.equal(f.state().advisory_followups?.[0]?.state,'open');
+}));
+
+test("electrical placement guidance applies only to the advisory modeling task and preserves authority", () => fixture("installation", () => {
+  const f = setup("apply", "placement", "Draft the lighting plan and receptacles from the attached print.");
+  const policy = structuredClone(f.state().spec.execution_policy);
+  for (const concise of [false, true]) {
+    const prompt = prepareCodexAssignmentProgressV2(f.binding, concise).prompt;
+    assert.match(prompt, /Mounting evidence/);
+    assert.match(prompt, /\+54/);
+    assert.match(prompt, /casework/);
+    assert.match(prompt, /mirror.*pair flanking.*mirror top.*vertical bars.*Preserve existing connections and tags/);
+    assert.match(prompt, /roughed into the wall.*Prefer a plausible wall face.*island.*Do not move or rehost/);
+    assert.match(prompt, /cutout.*Exclude large voids.*preserve the printed center.*Verify actual Z.*proxy/);
+    assert.match(prompt, /propose_completion/);
+  }
+  assert.deepEqual(f.state().spec.execution_policy, policy);
+  assert.equal(Object.keys(f.state().operations).length, 0);
+}));
+
+test("placement advice does not expand read, preview or other discipline tasks", async () => {
+  const { electricalPlacementGuidance } = await import("../src/brains/electrical_placement_guidance.js");
+  for (const effect of ["read", "preview"]) assert.equal(electricalPlacementGuidance(effect, "Place receptacles"), "");
+  assert.equal(electricalPlacementGuidance("apply", "Draft the mechanical plan"), "");
+  assert.equal(electricalPlacementGuidance("apply", "Rename the electrical schedule"), "");
+  assert.doesNotMatch(electricalPlacementGuidance("apply", "Place overhead lights"), /roughed into the wall/);
+  assert.match(electricalPlacementGuidance("apply", "Lay out the power plan"), /ceiling underside/);
+});
+
+test("panel placement checks the accessible face and preserves existing circuitry", async () => {
+  const { electricalPlacementGuidance } = await import("../src/brains/electrical_placement_guidance.js");
+  for (const request of ["Draft the power plan", "Rehost panelboards", "Correct electrical panel placement"]) {
+    const advice = electricalPlacementGuidance("apply", request);
+    assert.match(advice, /both wall faces.*flush front edge.*signed face normal/);
+    assert.match(advice, /circuit IDs and numbers.*roll back on any mismatch/);
+  }
+  for (const request of ["Place curtain panels", "Rename the panelboards", "Place overhead lights"]) {
+    assert.doesNotMatch(electricalPlacementGuidance("apply", request), /flush front edge/);
+  }
+  assert.equal(electricalPlacementGuidance("read", "Rehost panelboards"), "");
+});
+
+test("equipment service completion filters linked instances first and preserves existing work", async () => {
+  const { electricalPlacementGuidance } = await import("../src/brains/electrical_placement_guidance.js");
+  for (const request of [
+    "Finish power and data behind the TVs", "Provide a data outlet and a receptacle for each monitor", "Add power & data at workstations",
+    "Add a receptacle and network jack per workstation",
+    "Place electrical and low-voltage outlets behind fixed equipment",
+    "Complete the power and data layout for wall computers"
+  ]) {
+    const advice = electricalPlacementGuidance("apply", request);
+    assert.match(advice, /BoundingBoxIntersectsFilter.*before expanding instances/);
+    assert.match(advice, /new Options.*HostFace\.LinkedElementId.*Options\.DetailLevel.*CreateReferenceInLink/);
+    assert.match(advice, /Preserve correct devices.*holds on the whole station.*only missing services/);
+    assert.match(advice, /typical-room load objects.*never authorizes circuiting/);
+    assert.match(advice, /already satisfied.*without model edits.*Stop on success/);
+    for (const effect of ["preview", "read"]) assert.equal(electricalPlacementGuidance(effect, request), "");
+  }
+  const mixed = electricalPlacementGuidance("apply", "Place power and data outlets for equipment and draft lighting and electrical panels");
+  assert.match(mixed, /BoundingBoxIntersectsFilter/);
+  assert.match(mixed, /flush front edge/);
+  assert.match(mixed, /ceiling underside/);
+  for (const request of [
+    "List power and data outlets", "Add data to the electrical panel schedule",
+    "Draft a lighting plan", "Place power receptacles", "Rename the power and data outlets",
+    "Move a TV", "Complete the mechanical equipment data table", "Add electrical equipment data to the schedule"
+  ]) {
+    assert.doesNotMatch(electricalPlacementGuidance("apply", request), /BoundingBoxIntersectsFilter/);
+  }
+});
+
+test("only an apply turn for hosted placement receives level write guidance", () => fixture(false, () => {
+  for (const effect of ["apply", "read"] as const) {
+    const objective = "Place the diffuser in the ceiling.";
+    const session = "host-level-" + effect;
+    const goal = createGoal({ title: "Ceiling", objective, acceptance_criteria: ["Check the device."],
+      status: "active", related_session_id: session, created_by: "local-host",
+      work_budget: { requested_effect: effect, document_fingerprint: "linked-ceiling" } });
+    const binding = createAssignmentKernelForGoalV2({ goal, run_id: session + "-run" });
+    const { snapshot, prompt } = prepareCodexAssignmentProgressV2(binding);
+    assert.equal(snapshot.spec.requested_effect, effect);
+    assert.ok(prompt.includes(objective));
+    assert.equal(prompt.includes("INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM"), effect === "apply");
+    assert.equal(prompt.includes("Element.LevelId can stay invalid"), effect === "apply");
+    assert.equal(Object.keys(snapshot.operations).length, 0);
+  }
 }));

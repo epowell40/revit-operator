@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { codexAssignmentEvidenceContextV2 } from "../src/brains/codex_assignment_evidence.js";
 import {desktopAssignmentFeedbackInputV2} from '../src/desktop_assignment_feedback.js';
+import {assignmentBudgetForPrompt} from '../src/brains/assignment_budget_prompt.js';
+import {assignmentWorkBudgetStatusV2} from '../src/assignments/assignment_work_allowance_v2.js';
+import {DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2} from '../src/assignments/assignment_kernel_v2_progress.js';
 const binding = { session_id: "s", assignment_id: "a", run_id: "r", generation: 1, principal_id: "p", document_fingerprint: "d" };
 function fixture(): any {
   return { spec: { execution_policy: { mode: "local_advisory_v1" } }, current_binding: binding,
@@ -82,4 +85,93 @@ test("schedule guidance separates definition, complete contents and placement ev
   assert.match(hint.guidance,/truncated row sample cannot establish all contents/);
   assert.match(hint.guidance,/does not prove sheet placement/);
   assert.equal(hint.next_inspection,null);
+});
+
+function pacingFixture(count:number,limit=350000) {
+  const s=fixture();
+  Object.assign(s,{outcome:'active',provider_calls:{},pending_input_variable_ids:[],pending_review_ids:[],in_flight_provider_call_ids:[]});
+  Object.assign(s.spec,{source_user_request:'Adjust these views and inspect them.',created_at:'2026-01-01T00:00:00Z',requested_effect:'apply'});
+  Object.assign(s.spec.execution_policy,{max_provider_calls:12,max_operations:256,max_total_tokens:limit,max_wall_clock_ms:620000});
+  Object.assign(s.operations.edit,{opened_at:'2026-01-01T00:00:00Z',settled_at:'2026-01-01T00:00:01Z'});
+  const input=[30919,36483,42571,47189,54109,56897,62149,76982], output=[290,460,426,731,1455,1336,489,191];
+  const cached=[0,24877,30441,36529,41147,48067,50855,56107];
+  for(let i=0;i<count;i++){
+    s.provider_calls['r'+i]={binding,controller_turn_id:'same',state:'completed',success:true,provider:'test',model:'model',
+      admitted_at:'2026-01-01T00:00:00Z',completed_at:'2026-01-01T00:00:0'+(i+1)+'Z',
+      usage:{input_tokens:input[i],output_tokens:output[i],cached_input_tokens:cached[i],total_tokens:input[i]!+output[i]!}};
+  }
+  return s;
+}
+function feedback(s:any){
+  const before=JSON.stringify(s);
+  const status=assignmentWorkBudgetStatusV2(s,DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2,'2026-01-01T00:00:10Z');
+  const full=JSON.stringify(status),expected=assignmentBudgetForPrompt(status);
+  const result=JSON.parse(codexAssignmentEvidenceContextV2(s,'edit',status)),budget=result.host_budget;
+  assert.equal(JSON.stringify(s),before);
+  assert.equal(JSON.stringify(status),full);
+  const ordinary=JSON.parse(codexAssignmentEvidenceContextV2(s,'edit'));
+  assert.deepEqual({...result,host_budget:undefined},{...ordinary,host_budget:undefined});
+  assert.deepEqual({...budget,guidance:expected.guidance},JSON.parse(JSON.stringify(expected)));
+  return {budget,expected};
+}
+
+test('growing inputs cue batching early without changing the host runway, evidence, accounting or later guidance',()=>{
+  const notices=[],flat=[],remaining=[];
+  for(let count=1;count<=8;count++){
+    const {budget,expected}=feedback(pacingFixture(count));
+    remaining.push(budget.resources.total_tokens.remaining);
+    flat.push(budget.token_runway.estimated_calls_remaining);
+    if(budget.guidance!==expected.guidance){
+      notices.push(count);
+      assert.ok(budget.guidance.startsWith(expected.guidance));
+      assert.match(budget.guidance,/Group independent reads.*dependent steps sequential.*required checks.*requested save.*handoff.*inspect fresh pixels/);
+    }
+    if(count===4)assert.match(budget.guidance,/Reserve a focused readback/);
+    if(count===5)assert.match(budget.guidance,/Stop optional checks/);
+    if(count===6)assert.match(budget.guidance,/handoff now/);
+  }
+  assert.deepEqual(notices,[2,3]);
+  assert.deepEqual(flat,[10,7,5,3,2,1,0,0]);
+  assert.deepEqual(remaining,[318791,281848,238851,190931,135367,77134,14496,0]);
+});
+test('no growth cue on ample resources, flat or shrinking input, incomparable receipts or control holds',()=>{
+  const cases=[
+    (s:any)=>{s.spec.execution_policy.max_total_tokens=8000000;},
+    (s:any)=>{delete s.spec.execution_policy;},
+    (s:any)=>{s.provider_calls.r1.controller_turn_id=undefined;},
+    (s:any)=>{s.operations.edit.opened_at=undefined;},
+    (s:any)=>{s.provider_calls.r2.usage.input_tokens=s.provider_calls.r1.usage.input_tokens;},
+    (s:any)=>{s.provider_calls.r1.usage.input_tokens=30000;},
+    (s:any)=>{s.provider_calls.r2.usage.input_tokens=null;},
+    (s:any)=>{s.provider_calls.r2.usage=undefined;},
+    (s:any)=>{s.provider_calls.r2.binding={...binding,generation:2};},
+    (s:any)=>{s.provider_calls.r2.success=false;},
+    (s:any)=>{s.provider_calls.r1.completed_at=s.provider_calls.r0.completed_at;},
+    (s:any)=>{s.provider_calls.r1.completed_at='2027-01-01T00:00:01Z';},
+    (s:any)=>{s.provider_calls.r1.controller_turn_id='other';},
+    (s:any)=>{s.provider_calls.r1.model='other';},
+    (s:any)=>{s.provider_calls.r1.provider='other';},
+    (s:any)=>{s.provider_calls.r1.state='dispatched';},
+    (s:any)=>{s.execution_control={state:'paused'};},
+    (s:any)=>{s.provider_usage_hold={};},
+    (s:any)=>{s.pending_input_variable_ids=['input'];},
+    (s:any)=>{s.pending_review_ids=['review'];},
+    (s:any)=>{s.unresolved_unknown_operation_ids=['prior'];},
+    (s:any)=>{s.in_flight_operation_ids=['prior'];},
+    (s:any)=>{s.in_flight_provider_call_ids=['prior'];},
+    (s:any)=>{s.outcome='blocked';}
+  ];
+  for(const alter of cases){
+    const s=pacingFixture(3);alter(s);
+    const {budget,expected}=feedback(s);
+    assert.equal(budget.guidance,expected.guidance,String(alter));
+  }
+});
+test('the early cue holds off if a sixth growing response can still fit',()=>{
+  const growth=36483-30919;
+  const limit=68152+6*36943+21*growth;
+  const fits=feedback(pacingFixture(2,limit)),tight=feedback(pacingFixture(2,limit-1));
+  assert.equal(fits.budget.guidance,fits.expected.guidance);
+  assert.match(tight.budget.guidance,/Group independent reads/);
+  assert.equal(fits.budget.token_runway.estimated_calls_remaining,tight.budget.token_runway.estimated_calls_remaining);
 });

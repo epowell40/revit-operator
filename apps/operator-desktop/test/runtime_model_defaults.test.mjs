@@ -8,7 +8,7 @@ const server=fs.readFileSync(new URL('../server.js',import.meta.url),'utf8').rep
 function source(text,name){const start=text.indexOf(`function ${name}(`);assert(start>=0,name);return text.slice(start,text.indexOf('\n}\n',start)+2);}
 function page(saved={}) {
  const values=new Map(Object.entries(saved));
- const elements={agentModel:{value:'gpt-5.6-sol',options:[]},agentReasoning:{value:'medium'},inputBadge:{},computerBadge:{},shellBadge:{}};
+ const elements={agentModel:{value:'gpt-6.3-astra',options:[]},agentReasoning:{value:'medium'},inputBadge:{},computerBadge:{},shellBadge:{}};
  const context={elements,state:{},Set,isOptionalProviderModel,normalizeSpeedModel:normalizeAgentModel,
    normalizeReasoningEffort:(v,f)=>['none','low','medium','high','xhigh','max'].includes(v)?v:f,
    readStringSetting:(k,f)=>values.get(k)||f,synchronizeModelReasoning(){},
@@ -17,7 +17,7 @@ function page(saved={}) {
  const apply=vm.runInNewContext(helper+'\n'+source(browser,'applySidecarConfig')+'\napplySidecarConfig',context);
  return {elements,apply,values};
 }
-test('new browser uses configured runtime model instead of overriding it with legacy HTML default',()=>{
+test('new browser uses configured runtime model instead of overriding it with HTML default',()=>{
  const p=page();p.apply({backendConfigStatus:'ready',speedDefaults:{agent_model:'gpt-6.1-terra',agent_reasoning_effort:'high'}});
  assert.equal(p.elements.agentModel.value,'gpt-6.1-terra');assert.equal(p.elements.agentReasoning.value,'high');
  assert.equal(p.values.size,0,'defaults are not an explicit user preference');
@@ -28,7 +28,7 @@ test('runtime defaults preserve explicit browser choices and ignore unavailable 
  p.apply({backendConfigStatus:'ready',speedDefaults:{agent_model:'gpt-6.1-terra',agent_reasoning_effort:'high'}});
  assert.equal(p.elements.agentModel.value,'gpt-6.1-sol');assert.equal(p.elements.agentReasoning.value,'low');
  for(const config of [{backendConfigStatus:'unavailable',speedDefaults:{agent_model:'gpt-6.1-terra'}},{backendConfigStatus:'ready',speedDefaults:{agent_model:'unknown'}}]){
-  const fresh=page();fresh.apply(config);assert.equal(fresh.elements.agentModel.value,'gpt-5.6-sol');
+  const fresh=page();fresh.apply(config);assert.equal(fresh.elements.agentModel.value,'gpt-6.3-astra');
  }
 });
 test('config producer exposes runtime defaults through existing config contract',()=>{

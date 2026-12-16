@@ -88,7 +88,7 @@ namespace RevitBridge.Common
                     "System.Threading.Tasks.Extensions, Version=4.2.0.1, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51"),
                 ["System.ValueTuple.dll"] = new ApprovedHostRuntimeDependency(
                     @"C:\Windows\Microsoft.Net\assembly\GAC_MSIL\System.ValueTuple\v4.0_4.0.0.0__cc7b13ffcd2ddd51\System.ValueTuple.dll",
-                    "sha256:62216986c754ad8f0ee68412c42cfc3fc6e025bd908ae1fef1a3a8d528b1495a",
+                    "sha256:746f0916e33ad75cad0db8fd57c0feda410168e9a96da36b9ff134057890902a",
                     "System.ValueTuple, Version=4.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51")
             };
 

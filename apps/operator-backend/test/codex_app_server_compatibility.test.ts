@@ -396,6 +396,44 @@ test("Codex app-server launch uses the configured binary, strict config, and an 
   assert.match(source, /handleServerRequest/);
 });
 
+test("version pipe errors settle once and never poison the next startup", async () => {
+  for (const first of ["stdout","stderr","child"] as const) {
+    const key = "codex-fixture-" + first;
+    let attempts = 0;
+    let killed = 0;
+    const spawnProcess = (() => {
+      const proc = Object.assign(new EventEmitter(), {
+        stdout: new PassThrough(), stderr: new PassThrough(), kill: () => { killed++; return true; }
+      });
+      attempts++;
+      queueMicrotask(() => {
+        if (attempts === 1) {
+          const error = new Error(first + " disconnected");
+          (first === "child" ? proc : proc[first]).emit("error", error);
+          proc.emit("error", new Error("late startup error"));
+          proc.stdout.emit("error", new Error("late read"));
+          proc.stderr.emit("error", new Error("late diagnostic"));
+          proc.emit("exit", 0, null);
+        } else {
+          proc.stdout.write("codex-cli 0.157.0\n");
+          proc.emit("exit", 0, null);
+        }
+      });
+      return proc;
+    }) as unknown as typeof import("node:child_process").spawn;
+    const run = () => probeCodexVersion(key, "/fixture", {}, { spawnProcess, maxAttempts: 1 });
+    __testOnlyResetCodexVersionProbeCache();
+    try {
+      await assert.rejects(run(), {message:first + " disconnected"});
+      assert.equal(killed, first === "child" ? 0 : 1);
+      assert.equal(await run(), "codex-cli 0.157.0");
+      assert.equal(attempts, 2);
+    } finally {
+      __testOnlyResetCodexVersionProbeCache();
+    }
+  }
+});
+
 test("Codex version probing retries a timed-out cold start and caches the successful result", async () => {
   __testOnlyResetCodexVersionProbeCache();
   let spawnCount = 0;

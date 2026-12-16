@@ -417,6 +417,24 @@ function uniqueHistoricalPixels(history: any[], fresh: any[]): { input: any[]; o
   return { input, omitted };
 }
 
+// Recognize ordinary page reads only. This selects historical pixels in
+// the same authenticated turn chain. A page key never verifies their content.
+function attachmentPages(call:any,item:any,count:number):string[]|null{
+  const first=item.output[0];
+  if(first?.type!=="input_text"||typeof first.text!=="string"||first.text.length>32768 ||
+     typeof call?.arguments!=="string"||call.arguments.length>8192||count>3)return null;
+  try{
+    const ask=JSON.parse(call.arguments),read=JSON.parse(first.text);
+    const id=ask.attachment_id,pages=read.pages_returned;
+    if(typeof id!=="string"||!id.trim()||id.length>512||id!==read.attachment_id||
+        typeof read.sha256!=="string"||!/^[a-f0-9]{64}$/.test(read.sha256)||
+        !Number.isSafeInteger(read.page_count)||!Array.isArray(pages)||pages.length!==count||
+        !Array.isArray(ask.pages)||ask.pages.length!==count||new Set(pages).size!==count||
+        pages.some((p:any,i:number)=>!Number.isSafeInteger(p)||p<1||p>read.page_count||p!==ask.pages[i]))return null;
+    return pages.map(p=>JSON.stringify([id,read.sha256,p]));
+  }catch{return null;}
+}
+
 /** Bound distinct historical drawing observations, not just identical pixels.
  * The latest source group and model group stay literal (including every image
  * in a paired review). All fresh results stay literal. Call/output identities,
@@ -448,6 +466,35 @@ function boundedHistoricalVisuals(history: any[], fresh: any[], computer: boolea
   const latest = new Map(groups.map(group => [group.kind, group.index]));
   const retired = new Map(groups.filter(group => !group.fresh && latest.get(group.kind) !== group.index)
     .map(group => [group.index, group]));
+  // A plan, legend and scope matrix often span several reads. Keep
+  // complementary reference pages together, never older model images.
+  // Retain entire groups only. Fresh images and the latest pair keep
+  // their existing precedence. Preserve space for the next tool batch.
+  const references=groups.filter(g=>g.kind==='reference');
+  if(references.length>1){
+    const keys=new Set<string>();
+    let slots=6, extra=0;
+    const limit=Math.min(4_000_000,WINDOW_BYTES-17_000_000-
+      Buffer.byteLength(JSON.stringify([...history,...fresh]),'utf8'));
+    for(let i=references.length-1;i>=0&&slots>0;i--){
+      const group=references[i]!;
+      const count=group.item.output.filter((x:any)=>x?.type==='input_image').length;
+      const pages=attachmentPages(calls.get(group.item.call_id),group.item,count);
+      if(!pages)break;
+      if(!retired.has(group.index)){
+        slots-=count;
+        pages.forEach(k=>keys.add(k));
+        continue;
+      }
+      if(count>slots||pages.some(k=>keys.has(k)))continue;
+      const bytes=Buffer.byteLength(JSON.stringify(group.item),'utf8');
+      if(extra+bytes>limit)continue;
+      retired.delete(group.index);
+      extra+=bytes;
+      slots-=count;
+      pages.forEach(k=>keys.add(k));
+    }
+  }
   let omitted = 0;
   const input = history.map((item, index) => !retired.has(index) ? item : { ...item,
     output: item.output.map((part: any) => {
@@ -455,8 +502,8 @@ function boundedHistoricalVisuals(history: any[], fresh: any[], computer: boolea
       omitted++;
       return { type: 'input_text', text: 'Superseded historical drawing image omitted from live input. Image-part SHA256: '
         + contextItemHash(part) + '. Original pixels, tool call and source/native metadata remain in retained evidence. '
-        + 'The latest reference and model observation groups remain literal in this input. Re-read the source attachment '
-        + 'or retrieve the corresponding model view if this older region is needed. This digest is not visual proof, '
+        + 'Check the literal reference pages already present before requesting another image. Retrieve only a missing '
+        + 'region or a genuinely different scale if needed. This digest is not visual proof, '
         + 'freshness, absence, verification or permission to execute.' };
     }) });
   return { input, omitted };

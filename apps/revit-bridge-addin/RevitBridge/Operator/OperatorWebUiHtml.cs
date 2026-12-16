@@ -699,7 +699,9 @@ namespace RevitBridge.Operator
               <div class=""policy"">
                 <span>Agent:</span>
                 <select id=""agentModel"" title=""One model for the complete Operator turn, including planning, tool use, execution, and verification."">
-                  <option value=""gpt-5.6-sol"" selected>GPT-5.6 Sol</option>
+                  <option value=""gpt-6.3-astra"" selected>GPT-6.3 Astra</option>
+                  <option value=""gpt-6.2-sol"">GPT-6.2 Sol (API)</option>
+                  <option value=""gpt-5.6-sol"">GPT-5.6 Sol</option>
                   <option value=""gpt-6.1-sol"">GPT-6.1 Sol (API)</option>
                   <option value=""gpt-6-astra"">GPT-6 Astra</option>
                   <option value=""gpt-5.6-terra"">GPT-5.6 Terra</option>
@@ -1113,14 +1115,14 @@ namespace RevitBridge.Operator
 
       function normalizeAgentModel(value, fallback) {
         const v = (value || '').toString().trim();
-        if (v === 'gpt-6.1-sol' || v === 'gpt-5.6-sol' || v === 'gpt-5.6-terra' || v === 'gpt-5.6-luna' || v === 'gpt-6-astra') return v;
+        if (v === 'gpt-6.3-astra' || v === 'gpt-6.2-sol' || v === 'gpt-6.1-sol' || v === 'gpt-5.6-sol' || v === 'gpt-5.6-terra' || v === 'gpt-5.6-luna' || v === 'gpt-6-astra') return v;
         return fallback;
       }
 
       function getSpeedSettings() {
         const speedMode = true; // Optimized execution is the normal user experience.
         const contextDiet = true;
-        const agentModel = normalizeAgentModel(agentModelEl ? agentModelEl.value : '', 'gpt-5.6-sol');
+        const agentModel = normalizeAgentModel(agentModelEl ? agentModelEl.value : '', 'gpt-6.3-astra');
         const agentEffort = normalizeReasoningValue(reasoningSel ? reasoningSel.value : 'medium');
         return {
           agent_model: agentModel,
@@ -2539,9 +2541,9 @@ namespace RevitBridge.Operator
         post('reasoning.set', { effort: normalizeReasoningValue(reasoningSel.value) });
       }
       if (agentModelEl) {
-        try { agentModelEl.value = normalizeAgentModel(readStringPref('op.agentModel', 'gpt-5.6-sol'), 'gpt-5.6-sol'); } catch {}
+        try { agentModelEl.value = normalizeAgentModel(readStringPref('op.agentModel', 'gpt-6.3-astra'), 'gpt-6.3-astra'); } catch {}
         agentModelEl.addEventListener('change', () => {
-          agentModelEl.value = normalizeAgentModel(agentModelEl.value, 'gpt-5.6-sol');
+          agentModelEl.value = normalizeAgentModel(agentModelEl.value, 'gpt-6.3-astra');
           writeStringPref('op.agentModel', agentModelEl.value);
         });
       }

@@ -1,3 +1,4 @@
+import { schedulePages } from "../src/equipment/pdf_schedule.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -54,4 +55,13 @@ test("uploaded nonembedded-font PDF carries visible wording into the model pixel
     if (before === undefined) delete process.env.OPERATOR_WORKSPACE_ROOT; else process.env.OPERATOR_WORKSPACE_ROOT = before;
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("selected utility schedule text uses top-left coordinates and explicit page numbers", async () => {
+  const bytes = () => new Uint8Array(standardFontPdf("Helvetica"));
+  const pages = await schedulePages(bytes(), [1, 1]);
+  assert.equal(pages.size, 1);
+  assert.deepEqual(pages.get(1)?.[0].slice(0, 3), ["HVAC L2 - Team Review", 10, 60]);
+  await assert.rejects(schedulePages(bytes(), [0]), /Select/);
+  await assert.rejects(schedulePages(bytes(), [2]), /outside document/);
 });

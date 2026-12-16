@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {providerContinuationInput,providerCompletedToolOutputs,COMPACTED_VISUAL_CONTINUATION} from './provider_continuation.mjs';
+import {requireFinishedProviderTurn,providerFinalText,providerContinuationInput,providerCompletedToolOutputs,COMPACTED_VISUAL_CONTINUATION} from './provider_continuation.mjs';
+test("reject the entire incomplete response before acting even when its first action looks complete",()=>{
+ const good={type:"function_call",status:"completed",call_id:"a"};
+ for(const status of ["failed","cancelled","incomplete","in_progress"]){
+  assert.throws(()=>requireFinishedProviderTurn({status,output:[good]}),/unfinished/);
+  for(const type of ["function_call","computer_call","message"])
+    assert.throws(()=>requireFinishedProviderTurn({status:"completed",output:[good,{status,type}]}),/incomplete/);
+ }
+ for (const problem of [{error:{code:"failed"}},{incomplete_details:{reason:"max_output_tokens"}}])
+   assert.throws(()=>requireFinishedProviderTurn({status:"completed",output:[good],...problem}),/unfinished/);
+ requireFinishedProviderTurn({status:"completed",output:[good]});
+});
+test("an assistant phase is preserved for history and only final text can be returned as a result",()=>{
+ const message=(phase,text)=>({type:"message",role:"assistant",phase,content:[{type:"output_text",text}]});
+ const progress=message("commentary","Still checking");
+ const result=message("final_answer","Verified 12");
+ const raw={output_text:"Still checkingVerified 12",output:[progress,result]};
+ assert.equal(providerFinalText(raw),"Verified 12");
+ assert.equal(raw.output[0].phase,"commentary");
+ assert.throws(()=>providerFinalText({output:[progress],output_text:"Still checking"}),/unconfirmed/);
+ assert.throws(()=>providerFinalText({output:[],output_text:" "}),/unconfirmed/);
+ assert.equal(providerFinalText({output_text:"Legacy answer"}),"Legacy answer");
+});
 const binding={assignment_id:'a',session_id:'s',run_id:'r',generation:1};
 const profile={model:'gpt-6.1-terra',reasoning_effort:'medium'};
 const saved={status:'ready',binding,previous_response_id:'response',input:[{type:'function_call_output',call_id:'last',output:'saved partial'}],...profile};

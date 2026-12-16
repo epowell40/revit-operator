@@ -1,3 +1,10 @@
+import {DESIGN_SURVEY_TOOL} from '../design/survey.js';
+import {iesStudyGuidance} from './lighting_upload.js';
+import {DESIGN_STUDY_TOOL,designScope,designStudyGuidance} from '../design/study.js';
+import {powerScope} from '../equipment/power_scope.js';
+import {POWER_SURVEY_TOOL} from '../equipment/power_survey.js';
+import {powerStudyGuidance} from '../equipment/analyze_power.js';
+import {powerPlanGuidance,registeredPowerPlan,resolvePowerBatch} from './power_batches.js';
 import {createHash} from 'node:crypto';
 import {NEW_DOCUMENT_HANDOFF_TOOL} from './new_document_handoff_tool.js';
 import {requestsNewProject} from '../domain/assignment-kernel/new_document_handoff.js';
@@ -20,10 +27,12 @@ import {OPERATOR_BACKEND_CONTRACT_VERSION} from '../contracts.js';
 import {REVIT_ARTIFACT_DELIVERY_GUIDANCE} from '../brains/revit_artifact_delivery_guidance.js';
 import {boundDesktopNativeOutput,boundDesktopNativeToolContract} from './desktop_native_output.js';
 import {desktopDraftingLocationOutput} from './desktop_drafting_location_output.js';
-import {DESKTOP_EXECUTION_EFFICIENCY_GUIDANCE,desktopNativeInitialContext} from './desktop_execution_guidance.js';
+import {observationHints,shapeContextRelevant} from './observation_hints.js';
+import {DESKTOP_EXECUTION_EFFICIENCY_GUIDANCE,DESKTOP_READ_GUIDANCE,desktopNativeInitialContext} from './desktop_execution_guidance.js';
 import {nativeInteractiveInputOwnership,withNativeInteractiveInvocation,afterNativeInteractiveReadback} from './native_interactive_input.js';
 import {buildAssignmentKernelPublicationV2} from './assignment_kernel_v2_publication.js';
 import {externalDesktopProvider} from '../external_desktop_models.js';
+import {getWebResearchPolicyFromEnv} from '../web_research/policy.js';
 
 const PREFIX='native__';
 type Tool = {name:string;description:string;inputSchema:Record<string,unknown>;deferLoading?:boolean};
@@ -91,7 +100,7 @@ function resolve(binding:AssignmentKernelBindingInputV2,responseId?:string) {
   return resolved;
 }
 
-export function desktopNativeModelTools(tools:Tool[]) {
+export function desktopNativeModelTools(tools:Tool[],request="",hasIes=false,inspecting=false) {
   // The general read/write executor is a primary drafting capability. Keep its
   // current host schema and SDK instructions in Responses.tools, outside the
   // compacted conversation. Only expose it when present in this same catalog;
@@ -102,14 +111,31 @@ export function desktopNativeModelTools(tools:Tool[]) {
   // alias of the owner's existing evidence reader, in every execution turn.
   // Without the direct executor preserve the existing eager interface.
   const supplemental=new Set(['operator_evaluate_assignment_criteria','operator_retrieve_evidence']);
-  const result=tools.filter(tool=>(tool.deferLoading!==true||tool.name==='operator_run_dynamic_revit_program'||directExecutor&&['operator_manage_work_plan','revit_search_tools','revit_call_tool'].includes(tool.name))
+  const survey=directExecutor && !!powerScope(request);
+  const design=directExecutor && !!designScope(request);
+  const study=directExecutor && hasIes && tools.filter(tool=>tool.name===DESIGN_STUDY_TOOL.name).length===1;
+  // Hide apply bookkeeping on canonical reads only. Leave the original
+  // host catalog, deferred contracts and all dispatch guards intact.
+  const shapes=directExecutor && shapeContextRelevant(request);
+  const result=tools.filter(tool=>!(inspecting&&tool.name==='operator_manage_work_plan')
+    &&(tool.deferLoading!==true||shapes&&tool.name===DESIGN_SURVEY_TOOL.name||study&&tool.name===DESIGN_STUDY_TOOL.name||survey&&tool.name===POWER_SURVEY_TOOL.name||design&&(tool.name===DESIGN_STUDY_TOOL.name||tool.name===DESIGN_SURVEY_TOOL.name)||tool.name==='operator_run_dynamic_revit_program'||directExecutor&&['operator_manage_work_plan','revit_search_tools','revit_call_tool'].includes(tool.name))
     &&!(directExecutor&&supplemental.has(tool.name))).map(tool=>({type:'function',name:PREFIX+tool.name,
     description:tool.description,parameters:tool.inputSchema,strict:false}));
   result.push({type:'function',name:PREFIX+'invoke',strict:false,
     description:'Call an existing deferred Revit Operator MCP tool by its documented name and exact arguments. Use native__describe_tool to read its current request schema and instructions first; native HTTP tool search does not describe MCP executors. The backend validates the current catalog, assignment, arguments and native authority. This is a direct tool call in your current context, not a helper agent.',
     parameters:{type:'object',properties:{tool:{type:'string'},arguments:{type:'object'}},required:['tool','arguments'],additionalProperties:false}});
+  // Native route search does not index deferred MCP-only helpers. Name the
+  // available helpers without embedding schemas or promoting new actions.
+  const policy=getWebResearchPolicyFromEnv();
+  const web=policy.mode==='unrestricted'||(policy.mode==='whitelist'&&policy.allowlistDomains.length>0);
+  const deferred=['operator_survey_design','operator_design_study','operator_survey_power','operator_analyze_power',
+    'read_excel','read_word','read_pdf_text',...(web?['web_fetch_evidence']:[])]
+    .filter(name=>!result.some(tool=>tool.name===PREFIX+name)&&tools.filter(tool=>tool.name===name).length===1);
+  const hints=deferred.length?' Current deferred MCP helpers include '+deferred.join(', ')+'.':'';
+  const evidence=deferred.includes('web_fetch_evidence')
+    ?' For a known public URL, web_fetch_evidence can retain a source under host policy. Cite only checked content. Never send project data.':'';
   result.push({type:'function',name:PREFIX+'describe_tool',strict:false,
-    description:'Read the exact current description and input schema of one exposed MCP tool by its unprefixed name, including operator_run_dynamic_revit_program for custom C# reads or writes. This is documentation only: it runs no program, grants no authority and proves no model facts. Use the returned contract with native__invoke. Oversized documentation is retained for bounded evidence retrieval.',
+    description:'Read the exact current description and input schema of one exposed MCP tool by its unprefixed name. This documentation lookup runs no program, grants no authority and proves no model facts. Use the returned contract with native__invoke. Oversized documentation is retained for bounded evidence retrieval.'+hints+evidence,
     parameters:{type:'object',properties:{tool:{type:'string',minLength:1,maxLength:256}},required:['tool'],additionalProperties:false}});
   return result;
 }
@@ -149,20 +175,36 @@ export async function desktopNativeCatalog(binding:AssignmentKernelBindingInputV
   const runtime=getWorkspaceMcpRuntime(workspaceMcpRuntimes,getWorkspaceRoot());
   const catalog=await runtime.getDynamicToolNamespace();
   const current=resolve(binding); // Catalog startup may have overlapped Pause or generation change.
-  return {schema:'operator.desktop-native-tools.v1',execution_mode:current.snapshot.spec.execution_policy?.mode??null,
-    tools:[...desktopNativeModelTools(catalog.tools),...(requestsNewProject(current.snapshot.spec)?[NEW_DOCUMENT_HANDOFF_TOOL]:[])],
+  const requested_effect=current.snapshot.spec.requested_effect;
+  const ies=catalog.tools.filter((tool:Tool)=>tool.name===DESIGN_STUDY_TOOL.name).length===1
+    ? iesStudyGuidance(current,"desktop") : "";
+  return {schema:'operator.desktop-native-tools.v1',execution_mode:current.snapshot.spec.execution_policy?.mode??null,requested_effect,
+    tools:[...desktopNativeModelTools(catalog.tools,current.snapshot.spec.source_user_request,!!ies,requested_effect==='read'),...(requestsNewProject(current.snapshot.spec)?[NEW_DOCUMENT_HANDOFF_TOOL]:[])],
     guidance:[
       'You are the sole execution agent. Use native__ tools for native work and tracked SaveAs/file inspection, UI tools for interaction and independent review_current_work for appearance. Keep the whole request here; no execution-agent handoffs.',
+      ...(requested_effect==='read'?[]:[
       'Preserve the existing startup view and framing on edits to an existing model. Review the requested changes and proceed to the authorized save once those checks are satisfied. A separate copy alone calls for no opening-view inspection or configuration. For newly drafted deliverables or an explicit opening-view request, use supported native view settings when needed to provide useful framing while preserving the requested visible scope. StartingViewSettings chooses the opening view. SaveAs PreviewViewId controls the thumbnail. Use native view state to check framing that needs to persist after reopen.',
+      ]),
       desktopNativeInitialContext(current.snapshot),
+      ...powerPlanGuidance(current),
+      ...observationHints(current.snapshot.spec.source_user_request,requested_effect),
+      ...[ies,powerStudyGuidance(current.snapshot.spec.source_user_request,true),
+          designStudyGuidance(current.snapshot.spec.source_user_request,true)].filter(Boolean),
       ...(current.snapshot.spec.document_parent_binding?['The requested new project has already been created and the host has continued this chat in it. Do not create another project. Continue the remaining original work, using fresh native IDs from this document.']
-        :requestsNewProject(current.snapshot.spec)?['Create the requested new project through the Revit UI, then immediately call native__continue_in_new_revit_model alone before native inspection or geometry in it. Do not attempt to edit the original model for a new-project request.']:[]),
+        :requestsNewProject(current.snapshot.spec)?['Create the requested new project through the Revit UI, then immediately call native__continue_in_new_revit_model alone before native inspection or geometry in it. Do not attempt to edit the original model for a new-project request. Confirm the selected template and version before creation. Stop on ambiguous or archival templates, cancellation, or uncertain creation. Never repeat an uncertain creation. Handoff identifies the new document only and cannot verify its template.']:[]),
       'The native compiler does not reference Newtonsoft.Json or System.Text.Json. For custom readbacks, return focused text using ordinary strings or string.Join. If a tool contract requires structured JSON, return only the needed fields and encode values safely with the available framework types.',
-      'native__operator_run_dynamic_revit_program is directly available when exposed in the current catalog, with its exact request schema and C# SDK instructions in your tool definition. Use it for useful authorized custom reads or construction/correction batches; no separate code request or documentation lookup is needed. Keep actions bounded, preserve successful work and independently read actual results. A fixed-tool answer is not proof code ran. native__describe_tool and native__invoke remain available for other deferred tools, including operator_evaluate_assignment_criteria. The frequently used native__operator_manage_work_plan is directly available when exposed; reuse its supplied schema without a lookup. Retrieve evidence with the owner reader; the MCP operator_retrieve_evidence alias is also available on demand. Deferral changes no work-plan or completion requirement. Retained itemRange filters/order preserve original indices/source/partial flags, not native completeness. Defer unsupported requested design with specific missing inputs; continue independent work. Written questions alone are a deliverable, not unfinished design.',
-      'Use review_current_work with exact code_evidence_ids to assess executed C# against the user request. For a scoped edit delivered as a separate RVT, complete native readback. Finish the tracked save and independent file inspection before the final review. Include pre-save code evidence IDs with fresh post-save visuals in that one review when both are needed. Honor explicit review-before-save requests and check visual questions earlier if they affect a correction. For code-only review use review_mode:code_execution without screenshots. Code review assesses historical execution. Keep independent result reads, report unreviewed scope and preserve unknown-effect controls.',
-      DESKTOP_EXECUTION_EFFICIENCY_GUIDANCE,
-      'Finish edits, verification and save/file inspection before final review unless requested otherwise. After confirmed later edits to an authorized non-workshared result, SaveAs supports the same path with overwrite=true: reconcile receipts, preserve source, inspect the updated file. For strict assignments, retain requested written findings through report_work_for_review with empty claim arrays before final inspection. For advisory assignments, report_work_for_review is the final unverified handoff after inspection or a genuine stop; written_findings supplies its user-facing body, not an interim checkpoint.',
-      REVIT_ARTIFACT_DELIVERY_GUIDANCE
+      ...(requested_effect==='read'?[
+        'Use native__operator_run_dynamic_revit_program for a bounded custom read when its schema is exposed. Use native__describe_tool and native__invoke for deferred tools. A fixed-tool answer cannot prove code execution. Retain original source, indices and partial flags when retrieving evidence. Verify completeness against the requested scope.',
+        'Use review_current_work with exact code_evidence_ids to assess executed C#. For code-only review use review_mode:code_execution without screenshots. Review does not replace independent result checks. Report unreviewed scope and preserve unknown-effect controls.',
+        DESKTOP_READ_GUIDANCE,
+        'For strict tasks retain requested written findings through report_work_for_review with empty claim arrays before final inspection. For advisory tasks use report_work_for_review as the final unverified handoff after inspection or a genuine stop. Use written_findings for the user-facing result.'
+      ]:[
+        'native__operator_run_dynamic_revit_program is directly available when exposed in the current catalog, with its exact request schema and C# SDK instructions in your tool definition. Use it for useful authorized custom reads or construction/correction batches; no separate code request or documentation lookup is needed. Keep actions bounded, preserve successful work and independently read actual results. A fixed-tool answer is not proof code ran. native__describe_tool and native__invoke remain available for other deferred tools, including operator_evaluate_assignment_criteria. The frequently used native__operator_manage_work_plan is directly available when exposed; reuse its supplied schema without a lookup. Retrieve evidence with the owner reader; the MCP operator_retrieve_evidence alias is also available on demand. Deferral changes no work-plan or completion requirement. Retained itemRange filters/order preserve original indices/source/partial flags, not native completeness. Defer unsupported requested design with specific missing inputs; continue independent work. Written questions alone are a deliverable, not unfinished design.',
+        'Use review_current_work with exact code_evidence_ids to assess executed C# against the user request. For a scoped edit delivered as a separate RVT, complete native readback. Finish the tracked save and independent file inspection before the final review. Include pre-save code evidence IDs with fresh post-save visuals in that one review when both are needed. Honor explicit review-before-save requests and check visual questions earlier if they affect a correction. For code-only review use review_mode:code_execution without screenshots. Code review assesses historical execution. Keep independent result reads, report unreviewed scope and preserve unknown-effect controls.',
+        DESKTOP_EXECUTION_EFFICIENCY_GUIDANCE,
+        'Finish edits, verification and save/file inspection before final review unless requested otherwise. After confirmed later edits to an authorized non-workshared result, SaveAs supports the same path with overwrite=true: reconcile receipts, preserve source, inspect the updated file. For strict assignments, retain requested written findings through report_work_for_review with empty claim arrays before final inspection. For advisory assignments, report_work_for_review is the final unverified handoff after inspection or a genuine stop; written_findings supplies its user-facing body, not an interim checkpoint.',
+        REVIT_ARTIFACT_DELIVERY_GUIDANCE
+      ])
     ].join('\n')};
 }
 
@@ -345,8 +387,9 @@ async function executeDesktopNativeCallSettled(binding:AssignmentKernelBindingIn
         bindTeammateLoopOwnerTurn(owner,turnId);
         runtime.bindAssignmentKernelV2TurnStop(turnId,reason=>{stopReason=reason;});
         courier=beginRevitCourierTurnContext({session_id:binding.session_id,message_id:messageId,ttl_ms:600_000,...target});
+        const resolvedArgs=resolvePowerBatch(selected.tool,selected.arguments,()=>registeredPowerPlan(current));
         const result=await handleCodexDynamicToolCall(runtime,{id:callId,method:'item/tool/call',
-          params:{namespace:'revit_operator',tool:selected.tool,arguments:selected.arguments,turnId}});
+          params:{namespace:'revit_operator',tool:selected.tool,arguments:resolvedArgs,turnId}});
         runtime.flushAssignmentKernelV2TurnStop(turnId);
         const outputScope={
           session_id:binding.session_id,assignment_id:binding.assignment_id,run_id:binding.run_id,generation:binding.generation
@@ -355,7 +398,8 @@ async function executeDesktopNativeCallSettled(binding:AssignmentKernelBindingIn
           arguments:selected.arguments,snapshot:getAssignmentKernelSnapshotV2(binding.assignment_id),
           beforeVersion:current.snapshot.assignment_version,scope:outputScope,callId});
         return {schema:'operator.desktop-native-result.v1',result:boundDesktopNativeOutput(presentation??result as any,
-          outputScope,callId),stop_reason:stopReason};
+          outputScope,callId,!stopReason && !presentation && selected.tool===DESIGN_STUDY_TOOL.name
+            ? 'operator_design_study' : undefined),stop_reason:stopReason};
       }finally{
         endRevitCourierTurnContext(courier);
         runtime.clearAssignmentKernelV2TurnStop(turnId);

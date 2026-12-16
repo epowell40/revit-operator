@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveAgentModelSettings, resolveSpeedSettings, selectSpeedRoute } from "../src/speed_config.js";
+import { agentServiceTier, alignmentReasoningEffort, resolveAgentModelSettings, resolveSpeedSettings, selectSpeedRoute } from "../src/speed_config.js";
 import type { ChatRequest } from "../src/contracts.js";
 
 function req(user_text: string): ChatRequest {
@@ -43,11 +43,11 @@ test("request settings override deployment defaults for benchmark reproducibilit
   }
 });
 
-test("unified agent defaults are Sol medium and unsafe ids fail closed", () => {
-  assert.deepEqual(resolveAgentModelSettings({}), { model: "gpt-5.6-sol", reasoning_effort: "medium" });
+test("unified agent defaults are Astra medium and unsafe ids fail closed", () => {
+  assert.deepEqual(resolveAgentModelSettings({}), { model: "gpt-6.3-astra", reasoning_effort: "medium" });
   assert.deepEqual(resolveAgentModelSettings({ ui: { speed_settings: {
     agent_model: "../../unsafe model", agent_reasoning_effort: "impossible"
-  } } }), { model: "gpt-5.6-sol", reasoning_effort: "medium" });
+  } } }), { model: "gpt-6.3-astra", reasoning_effort: "medium" });
 });
 
 test("provider defaults survive unrelated Codex defaults and retain explicit agent overrides", () => {
@@ -83,4 +83,27 @@ test("GPT-6.1 and GPT-6.2 Sol preserve the requested settings and reject no reas
   assert.equal(resolveAgentModelSettings({ ui: { speed_settings: {
     agent_model: "gpt-5.6-sol", agent_reasoning_effort: "none"
   } } }).reasoning_effort, "none");
+});
+
+test("Astra uses fixed effort and defaults to standard project pricing without forcing the paid legacy tier",()=>{
+  const prev=process.env.OPERATOR_OPENAI_SERVICE_TIER;
+  try{
+    delete process.env.OPERATOR_OPENAI_SERVICE_TIER;
+    for(const model of ["gpt-6.3-astra","gpt-6.3-astra-2026-12-11"]){
+      assert.equal(agentServiceTier(model),null);
+      for(const tier of ["fast","priority"])assert.equal(agentServiceTier(model,tier),tier);
+      assert.throws(()=>agentServiceTier(model,"ultrafast"),/Ultrafast/);
+      assert.equal(alignmentReasoningEffort(model,null),"low");
+      assert.throws(()=>alignmentReasoningEffort(model,"none"),/requires reasoning/);
+      for(const effort of ["low","medium","high","xhigh","max"]){
+        assert.equal(alignmentReasoningEffort(model,effort),effort);
+        assert.deepEqual(resolveAgentModelSettings({ui:{speed_settings:{agent_model:model,agent_reasoning_effort:effort}}}),{model,reasoning_effort:effort});
+      }
+    }
+    assert.equal(alignmentReasoningEffort("gpt-5.6-sol",undefined),"none");
+    assert.equal(agentServiceTier("gpt-5.6-sol"),"priority");
+  }finally{
+    if(prev===undefined)delete process.env.OPERATOR_OPENAI_SERVICE_TIER;
+    else process.env.OPERATOR_OPENAI_SERVICE_TIER=prev;
+  }
 });

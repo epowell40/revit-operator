@@ -1,6 +1,9 @@
 import fs from "node:fs";
+import type { ResponseCreateParamsNonStreaming as AlignmentRequest } from "openai/resources/responses/responses";
 import path from "node:path";
 import { createOpenAiClient, resolveOpenAiApiKey } from "../openai_client.js";
+import { finalResponseText } from "../openai_response_text.js";
+import { agentServiceTier, alignmentReasoningEffort } from "../speed_config.js";
 import { ensureWorkspaceLayout, resolveExistingFileUnderWorkspace } from "../workspace.js";
 import {
   alignRasterCropDeterministically,
@@ -267,34 +270,8 @@ function parseResult(raw: string): ViewAlignmentResult {
   }
 }
 
-function extractResponseText(response: any): string {
-  const direct = typeof response?.output_text === "string" ? response.output_text : "";
-  if (direct.trim()) return direct;
-
-  const parts: string[] = [];
-  const outputItems = Array.isArray(response?.output) ? response.output : [];
-  for (const item of outputItems) {
-    if (!item || item.type !== "message" || !Array.isArray(item.content)) continue;
-    for (const contentItem of item.content) {
-      if (!contentItem || contentItem.type !== "output_text" || typeof contentItem.text !== "string") continue;
-      if (contentItem.text) parts.push(contentItem.text);
-    }
-  }
-  if (parts.length > 0) return parts.join("");
-
-  if (response?.output_parsed != null) {
-    try {
-      return JSON.stringify(response.output_parsed);
-    } catch {
-      // ignore
-    }
-  }
-
-  return "";
-}
-
 export function __testOnlyExtractViewAlignmentResponseText(response: unknown): string {
-  return extractResponseText(response);
+  return finalResponseText(response);
 }
 
 function dataUrlInlinePart(
@@ -840,8 +817,8 @@ export async function alignRedlineToView(args: {
       ? args.openai_fallback_reason.trim()
       : geminiAttempt.failure_reason ||
         "Gemini alignment was unavailable or failed.";
-  const reasoningEffort = (args.reasoning_effort ?? process.env.OPERATOR_REDLINE_ALIGNMENT_REASONING_EFFORT ?? "none").trim().toLowerCase();
-  const serviceTier = (process.env.OPERATOR_OPENAI_SERVICE_TIER ?? "priority").trim().toLowerCase();
+  const reasoningEffort = alignmentReasoningEffort(model,args.reasoning_effort ?? process.env.OPERATOR_REDLINE_ALIGNMENT_REASONING_EFFORT);
+  const serviceTier = agentServiceTier(model);
   const maxOutputTokens = Math.max(3000, Number.parseInt(String(args.max_output_tokens ?? "5000"), 10) || 5000);
 
   const input = [
@@ -862,17 +839,10 @@ export async function alignRedlineToView(args: {
   try {
     const response = await client.responses.create({
       model,
-      reasoning: {
-        effort: (
-          reasoningEffort === "none" ||
-          reasoningEffort === "low" ||
-          reasoningEffort === "high" ||
-          reasoningEffort === "xhigh"
-            ? reasoningEffort
-            : "medium"
-        ) as any
-      },
-      ...(serviceTier === "priority" || serviceTier === "flex" ? { service_tier: serviceTier } : {}),
+      // The pinned SDK predates max and the fast alias. Both options were
+      // checked against the selected model above. Preserve the wire values.
+      reasoning: { effort: reasoningEffort } as AlignmentRequest["reasoning"],
+      ...(serviceTier ? { service_tier: serviceTier as AlignmentRequest["service_tier"] } : {}),
       max_output_tokens: maxOutputTokens,
       input: input as any,
       text: {
@@ -886,7 +856,7 @@ export async function alignRedlineToView(args: {
     });
 
     const providerAlignment: ViewAlignmentResult = {
-      ...parseResult(extractResponseText(response)),
+      ...parseResult(finalResponseText(response)),
       provider: "openai",
       model,
       attempted_models: attemptedModels,

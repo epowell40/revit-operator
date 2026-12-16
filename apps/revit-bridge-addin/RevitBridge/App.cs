@@ -240,14 +240,36 @@ namespace RevitBridge
 
         private static void OnDocumentCreated(object sender, DocumentCreatedEventArgs args)
         {
-            OperatorNativeDocumentSessionAuthority.RegisterCreatedDocument(args.Document);
+            // Revit raises the completion event on cancellation and failure too.
+            // Never read Document or stamp a new session for those outcomes.
+            try
+            {
+                if (args.Status != RevitAPIEventStatus.Succeeded) return;
+                RevitUiContextSnapshot.Invalidate("document_created");
+                var document = args.Document;
+                if (document == null || !document.IsValidObject || document.IsLinked) return;
+                OperatorNativeDocumentSessionAuthority.RegisterCreatedDocument(document);
+            }
+            catch (Exception ex)
+            {
+                WriteStartupLog($"Document creation session unavailable: {ex.GetType().FullName}");
+            }
         }
 
         private static void OnDocumentOpened(object sender, DocumentOpenedEventArgs args)
         {
             RevitUiContextSnapshot.Invalidate("document_opened");
-            try { OperatorNativeDocumentSessionAuthority.RegisterOpenedDocument(args.Document); }
-            catch (Exception ex) { WriteStartupLog($"Document session registration failed closed: {ex.GetType().FullName}: {ex.Message}"); }
+            try
+            {
+                if (args.Status != RevitAPIEventStatus.Succeeded) return;
+                var document = args.Document;
+                if (document == null || !document.IsValidObject || document.IsLinked) return;
+                OperatorNativeDocumentSessionAuthority.RegisterOpenedDocument(document);
+            }
+            catch (Exception ex)
+            {
+                WriteStartupLog($"Document opening session unavailable: {ex.GetType().FullName}");
+            }
         }
 
         private static void OnIdling(object sender, IdlingEventArgs args)

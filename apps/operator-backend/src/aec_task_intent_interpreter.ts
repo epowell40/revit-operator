@@ -1,5 +1,6 @@
 import type { ChatRequest } from "./contracts.js";
 import { createOpenAiClient, resolveOpenAiApiKey } from "./openai_client.js";
+import { finalResponseText } from "./openai_response_text.js";
 import { appendEvent, getRecentMessages } from "./memory/sqlite_store.js";
 import { AEC_TASK_INTENT_MAX_TEXT_CHARS, AEC_TASK_INTENT_V1_SCHEMA, normalizeAecTaskIntentV1, type AecTaskIntentV1 } from "./aec_task_intent.js";
 
@@ -51,16 +52,6 @@ Use mutation.kind=update for requested edits to existing Revit state such as ren
 Mark ambiguity=material when the requested mutation or target cannot be grounded safely. Do not invent room numbers, element IDs, documents, views, references, or constraints.
 Preserve exact identifiers as strings, including leading zeroes.`;
 
-function outputText(response: any): string {
-  if (typeof response?.output_text === "string") return response.output_text;
-  for (const item of Array.isArray(response?.output) ? response.output : []) {
-    for (const content of Array.isArray(item?.content) ? item.content : []) {
-      if (typeof content?.text === "string") return content.text;
-    }
-  }
-  return "";
-}
-
 export class OpenAiAecTaskIntentInterpreter implements AecTaskIntentInterpreter {
   async interpret(input: AecTaskIntentInterpretationInput): Promise<unknown | null> {
     const apiKey = resolveOpenAiApiKey();
@@ -73,7 +64,7 @@ export class OpenAiAecTaskIntentInterpreter implements AecTaskIntentInterpreter 
       input: JSON.stringify(input),
       text: { format: { type: "json_schema", name: "aec_task_intent_v1", strict: true, schema } }
     } as any);
-    const raw = outputText(response);
+    const raw = finalResponseText(response);
     return raw ? JSON.parse(raw) : null;
   }
 }

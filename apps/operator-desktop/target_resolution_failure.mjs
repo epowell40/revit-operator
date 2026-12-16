@@ -13,7 +13,11 @@ export function unresolvedSheetTarget(sheetNumber) {
 export function executionFailureMessage(error, settlement, assignment, fallback, ownerWriting) {
   const canonical = stoppedWorkReturnMessage(settlement, assignment);
   const detail = error instanceof Error ? details.get(error) : null;
-  const message = canonical || (detail ? '' : `Run failed: ${fallback}`);
+  // A lost reply is not evidence that the worker stopped or an edit failed.
+  const lostReply = /^(?:fetch failed|failed to fetch)$/i.test(String(fallback).trim());
+  const message = canonical || (detail ? '' : lostReply
+    ? 'Operator lost the connection before it could confirm the result. Check Tasks for the saved run before retrying. A model change may already have been applied.'
+    : `Run failed: ${fallback}`);
   const detailBoundary = ownerWriting ? message.indexOf('\n\n## Details\n\n') : -1;
   const summary = detailBoundary < 0 ? message : message.slice(0, detailBoundary);
   const openItems = detailBoundary < 0 ? '' : message.slice(detailBoundary).trimStart();

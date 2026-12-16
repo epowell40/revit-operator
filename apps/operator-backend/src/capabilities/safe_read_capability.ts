@@ -563,7 +563,7 @@ export class SafeReadCapabilityService {
     const require = createRequire(import.meta.url);
     const Database = (require("better-sqlite3") as { default?: new (name: string) => SqliteDb } | (new (name: string) => SqliteDb));
     const Constructor = typeof Database === "function" ? Database : Database.default!;
-    this.db = new Constructor(path.resolve(options.databasePath));
+    this.db = new Constructor(path.toNamespacedPath(path.resolve(options.databasePath)));
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("busy_timeout = 5000");
     this.db.exec(`

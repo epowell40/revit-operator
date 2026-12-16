@@ -1,5 +1,12 @@
 import type { ChatRequest } from "./contracts.js";
 
+/** Default only for a new agent turn without a user or deployment preference.
+ * This does not change ancillary routing, speech or OCR model selections. */
+export const DEFAULT_AGENT_MODEL = "gpt-6.3-astra";
+export function isAstra63Model(model:string):boolean {
+  return /^gpt-6\.3-astra(?:-\d{4}-\d{2}-\d{2})?$/.test(model);
+}
+
 export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
 export type SpeedRouteKind = "classic" | "planner" | "executor";
 
@@ -75,12 +82,32 @@ export function normalizeReasoningEffort(value: unknown, fallback: ReasoningEffo
   return isReasoningEffort(value) ? value.trim().toLowerCase() as ReasoningEffort : fallback;
 }
 
+function needsFixedReasoning(model:string):boolean {
+  return isAstra63Model(model)||/^gpt-6\.[12]-sol(?:-\d{4}-\d{2}-\d{2})?$/.test(model);
+}
+
 export function assertModelReasoningEffort(model: string, effort: ReasoningEffort): void {
-  // These Sol models do not accept none. Reject explicit unsupported requests
+  // These models do not accept none. Reject explicit unsupported requests
   // without substituting another model or silently increasing reasoning.
-  if (effort === "none" && /^gpt-6\.[12]-sol(?:-\d{4}-\d{2}-\d{2})?$/.test(model)) {
+  if (effort === "none" && needsFixedReasoning(model)) {
     throw new Error(`${model} requires reasoning effort low, medium, high, xhigh, or max.`);
   }
+}
+
+// Do not opt new Astra sessions into a paid speed tier just because the
+// legacy route used priority. Explicit model and effort overrides still win.
+export function agentServiceTier(model:string, value=process.env.OPERATOR_OPENAI_SERVICE_TIER) {
+  const tier=(value??(isAstra63Model(model) ? "" : "priority")).trim().toLowerCase();
+  if(isAstra63Model(model)&&tier==="ultrafast")throw new Error("GPT-6.3 Astra does not support Ultrafast. Select Fast or the project default.");
+  if(tier==="fast"||tier==="priority"||tier==="flex")return tier;
+  return null;
+}
+
+export function alignmentReasoningEffort(model:string,value:string|null|undefined):ReasoningEffort {
+  const required=needsFixedReasoning(model);
+  const effort=value==null ? (required?"low":"none") : normalizeReasoningEffort(value);
+  assertModelReasoningEffort(model,effort);
+  return effort;
 }
 
 export function resolveSpeedSettings(context: unknown, defaults?: AgentModelSettings): SpeedSettings {
@@ -91,7 +118,7 @@ export function resolveSpeedSettings(context: unknown, defaults?: AgentModelSett
   const agentModel = normalizeModelId(
     raw.agent_model ?? raw.agentModel,
     normalizeModelId(process.env.OPERATOR_AGENT_MODEL,
-      defaults?.model ?? normalizeModelId(process.env.OPERATOR_CODEX_MODEL, "gpt-5.6-sol"))
+      defaults?.model ?? normalizeModelId(process.env.OPERATOR_CODEX_MODEL, DEFAULT_AGENT_MODEL))
   );
   const agentReasoningEffort = normalizeReasoningEffort(
     raw.agent_reasoning_effort ?? raw.agentReasoningEffort,

@@ -269,7 +269,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  const db = new Database(path.toNamespacedPath(dbPath), { readonly: true, fileMustExist: true });
 
   const steps = db
     .prepare(

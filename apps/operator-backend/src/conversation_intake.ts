@@ -354,6 +354,10 @@ export async function routeConversation(body:Partial<ChatRequest>&Record<string,
     if(options.signal?.aborted)throw error;
     try {appendEvent(sessionId,"assistant","conversation.intake.fallback",{message_id:messageId,elapsed_ms:Date.now()-start,
       reason:error instanceof Error?error.message.slice(0,500):"intake_unavailable"});}catch{}
+    // Only return a host-owned category. Never forward provider errors or paths.
+    const phase = hostTiming().last_phase;
+    if (phase === "awaiting_previous_close" || phase === "preparing_isolation")
+      return {...unavailable, startup_phase: phase};
     return unavailable;
   } finally {routingClosed=true;clearTimeout(timer);clearTimeout(softTimer);controller.signal.removeEventListener("abort",rejectAborted);options.signal?.removeEventListener("abort",abort);}
 }

@@ -1,4 +1,11 @@
-import { advisoryFollowupsContextV2, advisoryFollowupsHandoffV2, projectAdvisoryFollowupsV2 } from "../assignments/advisory_followups_projection.js";
+import { designStudyGuidance } from '../design/study.js';
+import { powerStudyGuidance } from '../equipment/analyze_power.js';
+import { fireAlarmGuidance } from '../equipment/fire_alarm.js';
+import { strobeGuidance } from '../equipment/strobe.js';
+import { equipmentInventoryGuidance } from '../equipment/inventory.js';
+import { observationHints, READ_SCOPE } from "../assignments/observation_hints.js";
+import { electricalPlacementGuidance } from "./electrical_placement_guidance.js";
+import { advisoryFollowupsContextV2, advisoryFollowupsHandoffV2 } from "../assignments/advisory_followups_projection.js";
 import { loadPriorAssignmentContext } from "../assignments/prior_assignment_context.js";
 import { advisoryVerificationV2 } from "../domain/assignment-kernel/execution_policy.js";
 import { sameAssignmentBindingV2 } from "../domain/assignment-kernel/index.js";
@@ -118,6 +125,7 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
         `Immutable host limits: ${JSON.stringify(progression.snapshot.spec.execution_policy)}`,
         "Execute the task, inspect results, and repair mistakes. Missing specialized proofs and checklist certification are advisory observations, not instructions to repeat work.",
         scopedHelper?DESKTOP_SCOPED_HELPER_GUIDANCE:ADVISORY_HANDOFF_GUIDANCE,
+        scopedHelper ? "" : electricalPlacementGuidance(progression.snapshot.spec.requested_effect, progression.snapshot.spec.source_user_request),
         advisoryFollowupsContextV2(progression.snapshot),
         codexAssignmentEvidenceContextV2(progression.snapshot)].filter(Boolean).join("\n")
       : concise && progression.decision.decision === "admit_reasoning_turn"
@@ -132,13 +140,21 @@ export function prepareCodexAssignmentProgressV2(binding: AssignmentBindingV2, c
     snapshot: progression.snapshot,
     prompt: prompt ? [prompt,
       TASK_DISCRETION_GUIDANCE,
+      ...observationHints(progression.snapshot.spec.source_user_request, progression.snapshot.spec.requested_effect),
+      scopedHelper ? "" : powerStudyGuidance(progression.snapshot.spec.source_user_request,false),
+      scopedHelper ? "" : designStudyGuidance(progression.snapshot.spec.source_user_request,false),
+      scopedHelper ? "" : fireAlarmGuidance(progression.snapshot.spec.source_user_request),
+      scopedHelper ? "" : strobeGuidance(progression.snapshot.spec.source_user_request),
+      scopedHelper ? "" : equipmentInventoryGuidance(progression.snapshot.spec.source_user_request),
       taskDecisionContext(progression.snapshot),
       `Host budget status: ${JSON.stringify(assignmentBudgetForPrompt(assignmentWorkBudgetStatusV2(progression.snapshot, DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2, new Date().toISOString())))}`,
       ...(helperLease?[`Scoped helper share: ${helperLease.granted_calls} provider calls from the current parent allowance, including your report. Return useful findings and references promptly so the desktop owner can inspect, correct, save and deliver. This is not an additional allowance. A helper-only tool limitation is a handback to that owner, not a reason to exhaust the task or ask the human to operate its tools.`,
         // The advisory branch already includes this exact host guidance.
         // Deduplicate host-owned text only; user content cannot suppress it.
         ...advisoryTurn&&scopedHelper?[]:[DESKTOP_SCOPED_HELPER_GUIDANCE]]:[]),
-      "For multi-part work, retain a source-linked checklist, group related marks, and check operator_manage_work_plan status after each useful batch. Record completed operations and unresolved questions promptly. A near-limit warning means retain an honest checkpoint, not automatically propose completion. Continue ready independent work when the current remaining budget can cover the next useful batch, verification and final save/handoff; recheck host status after the batch. Stop for a user pause, an actual blocking condition or insufficient remaining resources, not merely because one example or panel succeeded. Do not spend allowance rediscovering completed work. Task counts and assistant claims do not authorize extra budget or prove completion.",
+      progression.snapshot.spec.requested_effect==="read" ? READ_SCOPE :
+        "For multi-part work, retain a source-linked checklist, group related marks, and check operator_manage_work_plan status after each useful batch. Record completed operations and unresolved questions promptly.",
+      "A near-limit warning means retain an honest checkpoint, not automatically propose completion. Continue ready independent work when the current remaining budget can cover the next useful batch, verification and final save/handoff; recheck host status after the batch. Stop for a user pause, an actual blocking condition or insufficient remaining resources, not merely because one example or panel succeeded. Do not spend allowance rediscovering completed work. Task counts and assistant claims do not authorize extra budget or prove completion.",
       executionControlContext(progression.snapshot), loadPriorAssignmentContext(progression.snapshot)].filter(Boolean).join("\n\n") : "",
     message: progression.snapshot.terminal
       ? renderTerminalResultV2(progression.snapshot)
@@ -202,7 +218,9 @@ export function finalCodexAssignmentMessageV2(snapshot: AssignmentSnapshotV2 | n
       return "Work is still settling. Its progress is saved.";
     const review = renderWorkReviewHandoffV2(snapshot);
     const presentation = workReportPresentation(snapshot)!;
-    const unresolved = projectAdvisoryFollowupsV2(snapshot).unresolved_total;
+    const unresolved = (snapshot.advisory_followups ?? []).filter(item =>
+      (item.state === 'open' || item.state === 'deferred') && item.kind === 'remaining_work'
+      && !snapshot.completion_proposal!.remaining_work.includes(item.text)).length;
     return [presentation.summary,
       ...(unresolved ? [`${unresolved} saved unfinished ${unresolved === 1 ? 'report remains' : 'reports remain'} in Details.`] : []),
       '## Details', presentation.details, review?.details, advisoryFollowupsHandoffV2(snapshot)]

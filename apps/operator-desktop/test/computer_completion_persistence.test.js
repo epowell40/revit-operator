@@ -4,23 +4,24 @@ import { runInNewContext } from 'node:vm';
 import {executionFailureMessage} from '../target_resolution_failure.mjs';
 import test from 'node:test';
 import {AssignmentVerificationPending, computerCompletionPresentation} from '../computer_completion_presentation.mjs';
-import {stoppedWorkReturnMessage} from '../stopped_work_return.mjs';
+import {stoppedWorkReturnMessage, stoppedWorkReturnResultMessage} from '../stopped_work_return.mjs';
 import {describeComputerRunFailure} from '../native_interactive_placement.mjs';
 const source = readFileSync(process.env.OPERATOR_COMPLETION_TEST_SOURCE || new URL('../server.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const marker = source.indexOf('    let completionPersistenceError =');
 const begin = marker >= 0 ? marker : source.indexOf('    if (computerState.sidecarAssignment)', source.indexOf('    const finalText = phase4CBPdfTransport'));
 const end = source.indexOf('\n  } catch (error) {', begin);
 assert.ok(begin > 0 && end > begin);
-async function finish(failure, beforeSettlement, settlement = null, assignment = { goal_id: 'retained-pdf-assignment' }) {
+async function finish(failure, beforeSettlement, settlement = null, assignment = { goal_id: 'retained-pdf-assignment' },
+  finalText = 'Verified PDF: 1 page, 3678041 bytes.', ownerWriting = null) {
   const state = { sidecarAssignment: assignment, running: true, error: '',
     activeAbortController: new AbortController(), pendingClarification: null };
   const messages = [], events = [], dispositions = [], progress = [];
   let attempts = 0;
   await runInNewContext('(async () => {' + source.slice(begin, end) + '})()', {
-    computerState: state, finalText: 'Verified PDF: 1 page, 3678041 bytes.',
+    computerState: state, finalText,
     settleSidecarComputerAssignment: async () => { attempts++; await beforeSettlement?.({ state, progress }); if (failure) throw failure; return settlement; },
     AssignmentVerificationPending, computerCompletionPresentation,
-    computerRunTestHooks: {}, retainedOwnerWritingMessage:async()=>null, stoppedWorkReturnMessage, readBackendJson: () => { throw Error('must not replay work'); },
+    computerRunTestHooks: {}, retainedOwnerWritingMessage:async()=>ownerWriting, stoppedWorkReturnMessage, stoppedWorkReturnResultMessage, readBackendJson: () => { throw Error('must not replay work'); },
     trimToolText: value => value, addComputerEvent: text => events.push(text),
     updateComputerProgress: value => progress.push(value), addComputerMessage: (role, text) => messages.push({ role, text }),
     certifiedReadRun: { generation: 1, run: { dispatched: true, outcomeUnknown: false } },
@@ -153,4 +154,39 @@ test('actual outer catch retains bound saved follow-ups and truthful failed prog
   if(['bound','unknown'].includes(variant))assert.match(messages[0].text,/Q1.*approved stair heating/);
   else {assert.match(messages[0].text,/Run failed/);assert.doesNotMatch(messages[0].text,/Q1/);}
  }
+});
+
+test('a bound stopped summary appears once with retained follow-ups and separate writing', async () => {
+  const assignment = { kernel_version: 2, goal_id: 'scope', run_id: 'run', generation: 1, session_id: 'local' };
+  const summary = 'Work stopped. Check applied changes before retrying.\n\nReview copy at example.pdf.';
+  const owner = 'Separate observations are pending.';
+  for (const status of ['blocked', 'failed']) for (const items of [[], ['Confirm the outstanding scope.']]) {
+    const ids = { work_return_id: 'return', work_return_hash: 'sha256:' + 'a'.repeat(64) };
+    const binding = { assignment_id: 'scope', run_id: 'run', generation: 1, session_id: 'local' };
+    const settlement = { kernel_version: 2,
+      work_return: { ...ids, ...binding, status, deviations_or_open_items: items },
+      terminal_result_presentation: { ...ids, binding, terminal_result_v2: {
+        schema: 'revit-operator.terminal-result/v2', outcome: status, assignment_id: 'scope',
+        terminal_snapshot_version: 7, result_summary: summary, supporting_observation_ids: [], evidence_refs: [], warnings: []
+      } }
+    };
+    const retained = stoppedWorkReturnMessage(settlement, assignment);
+    assert.ok(retained?.startsWith(summary));
+    if (items.length) {
+      assert.match(retained, /not verified results or supplied answers/);
+      assert.ok(retained.includes(items[0]));
+    }
+    for (const reply of [summary, summary + '\nAdditional evidence.', summary.split('\n\n')[0]]) {
+      const result = await finish(null, null, settlement, assignment, reply, owner);
+      const expected = reply === summary ? [retained, owner] : [reply, retained, owner];
+      assert.equal(result.messages.length, 1);
+      assert.equal(result.messages[0].text, expected.join('\n\n'));
+      assert.equal(result.progress.at(-1).phase, status);
+      assert.equal(result.dispositions[0].kind, 'explicit_failure');
+      assert.equal(result.attempts, 1);
+    }
+    settlement.terminal_result_presentation.binding.session_id = 'foreign';
+    const stale = await finish(null, null, settlement, assignment, summary, owner);
+    assert.equal(stale.messages[0].text, [summary, stoppedWorkReturnMessage(settlement, assignment), owner].filter(Boolean).join('\n\n'));
+  }
 });

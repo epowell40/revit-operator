@@ -1,3 +1,6 @@
+import { positionedText } from "../equipment/pdf_schedule.js";
+import { connectionPreview } from "../equipment/printed_connections.js";
+import { schedulePreviews } from '../equipment/schedule.js';
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -49,7 +52,7 @@ function tryReadCache(sha: string, kind: string): AttachmentExcerpt[] | null {
     const raw = fs.readFileSync(p, "utf8");
     const parsed = JSON.parse(raw) as any;
     const excerpts = Array.isArray(parsed?.excerpts) ? parsed.excerpts : null;
-    if (!excerpts) return null;
+    if (!excerpts || parsed.sha256 !== sha || parsed.kind !== kind) return null;
     return excerpts
       .filter((x: any) => x && typeof x === "object" && typeof x.anchor === "string" && typeof x.text === "string")
       .map((x: any) => ({ anchor: x.anchor, text: x.text })) as AttachmentExcerpt[];
@@ -83,8 +86,7 @@ async function extractJsonExcerpts(fullPath: string, expectedSha256?: string): P
   return trimmed ? [{ anchor: "JSON", text: trimmed }] : [];
 }
 
-async function extractPdfExcerpts(fullPath: string): Promise<AttachmentExcerpt[]> {
-  const bytes = fs.readFileSync(fullPath);
+async function extractPdfExcerpts(bytes: Buffer): Promise<AttachmentExcerpt[]> {
   const pdfData = new Uint8Array(bytes);
   // pdfjs-dist in Node: use legacy build + disableWorker to avoid bundling worker.
   const pdfjs = await loadPdfJsForNode();
@@ -97,14 +99,28 @@ async function extractPdfExcerpts(fullPath: string): Promise<AttachmentExcerpt[]
         text: `page_count=${pageCount}; prompt_excerpt_pages=${pageNumbers.join(",")}; full comment/page analysis is handled by the redline PDF package analyzer.`
       }]
     : [];
-  for (const p of pageNumbers) {
-    const page = await doc.getPage(p);
-    const content = await page.getTextContent();
-    const text = (content?.items ?? []).map((it: any) => (typeof it?.str === "string" ? it.str : "")).join(" ");
-    const trimmed = truncateText(text, 1800);
-    if (trimmed) out.push({ anchor: `PDF p${p}`, text: trimmed });
+  const tables: AttachmentExcerpt[] = [];
+  try {
+    for (const p of pageNumbers) {
+      const page = await doc.getPage(p);
+      try {
+        const content = await page.getTextContent();
+        const text = (content?.items ?? []).map((it: any) => (typeof it?.str === "string" ? it.str : "")).join(" ");
+        const trimmed = truncateText(text, 1800);
+        if (trimmed) out.push({ anchor: `PDF p${p}`, text: trimmed });
+        if (tables.length < 2 && content?.items?.length <= 20000 && /\bvolt(?:s|age)?\b/i.test(text)) {
+          const spans = positionedText(page.getViewport({ scale: 1 }), content.items);
+          const extra = connectionPreview(spans, p);
+          if (extra) tables.push(extra);
+        }
+      } finally {
+        page.cleanup();
+      }
+    }
+    return [...out, ...tables];
+  } finally {
+    await doc.destroy();
   }
-  return out;
 }
 
 export function selectPdfExcerptPages(pageCount: number): number[] {
@@ -114,9 +130,9 @@ export function selectPdfExcerptPages(pageCount: number): number[] {
   return Array.from(new Set(candidates.filter((page) => page >= 1 && page <= total))).sort((a, b) => a - b);
 }
 
-async function extractDocxExcerpts(fullPath: string): Promise<AttachmentExcerpt[]> {
+async function extractDocxExcerpts(bytes: Buffer): Promise<AttachmentExcerpt[]> {
   const mammoth: any = await import("mammoth");
-  const r = await mammoth.extractRawText({ path: fullPath });
+  const r = await mammoth.extractRawText({ buffer: bytes });
   const text = typeof r?.value === "string" ? r.value : "";
   const trimmed = truncateText(text, 3500);
   return trimmed ? [{ anchor: "DOCX", text: trimmed }] : [];
@@ -220,11 +236,10 @@ async function extractImageMetaExcerpts(fullPath: string): Promise<AttachmentExc
   return [{ anchor: "Image meta", text: bits.join(", ") }];
 }
 
-async function extractXlsxExcerpts(fullPath: string): Promise<AttachmentExcerpt[]> {
+async function extractXlsxExcerpts(bytes: Buffer): Promise<AttachmentExcerpt[]> {
   const xMod: any = await import("xlsx");
   const xlsx: any = xMod?.default ?? xMod;
-  xlsx.set_fs?.(fs);
-  const wb = xlsx.readFile(fullPath, { cellDates: false, dense: false });
+  const wb = xlsx.read(bytes, { type: "buffer", cellDates: false, dense: false });
   const sheetName = (wb.SheetNames && wb.SheetNames.length > 0 ? wb.SheetNames[0] : "") || "";
   if (!sheetName) return [{ anchor: "Excel", text: "Could not read any worksheet names." }];
 
@@ -313,7 +328,7 @@ async function extractXlsxExcerpts(fullPath: string): Promise<AttachmentExcerpt[
 
   const endCell = xlsx.utils.encode_cell({ r: r0 + trimmedGrid.length - 1, c: c0 + trimmedGrid[0]!.length - 1 });
   const anchor = `Excel Sheet=${sheetName}, Range=A1:${endCell}`;
-  return [{ anchor, text: previewLines.join("\n") }];
+  return [{ anchor, text: previewLines.join("\n") }, ...schedulePreviews(wb)];
 }
 
 function extLower(p: string): string {
@@ -403,29 +418,26 @@ export async function getAttachmentExcerptsForPrompt(attachments: UserAttachment
       continue;
     }
 
-    let sha = (a.sha256 ?? "").toString().trim();
-    if (!sha) {
-      try {
-        sha = await sha256HexFile(full);
-      } catch {
-        sha = "";
-      }
-    }
-    const kind = ext === ".pdf" ? "pdf_v2_large_package" : ext === ".docx" ? "docx" : "xlsx";
-    const cached = sha ? tryReadCache(sha, kind) : null;
-    if (cached) {
-      out.push({ id, label, relative_path: rp, external_path: extPath || undefined, mime: a.mime, sha256: sha || undefined, excerpts: cached });
-      continue;
-    }
-
+    const expected = (a.sha256 ?? "").trim().toLowerCase();
+    const kind = ext === ".pdf" ? "pdf_v3_equipment" : ext === ".docx" ? "docx" : "xlsx_v3_equipment";
+    let sha = expected;
     try {
-      const excerpts =
+      // Reconfirm cached excerpts against the file. On a cache miss parse
+      // exactly the bytes we hash, even if another copy is being exported.
+      const known = /^[0-9a-f]{64}$/.test(expected) ? tryReadCache(expected, kind) : null;
+      const bytes = known ? undefined : await fs.promises.readFile(full);
+      const current = bytes ? createHash("sha256").update(bytes).digest("hex") : await sha256HexFile(full);
+      if (expected && expected !== current) throw Error("Attachment changed since upload. Attach the intended version again.");
+      sha = current;
+      const cached = known ?? (expected ? null : tryReadCache(sha, kind));
+      const excerpts = cached ?? (
         ext === ".pdf"
-          ? await extractPdfExcerpts(full)
+          ? await extractPdfExcerpts(bytes!)
           : ext === ".docx"
-            ? await extractDocxExcerpts(full)
-            : await extractXlsxExcerpts(full);
-      if (sha) tryWriteCache(sha, kind, excerpts);
+            ? await extractDocxExcerpts(bytes!)
+            : await extractXlsxExcerpts(bytes!)
+      );
+      if (!cached) tryWriteCache(sha, kind, excerpts);
       out.push({ id, label, relative_path: rp, external_path: extPath || undefined, mime: a.mime, sha256: sha || undefined, excerpts });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

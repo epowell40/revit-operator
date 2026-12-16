@@ -17,6 +17,20 @@ namespace RevitBridge.Common.Tests
             b.Runs.Add(new DrawingSpecRun { Text = text, PropertiesXml = new XElement(w + "rPr").ToString() });
             return DrawingSpecRichParagraph.Build(b, "Synthetic", 12);
         }
+        [Fact]
+        public void AnUnsupportedActivePairKerningInstructionCannotPassAPlainNoteCheck()
+        {
+            XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+            var block = new DrawingSpecBlock { Kind = "paragraph", SourcePath = "body/0", Text = "AV",
+                PropertiesXml = new XElement(w + "pPr").ToString() };
+            block.Runs.Add(new DrawingSpecRun { Text = "AV", PropertiesXml = new XElement(w + "rPr",
+                new XElement(w + "kern", new XAttribute(w + "val", 24))).ToString() });
+            var p = DrawingSpecRichParagraph.Build(block, "Synthetic", 12);
+            var result = DrawingSpecInspection.Check(new[] { p }, new[] { Segment(0, 2) }, new[] { Note(1, "AV", 0) }, s => s.PointSize / 864);
+            Assert.True(result.NativeTextMatches);
+            Assert.False(result.SourceFormattingMatches);
+        }
+
         private static DrawingSpecInspectionSegment Segment(int start, int length, string kind = "text", long id = 1) =>
             new DrawingSpecInspectionSegment { SourceId = "body/0", Start = start, Length = length, Kind = kind, NoteId = id, UniqueId = "note-" + id, ViewId = 10 };
         private static DrawingSpecObservedNote Note(long id, string text, double x) => new DrawingSpecObservedNote {

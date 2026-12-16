@@ -1,33 +1,89 @@
-# Model comparison readiness and context efficiency
+# Model comparison and context efficiency
 
-Reviewed 2026-09-06. This is implementation guidance, not a benchmark result.
+## GPT-6.3 Astra in Operator
 
-The planned configurations are `gpt-5.6-sol` / `medium`, `gpt-5.6-luna` / `max`,
-and `gpt-6-astra` / `medium`. Keep the ordinary Sol default. Run targeted
-qualification first and report readiness before starting expensive full runs.
-Freeze the same corpus, fixtures, scoring, prompt policy and budgets across
-comparisons. Record any model-specific changes as a separate configuration.
+Reviewed December 15, 2026. The primary agent starts with `gpt-6.3-astra`
+and Balanced (`medium`) when no model or effort has been configured. Retain
+operator selections, valid deployment settings and the other supported models.
+A model's presence in the selector does not establish provider access.
+An unavailable model should produce a clear error. Never silently change
+providers to make a comparison succeed.
 
-## Official Astra guidance applied to Operator
+The model used to interpret intake, align a redline, transcribe speech or run an
+isolated benchmark may differ from the primary agent. Check the actual route,
+model and usage receipts when attributing a result. The September comparison
+of Sol 5.6, Luna 5.6 and Astra 6 was a separate experiment. Preserve its
+original pinned inputs, settings and historical prices for replay.
 
-[Astra's model page](https://developers.openai.com/api/docs/models/gpt-6-astra)
-supports medium reasoning. Standard list prices per million tokens are $10
-input, $1 cache read, $12.50 cache write and $50 output; input/cache rates double
-and output rises 50% above 272,000 input tokens. These are estimates, not invoices.
+### Choose an operating mode
 
-The [official model guide](https://developers.openai.com/api/docs/guides/latest-model)
-recommends explicit follow-through, auditing skill instructions for conflicting
-approval rules, concise reporting, and verification proportionate to the work.
-For Operator: resolve routine details from model evidence, perform authorized
-work, verify once with independent evidence, and ask only for consequential
-missing information. Preserve requested review checkpoints and uncertain-edit
-recovery. Avoid adding a mandatory preview or repeated approval stage.
+- Start with Balanced for mixed Revit work. Compare fixed efforts on the same
+  assignments. The [model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+  lists `low`, `medium`, `high`, `xhigh` and `max`. A saved Desktop
+  preference of None becomes Low on a model that requires reasoning. Reject unsupported
+  explicit API requests. Keep the model and effort visible through a handoff.
+- Leave the primary service tier at the project default unless the operator
+  explicitly chooses a speed tier. The [migration guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.3-astra)
+  excludes Pro and Ultrafast. The legacy OpenAI route accepts explicit Fast.
+  Verify effective service and account pricing separately.
+- Operator's own long-task continuation and the API's
+  [persistent reasoning beta](https://developers.openai.com/api/docs/guides/persistent-reasoning)
+  serve different purposes. Keep the latter in controlled comparisons.
+  It has a clock, a provider deadline and special replay requirements. It
+  cannot be requested by setting a larger effort. Neither a deadline nor
+  a fresh context extends the host's spending, tool or approval limits.
 
-Astra tool calling uses Responses; unsupported sampling parameters must be
-omitted. Operator's benchmark uses Codex app-server 0.149.0, not direct Responses
-requests. Verify model availability and actual model/effort receipts on that
-pinned runtime before qualification. Do not copy newer API fields into its
-generated protocol types or assume app-server exposes every API feature.
+### Keep the assignment and authority explicit
+
+1. Start with the existing task, schemas and tool contracts. Compare one
+   change at a time. Provide relevant project criteria and examples for the
+   active work. Keep construction and export procedures out of a plain
+   inspection. A document, link or element name can supply evidence, never
+   additional permission.
+2. Separate a failed technique from a denied action. A different supported
+   technique can resolve a technical failure when the state is known. A
+   denial applies to the same action across tools. Pause, required review and
+   uncertain edits stay with the host. Reconcile unknown effects before
+   continuing. This distinction matters for the warning evaluations in the
+   [system card](https://deploymentsafety.openai.com/gpt-6-3-astra).
+3. Reconsider a challenged conclusion against the evidence. Keep the
+   requested outcome. Ask before changing the deliverable. Finish independent
+   work and report any precise dependency that still blocks a portion.
+4. Verify the requested change from current evidence. For geometry and
+   presentation, inspect the relevant model view. For a parameter, read
+   the element back. Reuse verified results until something material changes.
+   End the task once the requested checks pass. Each extra check should
+   resolve an open decision.
+5. When progress is visible, use short updates for findings and changes in
+   direction. Do not make a tool call solely to report progress. Match a
+   deliverable to its intended reader. Group repeated problems by cause and
+   retain the individual records for inspection.
+
+### Transport and cost
+
+Preserve message phases, reasoning items, tool calls and their matching
+outputs across turns as described in the
+[Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
+The SDK's combined text can contain commentary. Keep partial text as evidence
+and reject unfinished messages or calls before executing the batch. Parse
+decisions only from the completed answer. Respect the active storage policy
+and keep developer content separate from model data and user-supplied files.
+
+Standard short-context list prices per million tokens at review time were
+$8 for uncached input, $0.40 for cached input, $10 for default cache writes
+and $40 for output. Above 272,000 input tokens, use the long-context rates
+for the whole request. Fast pricing doubles the corresponding Standard
+rates. Check the [current rates](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+before budgeting. Token estimates exclude separate service fees. Retain
+receipts for failed and incomplete work.
+
+For an eligible host-managed Responses history, place stable instructions
+in one leading developer message. Leave existing system or developer
+messages, provider-managed continuations and their order alone. Never
+promote a user message, markup or tool result into privileged instructions.
+Measure actual cache counters and latency. Keep direct Responses results
+separate from the pinned Codex app-server benchmark. Verify model support
+and receipt coverage on each runtime before comparing them.
 
 ## Cache and compaction policy
 

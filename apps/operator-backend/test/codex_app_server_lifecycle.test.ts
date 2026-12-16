@@ -62,16 +62,35 @@ test("app-server launches an explicit codex.exe path even when an npm shim candi
   }
 });
 
-test("matching provider notifications keep an active turn alive through completion", async () => {
+test("matching provider notifications keep an active turn alive through completion", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "operator-progress-completion-"));
   const client = createClient(root, path.join(root, "state.json"), path.join(root, "trace.jsonl"), { CODEX_FIXTURE_PROGRESS_TURN: "1" });
   try {
     await client.ensureStarted();
     const thread = await client.startThread({ cwd: root, sandbox: "read-only", approvalPolicy: "never" });
     const turn = await client.startTurn({ threadId: thread.thread.id, input: [{ type: "text", text: "progress", text_elements: [] }] });
-    // The fixture emits progress before completion; leave room for Windows CI
-    // process scheduling while retaining a short bounded wall-clock assertion.
-    assert.deepEqual(await client.waitForTurnCompleted({ threadId: thread.thread.id, turnId: turn.turn.id, timeoutMs: 100, maxWallMs: 1500 }), { status: "completed", interrupted: false });
+    // Child scheduling and pipe delivery are real. Advance the inactivity
+    // clock only between acknowledged notifications. Keep a real wall limit.
+    const threadId = thread.thread.id, turnId = turn.turn.id, maxWallMs = 1500;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wall = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Fixture exceeded the completion wall limit.")), maxWallMs);
+    });
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const completion = client.waitForTurnCompleted({ threadId, turnId, timeoutMs: 100, maxWallMs });
+      const advance = async () => {
+        for (const [ms, step] of [[35, "other"], [35, "matching"], [70, "complete"]] as const) {
+          t.mock.timers.tick(ms);
+          await client.request("fixture/progress", { threadId, step });
+        }
+      };
+      const [result] = await Promise.race([Promise.all([completion, advance()]), wall]);
+      assert.deepEqual(result, { status: "completed", interrupted: false });
+    } finally {
+      t.mock.timers.reset();
+      clearTimeout(timer);
+    }
   } finally {
     await client.stopAndWait();
     fs.rmSync(root, { recursive: true, force: true });

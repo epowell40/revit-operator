@@ -118,7 +118,7 @@ test("all maximum-sized advisory items remain retrievable through bounded visibl
     seen.push(...page.items.map(item => item.item_id));start = page.next_start;
   }
   assert.deepEqual(seen, items.map(item => item.item_id));
-  assert.match(advisoryFollowupsHandoffV2(snapshot), /more unfinished items are saved/);
+  assert.match(advisoryFollowupsHandoffV2(snapshot), /more entries are saved/);
   assert.doesNotMatch(advisoryFollowupsHandoffV2(snapshot), /followupStart|followup:2/);
   assert.throws(() => projectAdvisoryFollowupsV2(snapshot, -1));
 });

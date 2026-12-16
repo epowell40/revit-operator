@@ -1,6 +1,8 @@
+import { win32 } from "node:path";
+import { payloadDigestV2 } from "@revitoperator/payload-digest-v2";
 import { compactParameterReadResultForPrompt } from "../tool_result_compaction.js";
 import type { EvidenceProjectionV1 } from "../evidence/evidence_ref.js";
-import type { OperationResultStatusV2 } from "../domain/assignment-kernel/operation.js";
+import type { OperationResultStatusV2, OperationV2 } from "../domain/assignment-kernel/operation.js";
 import { rawEvidenceItemBudget, modelEvidenceEnvelope } from "../evidence/model_context_budget.js";
 import { projectAssignmentStatusForModel } from "./assignment_status_projection.js";
 import { assignmentBudgetForPrompt } from "./assignment_budget_prompt.js";
@@ -122,11 +124,49 @@ function compactDynamicMcpTextForCodex(tool: unknown, rawArguments: unknown, tex
   }
 }
 
+/** The fixed link route returns a plan before entering a transaction. Explain
+ * this precise diagnostic without promoting it to a successful preview. */
+function linkPlanNotice(op: OperationV2 | undefined, payload: unknown): string | null {
+  const r = op?.result, route = "/revit/link-revit";
+  if (!op || !r || op.capability_id !== "revit_call_tool" || op.requested_effect !== "preview"
+      || op.settlement_state !== "settled" || op.dispatch_authority !== "native" || op.persistent_effect !== "none"
+      || op.input.method !== "POST" || op.input.path !== route || r.operation_id !== op.operation_id
+      || r.request_identity?.method !== "POST" || r.request_identity.path !== route
+      || r.request_identity.request_signature !== op.request_identity?.request_signature
+      || r.authority !== "native-host" || r.status !== "failed_after_dispatch" || r.dispatch_state !== "dispatched"
+      || r.result_schema_id !== "operator-native/POST:/revit/link-revit/v2" || r.error_code !== "native_preview_execution_unproven"
+      || r.native_transaction_state !== "not_started" || r.persistent_effect !== "none" || r.affected_target_identities?.length
+      || !r.raw_payload_hash || !r.observation_required || !op.observation_ids.length || r.native_artifact_receipt || r.native_lifecycle_receipt)
+    return null;
+  const b = op.input.body as Record<string, unknown> | undefined;
+  const full = (payload as { plan?: { sourceFullPath?: unknown } } | null)?.plan?.sourceFullPath;
+  if (!b || b.dryRun !== true || (b.action ?? "link") !== "link"
+      || Object.keys(b).some(k => !["action", "sourcePath", "dryRun", "x", "y", "z", "pin"].includes(k))
+      || typeof b.sourcePath !== "string" || !/\.rvt$/i.test(b.sourcePath.trim()) || typeof full !== "string" || !win32.isAbsolute(full)
+      || typeof (b.pin ?? false) !== "boolean" || ![b.x ?? 0, b.y ?? 0, b.z ?? 0].every(Number.isFinite)) return null;
+  const sourcePath = b.sourcePath.trim(), offset = { x: b.x ?? 0, y: b.y ?? 0, z: b.z ?? 0 }, pin = b.pin ?? false;
+  const requested = win32.normalize(sourcePath).toLowerCase(), resolved = win32.normalize(full).toLowerCase();
+  if (win32.isAbsolute(requested) ? resolved !== requested : !resolved.endsWith("\\" + requested)) return null;
+  // Bind both the supplied bytes and the exact C# shape to the settled digest.
+  // Additional flags, conflicting aliases and any changed IDs suppress the notice.
+  const expected = { status: "Dry Run", dryRun: true,
+    plan: { sourcePath, sourceFullPath: full, dryRun: true, placement: "origin", offset, pin },
+    transaction: { status: "not_started", committed: false,
+      modified_element_ids: [], affected_element_ids: [], added_element_ids: [], deleted_element_ids: [] } };
+  try {
+    if (payloadDigestV2(expected).digest !== r.raw_payload_hash || payloadDigestV2(payload).digest !== r.raw_payload_hash) return null;
+  } catch { return null; }
+  return "[link_plan_only] Revit returned the origin placement plan (offset " + JSON.stringify(offset) + ", pin " + pin
+    + "). No link transaction ran. Loading and rollback remain untested. This route creates new link types with absolute paths."
+    + " Repeating this dry run cannot prove execution. Respect the current authorization and any required preview checks. Verify any actual link independently.";
+}
+
 export function adaptMcpToolCallResultToDynamicResponse(
   result: any,
   context?: {
     tool?: unknown; arguments?: unknown; projections?: EvidenceProjectionV1[]; omitted?: number;
     canonicalStatus?: OperationResultStatusV2;
+    canonicalOperation?: OperationV2;
   }
 ): { contentItems: Array<{ type: "inputText"; text: string } | { type: "inputImage"; imageUrl: string }>; success: boolean } {
   const contentItems: Array<{ type: "inputText"; text: string } | { type: "inputImage"; imageUrl: string }> = [];
@@ -187,5 +227,10 @@ export function adaptMcpToolCallResultToDynamicResponse(
   // Keep the evidence while using the host-settled status for the tool outcome.
   const status = context?.canonicalStatus;
   const canonicalSuccess = status === undefined || status === "succeeded" || status === "completed_without_native_dispatch";
+  if (context?.tool === "revit_call_tool" && status === "failed_after_dispatch" && result?.isError !== true) {
+    const raw = (result?.structuredContent ?? result?.structured_content)?.observation?.raw_payload;
+    const notice = linkPlanNotice(context.canonicalOperation, raw);
+    if (notice) contentItems.push({ type: "inputText", text: notice });
+  }
   return { contentItems, success: result?.isError !== true && canonicalSuccess };
 }

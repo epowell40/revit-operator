@@ -125,7 +125,11 @@ namespace RevitBridge.Common
                         else if (item.Name != W + "rPr" && item.Name != W + "lastRenderedPageBreak")
                             Warn(manifest, "unsupported_run_content:" + item.Name.LocalName, path, true);
                     }
-                    block.Runs.Add(new DrawingSpecRun { Text = runText.ToString(), PropertiesXml = styles.Run(source, run).ToString(SaveOptions.DisableFormatting) });
+                    var direct = run.Element(W + "rPr");
+                    block.Runs.Add(new DrawingSpecRun { Text = runText.ToString(),
+                        DirectTracking = direct?.Element(W + "spacing") != null,
+                        DirectKerning = direct?.Element(W + "kern") != null,
+                        PropertiesXml = styles.Run(source, run).ToString(SaveOptions.DisableFormatting) });
                     text.Append(runText);
                 }
                 foreach (var nested in source.Descendants().Where(e => e.Name == W + "sdt" || e.Name == W + "ins" || e.Name == W + "del" || e.Name == W + "fldSimple" || e.Name == W + "hyperlink"))

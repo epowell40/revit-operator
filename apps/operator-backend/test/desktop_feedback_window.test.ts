@@ -19,6 +19,24 @@ function fixture(){
  return s;
 }
 function record(s:any,previous?:string){const items:any[]=desktopAssignmentFeedbackInputV2([],s,previous);return JSON.parse(items.at(-1).content[0].text.split('\n').at(-1));}
+test('growing prompts bring a finish warning into the owner turn with the same unsettled checks',()=>{
+ const s=fixture(),before=record(s),cap=before.native_feedback.host_budget.resources.total_tokens.limit;
+ const c=s.provider_calls.prior;
+ const earlier=structuredClone(c);
+ earlier.upstream_receipt.call_id='response-earlier';
+ earlier.usage.total_tokens=Math.floor(cap*.25);
+ s.provider_calls.earlier=earlier;
+ s.provider_call_ids=['earlier','prior'];
+ c.usage.total_tokens=Math.floor(cap*.40);
+ const inputs:any[]=desktopAssignmentFeedbackInputV2([],s,'response-prior');
+ const text=inputs.at(-1).content[0].text, native=JSON.parse(text.split('\n').at(-1)).native_feedback;
+ assert.equal(native.host_budget.token_runway.estimated_calls_remaining,0);
+ assert(!native.host_budget.approaching_limits.includes('total_tokens'));
+ assert.match(native.host_budget.guidance,/handoff now/);
+ assert.match(text,/Prioritize the current host budget guidance/);
+ assert.doesNotMatch(text,/continue independent authorized construction/);
+ assert.deepEqual(native.pending_verification,before.native_feedback.pending_verification);
+});
 test('continued owner omits old discovery pointers, retains equal-time new pointers and every current check',()=>{
  const s=fixture(),before=JSON.stringify(s),full=record(s),recent=record(s,'response-prior');
  assert(full.native_feedback.observations.length>1);

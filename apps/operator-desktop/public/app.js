@@ -1,7 +1,7 @@
 import { agentModelRequiresReasoning, isOptionalProviderModel, normalizeAgentModel } from './agent_model_catalog.mjs';
 import { parseTaskNavigation, renderTaskList, renderSessionStart, taskDraftKey, taskStateLabel, currentTaskState, computerStateMatchesTask, computerStateIncludesSubmittedMessage } from "./task_navigation.mjs";
 import { createComposerDraftStore, staleComposerNotice, saveComposerRefreshTarget, readComposerRefreshTarget, clearComposerRefreshTarget } from "./composer_draft.mjs";
-import { beginComposerSend, selectChatSubmissionMode, startsFreshComputerConversation, routeSavedChatSubmission } from "./composer_intake.mjs";
+import { beginComposerSend, excludesComputerUse, selectChatSubmissionMode, startsFreshComputerConversation, routeSavedChatSubmission } from "./composer_intake.mjs";
 import { mayRestoreRejectedChatSubmission } from "./chat_submission_admission.mjs";
 import { checkpointDirectionContext, checkpointResumeReady, checkpointResourceRenewalContext, assertNewTaskAfterReport } from "./checkpoint_followup.mjs";
 import { acceptAssignmentMutationViewV2, retainNewerAssignmentViewsV2, savedAssignmentNavigationTargetV2, readSavedAssignmentHistoryV2 } from "./assignment_mutation.mjs";
@@ -1078,7 +1078,7 @@ function renderWriteGrantStatus() {
   const grant = state.writeGrantStatus || {};
   const active = grant.active === true;
   const mode = active ? `${grant.mode || "session"}`.trim().toLowerCase() : "off";
-  elements.writeGrantBadge.textContent = active ? "Model changes allowed" : "Read only";
+  elements.writeGrantBadge.textContent = active ? "Model changes allowed" : grant.requested_mode ? "Permission unconfirmed" : "Read only";
   elements.writeGrantBadge.className = `badge ${active ? (mode === "yolo" ? "tone-warning" : "tone-positive") : "tone-neutral"}`;
   elements.writeGrantBadge.title = active && grant.expires_at_utc
     ? `Revit write grant expires ${grant.expires_at_utc}`
@@ -2470,6 +2470,12 @@ async function submitSidecarSignIn() {
     if (elements.authPasswordInput) elements.authPasswordInput.value = "";
     closeAuthDialog();
     appendActivityEvent("Signed in to BIMTools.", "", { tone: "tone-positive" });
+    if (state.backendConfigStatus !== "ready") {
+      // Health alone cannot restore a missing runtime profile or environment.
+      await retryBackendBootstrap();
+      elements.promptInput?.focus();
+      return;
+    }
     try {
       await fetchJson("/api/backend/health");
       setStatus("Sidecar ready.");
@@ -4265,7 +4271,7 @@ function getSpeedSettings() {
   const speedMode = true; // Managed defaults; no cryptic performance switches.
   const contextDiet = true;
   return {
-    agent_model: normalizeSpeedModel(elements.agentModel?.value, "gpt-5.6-sol"),
+    agent_model: normalizeSpeedModel(elements.agentModel?.value, "gpt-6.3-astra"),
     agent_reasoning_effort: normalizeReasoningEffort(elements.agentReasoning?.value, "medium"),
     speed_mode: speedMode,
     show_work_as_it_runs: !!elements.showWork?.checked,
@@ -4300,9 +4306,9 @@ function initializeSpeedControls() {
     elements.showWork.addEventListener('change', () => writeBoolSetting('operator.showWork', !!elements.showWork.checked));
   }
   if (elements.agentModel) {
-    elements.agentModel.value = normalizeSpeedModel(readStringSetting("operator.agentModel", "gpt-5.6-sol"), "gpt-5.6-sol");
+    elements.agentModel.value = normalizeSpeedModel(readStringSetting("operator.agentModel", "gpt-6.3-astra"), "gpt-6.3-astra");
     elements.agentModel.addEventListener("change", () => {
-      elements.agentModel.value = normalizeSpeedModel(elements.agentModel.value, "gpt-5.6-sol");
+      elements.agentModel.value = normalizeSpeedModel(elements.agentModel.value, "gpt-6.3-astra");
       writeStringSetting("operator.agentModel", elements.agentModel.value);
       synchronizeModelReasoning();
     });
@@ -5095,7 +5101,7 @@ async function sendBackendPrompt(submission, { browserFreshnessChecked = false, 
     // The answer is complete. Optional diagnostics must not hold Send/Stop busy.
     if (!assistantMessage.directContextAnswer) {
       void syncGoals().catch(() => {});
-      void refreshScreen().catch(() => {});
+      if (!excludesComputerUse(text)) void refreshScreen().catch(() => {});
     }
   } catch (error) {
     if (state.backendAbortController !== controller || state.taskNavigationEpoch !== navigationEpoch) return;
@@ -5231,9 +5237,10 @@ async function syncComputerState() {
   const nextScreenshotVersion = Number(payload.screenshotVersion) || 0;
   if (nextScreenshotVersion !== state.lastScreenshotVersion) {
     state.lastScreenshotVersion = nextScreenshotVersion;
-    void refreshScreen();
+    // Releasing a suppressed run must not trigger an idle OS capture.
+    if (!wasDesktopPreviewCaptureBlocked) void refreshScreen();
   }
-  if (wasDesktopPreviewCaptureBlocked && !desktopPreviewCaptureBlocked(state.computerRunSubmissionPending, state.desktopCaptureSuppressed)) {
+  if (payload.running && wasDesktopPreviewCaptureBlocked && !desktopPreviewCaptureBlocked(state.computerRunSubmissionPending, state.desktopCaptureSuppressed)) {
     void refreshScreen();
   }
 
@@ -5780,21 +5787,29 @@ async function loadConfig() {
   const config = await fetchJsonWithTimeout("/api/config");
   applySidecarConfig(config);
   const bootstrap = renderBackendBootstrapState(config);
-  if (bootstrap.degraded) return config;
+  // A new account cannot fetch a profile until the first sign-in. Check the
+  // local credential snapshot even if the remote configuration is unavailable.
+  if (bootstrap.degraded && state.backendAuthMode !== "clashpilot") return config;
 
   try {
     const authStatus = await fetchJsonWithTimeout("/api/auth/status");
+    if (bootstrap.degraded && !(authStatus?.authMode === "clashpilot"
+      && authStatus?.signInRequired === true && authStatus?.accessTokenCached === false
+      && authStatus?.refreshTokenCached === false)) return config;
     state.authStatus = authStatus;
     updateAuthBadge(authStatus);
     syncAuthDialogContent(authStatus);
     if (authNeedsSidecarSignIn(authStatus)) {
+      if (state.backendBootstrapRetryTimer) clearTimeout(state.backendBootstrapRetryTimer);
+      state.backendBootstrapRetryTimer = null;
       setStatus("Sign in needed.");
-      openAuthDialog();
+      if (!elements.authDialog?.open) openAuthDialog();
       return { ...config, frontendAuthBlocked: true };
     }
   } catch {
     updateAuthBadge({ authMode: state.backendAuthMode });
   }
+  if (bootstrap.degraded) return config;
 
   try {
     await fetchJsonWithTimeout("/api/backend/health");
@@ -6290,7 +6305,7 @@ elements.micDeviceSelect?.addEventListener("change", () => {
 elements.writeGrantMode?.addEventListener("change", async () => {
   try {
     await setWriteGrantMode(elements.writeGrantMode.value);
-    setStatus(state.writeGrantStatus?.active ? "Model changes allowed." : "Read-only mode enabled.");
+    setStatus(state.writeGrantStatus?.active ? "Model changes allowed." : state.writeGrantStatus?.error || "Read-only mode enabled.");
   } catch (error) {
     state.computerMessages.push({ role: "error", text: error.message || String(error), attachments: [] });
     renderMessages();

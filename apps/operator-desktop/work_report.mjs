@@ -3,11 +3,50 @@ import {CANONICAL_NATIVE_TASK_GUIDANCE,UNIFIED_NATIVE_COMPLETION_GUIDANCE} from 
 // Claims are retained for review; this adapter never certifies a desktop effect.
 export const WORK_REPORT_TOOL = {
   type: "function", name: "report_work_for_review", strict: false,
-  description: "Retain an explicitly unverified advisory handoff after the requested work and inspection, or a genuine stop. Continue useful ready work while it fits the authorized budget. Honor declared ready work items. A work plan is optional: do not create a checklist solely to return a partial report. Retain specific remaining work and uncertainties in this report; they remain unresolved and the report is not task completion. Omit needs_input when no user decision is needed; uncertainties can be reported without asking a question. When the remaining work depends on a real user decision, include needs_input with the question and a stable field name in this same report. Return the useful checked work, saved file and specific ambiguity together. Do not create a plan just to ask or draw a substitute for an unresolved design decision. A progress update is not a final handoff. For advisory assignments, written_findings is the user-facing body of that final report. For a simple action, use one or two sentences: what changed, what the native readback confirmed, and whether it was saved. Put implementation details in the claim arrays; do not repeat the same result or label a checked property unchecked. Match the length to the work; keep unfinished work and uncertainties explicit in the claim arrays. Strict assignments reject completion claims. For a strict task's requested written follow-up, the owner may supply written_findings with all three claim arrays empty, after reviewing helper material and before final inspection. That strict writing-only receipt does not complete any checklist, verify effects, or end the task. Do not copy unreviewed helper prose or repeat completed actions.",
+  description: "Retain an explicitly unverified advisory handoff after the requested work and inspection, or a genuine stop. Continue useful ready work while it fits the authorized budget. Honor declared ready work items. A work plan is optional: do not create a checklist solely to return a partial report. Retain specific remaining work and uncertainties in this report; they remain unresolved and the report is not task completion. Omit needs_input when no user decision is needed; uncertainties can be reported without asking a question. When the remaining work depends on a real user decision, include needs_input with the question and a stable field name in this same report. Return the useful checked work, saved file and specific ambiguity together. Do not create a plan just to ask or draw a substitute for an unresolved design decision. A progress update is not a final handoff. For advisory assignments, written_findings is the user-facing body of that final report. Include requested rows and IDs, even when some results are pending. For a requested JSON schedule, use its complete form here. On work_report_incomplete_schedule, repair the report once from retained results without repeating actions. For a simple action, use one or two sentences: what changed, what the native readback confirmed, and whether it was saved. Put implementation details in the claim arrays; do not repeat the same result or label a checked property unchecked. Match the length to the work; keep unfinished work and uncertainties explicit in the claim arrays. Strict assignments reject completion claims. For a strict task's requested written follow-up, the owner may supply written_findings with all three claim arrays empty, after reviewing helper material and before final inspection. That strict writing-only receipt does not complete any checklist, verify effects, or end the task. Do not copy unreviewed helper prose or repeat completed actions.",
   parameters: { type: "object", additionalProperties: false,
     properties: { needs_input:{type:"object",additionalProperties:false,required:["question","field"],properties:{question:{type:"string",minLength:1,maxLength:1200},field:{type:"string",pattern:"^[a-z][a-z0-9_]{0,63}$"}}}, ...Object.fromEntries(["claimed_completed", "remaining_work", "uncertainties"].map(key => [key, { type: "array", maxItems: 24, items: { type: "string", minLength: 1, maxLength: 1000 } }])), written_findings: {type:"string",minLength:1,maxLength:8000} },
     required: ["claimed_completed", "remaining_work", "uncertainties"] }
 };
+// A narrow, read-only check of an explicit user-supplied report form. No
+// request text becomes code, permissions, evidence of coverage or tool scope.
+// Ignore fragments, optional examples and free prose. Placeholder tuples in
+// an example (e.g. [u,v]) describe arrays and never supply computed values.
+function requestedSchedule(text) {
+  if (typeof text !== "string" || text.length > 64_000) return;
+  const directive = /(?:^|\n)\s*(?:return|respond with|reply with)\s+(?:(?:one|a|single|valid|just)\s+){0,4}JSON object\b[^{}\n]{0,96}?\buse(?: (?:this|the|following|structure|format|shape|template)){0,4}[.:]?\s*(?=\{)/i.exec(text);
+  if (!directive) return;
+  const tail = text.slice(directive.index + directive[0].length);
+  if (tail.length > 8_000 || /\b(?:optional(?:ly)?|example|omit|may skip|if available)\b/i.test(tail)) return;
+  let depth=0, quoted=false;
+  for (let i=0; i<tail.length; i++) {
+    const c=tail[i];
+    if (quoted && c==='\\') { i++; continue; }
+    if (c==='"') quoted=!quoted;
+    if (quoted) continue;
+    if (c==='{') depth++;
+    if (c!=='}' || --depth!==0) continue;
+    const object=tail.slice(0,i+1).replace(/"(?:[^"\\]|\\.)*"|\[\s*[a-z_]\w*(?:\s*,\s*[a-z_]\w*){1,3}\s*\]/gi,
+      t=>t.startsWith('[')?'[]':t);
+    try {
+      const shape=JSON.parse(object);
+      if (Object.values(shape).some(v=>Array.isArray(v) && v.length===1 && isRecord(v[0]))) return shape;
+    } catch { /* An ambiguous template imposes no format check. */ }
+    return;
+  }
+}
+function isRecord(value) { return !!value && typeof value==="object" && !Array.isArray(value); }
+function checkSchedule(request, body) {
+  const shape=requestedSchedule(request);
+  if (!shape) return;
+  let value;
+  try { value=JSON.parse(body); } catch { /* handled as an incomplete object */ }
+  const hasFields=(v,template)=>isRecord(v) && Object.keys(template).every(k=>Object.hasOwn(v,k));
+  if (hasFields(value,shape) && Object.entries(shape).every(([k,t])=>!Array.isArray(t)
+    || (Array.isArray(value[k]) && (t.length!==1 || !isRecord(t[0]) || value[k].every(row=>hasFields(row,t[0])))))) return;
+  throw new Error("work_report_incomplete_schedule");
+}
+
 export async function submitWorkReportForReview(assignment, proposal, request, options = {}) {
   if (assignment?.kernel_version !== 2 || !assignment.session_id || !assignment.goal_id || !assignment.run_id
       || !Number.isSafeInteger(assignment.generation) || assignment.generation < 1)
@@ -44,6 +83,7 @@ export async function submitWorkReportForReview(assignment, proposal, request, o
   if (status?.verification_policy !== "advisory") throw new Error("work_report_advisory_policy_required");
   if (status.completion_proposal) throw new Error("work_report_already_retained");
   if (writing && (status.ok !== true || status.outcome !== 'active')) throw new Error('work_report_active_status_required');
+  if (writing) checkSchedule(options.userRequest, proposal.written_findings);
   // Advisory prose uses the existing canonical proposal body. It is still an
   // unverified claim, not the strict writing-only retention path or native proof.
   const {written_findings, ...claims} = proposal;
@@ -127,7 +167,10 @@ export function retainedExecutionReserveContinuation(assignment, retained, track
     throw Error('execution_continuation_binding_mismatch');
   const resourceOnly=c.state==='hold'&&c.resource_advice_only===true
     &&['no_ready_work','ordinary_task_reporting'].includes(c.reason);
-  if((c.state!=='ready'&&!resourceOnly)||c.checkpoint_recommended!==true||!c.remaining_resources)return null;
+  if((c.state!=='ready'&&!resourceOnly)||!c.remaining_resources)return null;
+  const tail=typeof c.tail_advice==='string' && c.tail_advice.length<=800 && c.tail_advice.length>0;
+  if(!tail)tracker.tailStage=0;
+  if(c.checkpoint_recommended!==true && !tail)return null;
   const meters={};
   for(const key of ['provider_calls','total_tokens','operations','active_execution_ms']) {
     const m=c.remaining_resources[key];if(!m)continue;
@@ -138,6 +181,12 @@ export function retainedExecutionReserveContinuation(assignment, retained, track
     meters[key]=m;
   }
   if(!Object.values(meters).some(m=>m.remaining!==null))return null;
+  if(tail && (tracker.tailStage??0)<2) {
+    tracker.tailStage=(tracker.tailStage??0)+1;
+    if(c.checkpoint_recommended!==true)
+      return {role:'user',content:[{type:'input_text',text:c.tail_advice}]};
+  }
+  if(c.checkpoint_recommended!==true)return null;
   const runway=c.token_runway;
   if(runway!=null&&(runway.basis!=='largest_of_last_eight_completed_calls'||runway.advisory_only!==true
     ||!Number.isSafeInteger(runway.sample_count)||runway.sample_count<1||runway.sample_count>8
@@ -153,7 +202,7 @@ export function retainedExecutionReserveContinuation(assignment, retained, track
   // already scheduled requests; these estimates never reserve or grant calls.
   const tokenStage=runway==null?1:runway.estimated_calls_remaining<=2?4
     :runway.estimated_calls_remaining<=4?3:runway.estimated_calls_remaining<=8?2:1;
-  const stage=near('active_execution_ms',30000)||near('provider_calls',1)?4:tokenStage;
+  const stage=near('active_execution_ms',30000)||near('provider_calls',1)||near('operations',2)?4:tokenStage;
   const window=JSON.stringify(Object.entries(meters).map(([key,m])=>[key,m.limit]));
   if(tracker.window===window&&tracker.stage>=stage)return null;
   tracker.window=window;tracker.stage=stage;
@@ -163,6 +212,7 @@ export function retainedExecutionReserveContinuation(assignment, retained, track
     'These are cumulative task resources, not a fresh allowance for this response. '+
     (runway?'At recent context sizes, about '+runway.estimated_calls_remaining+' more calls fit the token reserve (estimate, not a guarantee; based on the largest of the last '+runway.sample_count+' completed calls, including cached tokens). ':'')+
     (urgentTokens?'The token reserve is nearly exhausted. Do not start another area or optional review. Prioritize focused readback of any unsaved work, an authorized useful save if needed, and an honest partial handoff using retained evidence. Do not repeat checks already supported by current evidence merely to polish the report. ':'')+
+    (stage===4&&!urgentTokens?'Stop optional checks now. Prioritize necessary verification, any requested save and an honest handoff using retained evidence. ':'')+
     'Before starting more drafting, leave enough for focused readback, any authorized save of useful work, and an honest partial handoff. '+
     'If that does not fit, preserve and report the current work and specific remaining items instead of beginning another batch. '+
     'A save is not verification; never call unsaved changes saved. This warning grants no extra calls, time, native permission or completion and does not override Pause or unknown effects.'}]};

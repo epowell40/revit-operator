@@ -6,7 +6,8 @@ import { CodexAppServer } from "../codex/app_server.js";
 import { prepareCertifiedCodexIsolation, type CertifiedCodexIsolation } from "../codex/config.js";
 import { ensureWorkspaceLayout } from "../workspace.js";
 import { createOpenAiClient, resolveOpenAiApiKey } from "../openai_client.js";
-import {resolveOpenAiDataPolicy} from '../openai_data_policy.js';
+import { finalResponseText } from "../openai_response_text.js";
+import {openAiConnection,resolveOpenAiDataPolicy} from '../openai_data_policy.js';
 import { assertModelReasoningEffort, normalizeModelId, normalizeReasoningEffort } from "../speed_config.js";
 import { INTAKE_INSTRUCTIONS, INTAKE_SCHEMA, type ConversationIntakeInterpreter, type IntakeInput, type IntakeCorrection, type IntakePhaseObserver, type IntakeHostPhase } from "../conversation_intake.js";
 import { operationScopeRequestHash } from "../domain/assignment-kernel/operation_scope.js";
@@ -89,6 +90,20 @@ export function resolveConversationIntakeSourceQuotes(value:unknown,input:Pick<I
   return decoded;
 }
 
+// When a local installation explicitly configured the same API account for
+// both paths, do this one tool-free request without a second CLI worker.
+// Never substitute an inherited key, custom endpoint, or hosted identity.
+export function localApiIntakeAvailable():boolean {
+  if (!['local','development'].includes(process.env.REVIT_OPERATOR_MODE??'')) return false;
+  const auth=process.env.OPERATOR_CODEX_AUTH_FILE?.trim(), key=resolveOpenAiApiKey();
+  const connection=openAiConnection();
+  if(!auth || !key || connection.baseURL!=='https://api.openai.com/v1'
+      || connection.organization || connection.project) return false;
+  try {
+    return JSON.parse(fs.readFileSync(path.resolve(auth),'utf8').replace(/^\uFEFF/, '')).OPENAI_API_KEY===key;
+  } catch { return false; }
+}
+
 export class ModelConversationIntake implements ConversationIntakeInterpreter {
   readonly startupTimeoutMs=30_000;
   constructor(private readonly dependencies={
@@ -145,7 +160,7 @@ export class ModelConversationIntake implements ConversationIntakeInterpreter {
     assertModelReasoningEffort(model,effort);
     // A host-storage policy must not escape through the CLI's separate auth
     // and provider transport. Reuse this existing tool-free Responses path.
-    if (brain!=="codex" || resolveOpenAiDataPolicy().storage==='host') {
+    if (brain!=="codex" || resolveOpenAiDataPolicy().storage==='host' || localApiIntakeAvailable()) {
       const key=resolveOpenAiApiKey();
       if (!key || brain==="rule")throw Error("Conversation intake model is unavailable");
       phase("requesting_response");
@@ -155,9 +170,10 @@ export class ModelConversationIntake implements ConversationIntakeInterpreter {
         text:{format:{type:"json_schema",name:"operator_conversation_intake",strict:true,schema:outputSchema}}} as any,
         {signal,maxRetries:0});
       phase("response_received");
-      if (response.status!=="completed" || !response.output_text)throw Error("Conversation intake returned no complete decision");
+      const answer=finalResponseText(response);
+      if (response.status!=="completed" || !answer)throw Error("Conversation intake returned no complete decision");
       phase("decoding_decision");
-      const value=resolveConversationIntakeSourceQuotes(JSON.parse(response.output_text),input);phase("decision_decoded");
+      const value=resolveConversationIntakeSourceQuotes(JSON.parse(answer),input);phase("decision_decoded");
       return {value,telemetry:{provider:"responses",model,reasoning_effort:effort,source_quote_catalog:sourceQuoteCatalog,usage:response.usage}};
     }
     // No per-user request waits behind another user's classifier. The normal

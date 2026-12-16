@@ -5,9 +5,12 @@ import path from "node:path";
 import test from "node:test";
 
 import { decide, decideStreaming } from "../src/brain.js";
+import { CodexAppServerExitError, CodexJsonRpcError } from "../src/codex/app_server.js";
 import { decideCodexStreaming } from "../src/brains/codex_brain.js";
 import { OPERATOR_BACKEND_CONTRACT_VERSION } from "../src/contracts.js";
 import { createAssignmentKernelForGoalV2 } from "../src/assignments/assignment_kernel_v2_factory.js";
+import { controlAssignmentExecutionV2 } from "../src/assignments/assignment_kernel_v2_controls.js";
+import { requestAssignmentInputV2 } from "../src/assignments/assignment_kernel_v2_lifecycle.js";
 import {
   classifyAssignmentKernelExecutionFailureV2,
   settleAssignmentKernelExecutionFailureV2
@@ -129,6 +132,18 @@ test("Candidate 65 pre-provider transport failure settles the exact quiescent V2
   assert.equal(listVerifiedWorkPackets(goal.id).length, 1);
 }));
 
+test("local app-server exits are transport failures independent of stderr or provider lookalikes", () => {
+  const crash = new CodexAppServerExitError(9, null, "");
+  const killed = new CodexAppServerExitError(null, "SIGTERM", "previous HTTP 429 rate limit");
+  assert.equal(crash.message, "Codex app-server exited (code=9 signal=null).");
+  assert.equal(classifyAssignmentKernelExecutionFailureV2(crash), "transport");
+  assert.equal(classifyAssignmentKernelExecutionFailureV2(killed), "transport");
+  assert.equal(classifyAssignmentKernelExecutionFailureV2(killed, { canceled: true }), "canceled");
+  assert.equal(classifyAssignmentKernelExecutionFailureV2(killed, { runtime: true }), "runtime");
+  assert.equal(classifyAssignmentKernelExecutionFailureV2(new CodexJsonRpcError(crash.message, -32000)), "provider");
+  assert.equal(classifyAssignmentKernelExecutionFailureV2(new Error("transport closed")), "transport");
+});
+
 test("provider-boundary error classification is bounded and does not persist raw upstream detail", () => {
   assert.equal(classifyAssignmentKernelExecutionFailureV2(
     new Error("unexpected status 404 Not Found: Unknown error, url: https://chatgpt.com/backend-api/codex/responses")
@@ -172,6 +187,43 @@ test("a pre-provider request rejection cannot orphan an already-admitted V2 Assi
   assert.equal(response.terminal_result_v2?.assignment_id, goal.id);
   assert.equal(getGoal(goal.id)?.status, "failed");
 }));
+
+for (const hold of ["pause", "input", "review", "unknown"] as const) {
+  test(`a bound follow-up preserves the existing ${hold} hold without recording a setup failure`, async () => asyncWorkspace(async () => {
+    const { goal, binding } = setup("apply");
+    if (hold === "pause") {
+      controlAssignmentExecutionV2({ binding, action: "pause", command_id: "user-pause", expected_command_id: null });
+    } else if (hold === "input") {
+      requestAssignmentInputV2({ binding, clarification_id: "label", variable_ids: ["replacement_text"],
+        new_variable_ids: ["replacement_text"], question: "Which text should replace the label?" });
+    } else if (hold === "review") {
+      appendCurrentAssignmentKernelEventV2({ goal_id: goal.id, binding, actor: "operator-work-plan",
+        event_id: "hold-review", body: { event_type: "review_requested", review_id: "review", work_unit_ids: [], reason: "Check work" } });
+    } else {
+      const lease = openAssignmentKernelOperationV2({ snapshot: getAssignmentKernelSnapshotV2(goal.id)!,
+        controller_request_id: "interrupted", provider_turn_id: "turn", capability_id: "element.update",
+        classified_effect: "apply", arguments: { target_id: "element", value: "new value" } });
+      markAssignmentKernelOperationDispatchStartedV2(lease);
+      failAssignmentKernelOperationV2(lease, new Error("lost native response"), "dispatching");
+    }
+    const before = getAssignmentKernelSnapshotV2(goal.id)!;
+    assert.equal(before.terminal, false);
+    const result = await decideCodexStreaming({ version: OPERATOR_BACKEND_CONTRACT_VERSION,
+      session_id: binding.session_id, message_id: "follow-up", user_text: "Continue the saved task.",
+      assignment_id: binding.assignment_id, assignment_run_id: binding.run_id,
+      assignment_generation: binding.generation }, {});
+    assert.equal(result.provider_turn_usage?.disposition, "not_started");
+    assert.deepEqual(result.actions, []);
+    assert.deepEqual(result.assignment_snapshot_v2, before);
+    assert.deepEqual(getAssignmentKernelSnapshotV2(goal.id), before);
+    assert.match(result.assistant_message, { pause: /paused/i, input: /replace the label/i,
+      review: /review/i, unknown: /verify the result/i }[hold]);
+    if (hold === "pause") {
+      controlAssignmentExecutionV2({ binding, action: "resume", command_id: "user-resume", expected_command_id: "user-pause" });
+      assert.equal(getAssignmentKernelSnapshotV2(goal.id)?.execution_control?.state, "running");
+    }
+  }));
+}
 
 test("an exact V2 binding bypasses legacy deterministic shortcuts in both chat modes", async () => asyncWorkspace(async () => {
   const { binding } = setup();

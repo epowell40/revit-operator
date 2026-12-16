@@ -53,6 +53,11 @@ try {
     $backendDir=Join-Path $OpenCoreRoot 'apps/operator-backend'
     $entry=Join-Path $backendDir 'dist/src/index.js'
     $backend=Start-Process -FilePath $install.node -ArgumentList ('"'+$entry+'"') -WorkingDirectory $backendDir -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $OpenCoreState 'backend.log') -RedirectStandardError (Join-Path $OpenCoreState 'backend.error.log')
+    # Only the backend loads provider credentials. Keep the shared local token
+    # for the UI and Revit, but do not pass the API key to those processes.
+    $env:OPENAI_API_KEY=$null
+    $env:OPERATOR_OPENAI_API_KEY=$null
+    $env:OPERATOR_CODEX_AUTH_FILE=$null
     $ready=$false
     for($i=0;$i -lt 30;$i++) {
         if($backend.HasExited){throw 'The local backend exited. See .opencore/backend.error.log.'}

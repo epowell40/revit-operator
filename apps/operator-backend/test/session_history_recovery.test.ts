@@ -93,6 +93,37 @@ test("first new turn after a cold session preserves the earlier durable conversa
   database.__closeForTests();
 });
 
+test("long scoped history paths retain the same database and an isolated journal after restart", async () => {
+  const previous = process.env.OPERATOR_WORKSPACE_ROOT;
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "scoped-history-"));
+  const root = path.join(parent, "x".repeat(75), "reports");
+  process.env.OPERATOR_WORKSPACE_ROOT = root;
+  const db = await import("../src/memory/sqlite_store.js");
+  const { getScopedWorkspaceRoot, runWithRequestContext } = await import("../src/request_context.js");
+  const { createOperatorBackendAuth } = await import("../src/operator_backend_auth.js");
+  const users = ["first", "second"].map(user_id => ({
+    sub:user_id, user_id, tenant_id:"project", license_id:"project", roles:[], tier:null, claims:{}
+  }));
+  const operator_backend_auth = createOperatorBackendAuth("shared_token", "fixture-only");
+  try {
+    for (const principal of users) runWithRequestContext({ principal, operator_backend_auth }, () => {
+      const file = path.join(getScopedWorkspaceRoot(root,principal), "db", "operator.sqlite");
+      assert.ok(file.length > 260);
+      assert.equal(db.latestCommandEvent("s","test","same"), null);
+      assert.equal(db.appendEvent("s","user","test",{command_id:"same", who:principal.user_id}), true);
+      assert.ok(fs.existsSync(file));
+    });
+    db.__closeForTests();
+    for (const principal of users) runWithRequestContext({ principal, operator_backend_auth }, () =>
+      assert.deepEqual(db.latestCommandEvent("s","test","same"),{command_id:"same", who:principal.user_id}));
+    assert.equal(fs.existsSync(path.join(root,"db","operator.sqlite")), false);
+  } finally {
+    db.__closeForTests();
+    if (previous === undefined) delete process.env.OPERATOR_WORKSPACE_ROOT;
+    else process.env.OPERATOR_WORKSPACE_ROOT = previous;
+  }
+});
+
 test("UI answers survive restart without repinning the task or exposing provider attachment text", async () => {
   process.env.OPERATOR_WORKSPACE_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "operator-visible-history-"));
   const database = await import("../src/memory/sqlite_store.js");

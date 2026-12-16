@@ -1,6 +1,7 @@
+import { isAstra63Model } from "./speed_config.js";
 import { createHash } from 'node:crypto';
 
-/** GPT-6.2 top-level instructions are outside cacheable input. The bound owner
+/** GPT-6.2 and 6.3 top-level instructions are outside cacheable input. The bound owner
  * already reconstructs its complete conversation, so put the exact current
  * guidance before that array on the wire only. Never mutate retained history,
  * promote caller content, reuse an old instruction string or infer cache hits.
@@ -8,7 +9,7 @@ import { createHash } from 'node:crypto';
  * Existing privileged messages retain top-level placement: moving guidance
  * before another developer/system message could change instruction precedence. */
 export function desktopInstructionPrefix(input: unknown, instructions: string | undefined, model: string, enabled: boolean) {
-  const eligible = enabled && model === 'gpt-6.2-sol' && Array.isArray(input)
+  const eligible = enabled && (model === 'gpt-6.2-sol'||isAstra63Model(model)) && Array.isArray(input)
     && !input.some(item => item && typeof item === 'object' && ['system', 'developer'].includes(item.role))
     && typeof instructions === 'string' && instructions.length > 0;
   return {

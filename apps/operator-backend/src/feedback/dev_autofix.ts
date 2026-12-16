@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { ensureWorkspaceLayout } from "../workspace.js";
-import { ensureCodexHomeAuth, ensureCodexHomeConfig } from "../codex/config.js";
+import { workspaceCodexHome, ensureCodexHomeAuth, ensureCodexHomeConfig } from "../codex/config.js";
 import type { DevHandoff } from "./dev_handoff.js";
 
 export type DevAutofixStartResult = {
@@ -61,7 +61,7 @@ function enabledInEnv(): boolean {
 }
 
 function getCodexHomeForDevAutofix(): string {
-  return path.join(ensureWorkspaceLayout().root, ".codex");
+  return workspaceCodexHome(ensureWorkspaceLayout().root);
 }
 
 function pathKey(env: NodeJS.ProcessEnv): string {

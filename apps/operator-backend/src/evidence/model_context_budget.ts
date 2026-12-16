@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { EvidenceProjectionV1, EvidenceTelemetryEventV1 } from "./evidence_ref.js";
 import { appendEvidenceTelemetry } from "./evidence_store.js";
 import {reduceNativeCorrectionPage} from './native_correction_projection.js';
@@ -107,6 +108,7 @@ export function prepareBoundedModelEvidenceInput(input: unknown, budget = getEvi
   type Slot = { row: number; block: number | null; envelope: any };
   const slots: Slot[] = [];
   const candidates: Array<{ slot: Slot; index: number; compact: any; saving: number }> = [];
+  const studyCopies: typeof candidates = [];
   const sheetCores: Array<{ slot: Slot; index: number; compact: any }> = [];
   const committedCores: Array<{ slot: Slot; index: number; compact: any }> = [];
   const object = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -305,11 +307,23 @@ export function prepareBoundedModelEvidenceInput(input: unknown, budget = getEvi
         || !p.diagnostics.every((d: unknown) => typeof d === 'string')
         || p.retrieval?.tool_name !== 'operator_retrieve_evidence' || !Number.isSafeInteger(p.retrieval.max_bytes)
         || p.retrieval.max_bytes <= 0) return;
-      const compact = {...p, key_counts: {}, key_facts: {}, truncated: true, additional_evidence: true,
+      // The optional study copy can move behind its existing reference only
+      // if those exact JSON bytes are retained. Never drop an unknown field.
+      const original={...p};
+      const study=p.supporting_study;
+      if(object(study) && study.schema==='operator.supporting-study.v1'
+        && Object.keys(study).sort().join(',')==='schema,usage,value' && typeof study.usage==='string'
+        && object(study.value) && p.media_type==='application/json' && p.truncated===true
+        && bytes(study.value)===p.byte_count
+        && 'sha256:'+createHash('sha256').update(JSON.stringify(study.value)).digest('hex')===p.content_hash) {
+        delete original.supporting_study;
+        studyCopies.push({slot,index,compact:original,saving:bytes(p)-bytes(original)});
+      }
+      const compact = {...original, key_counts: {}, key_facts: {}, truncated: true, additional_evidence: true,
         diagnostics: [...p.diagnostics, 'summary_fields_omitted_for_batch_budget: key_counts/key_facts are not absence or completion proof. Retrieve missing controls/facts from this evidence_id before relying on them.']};
       // projected_bytes describes the retained projection, not this model-only
       // presentation (as with selector_forms elision above). Raw hashes stay exact.
-      const saving = bytes(p) - bytes(compact);
+      const saving = bytes(original) - bytes(compact);
       if (saving > 0) candidates.push({slot, index, compact, saving});
     });
   };
@@ -323,8 +337,11 @@ export function prepareBoundedModelEvidenceInput(input: unknown, budget = getEvi
   // Stable largest-saving-first changes the fewest responses. Optional read
   // accelerators remain in durable evidence; controls are never candidates.
   candidates.sort((a, b) => b.saving - a.saving);
+  // Restore the pre-study presentation first. New display copies must not
+  // crowd out controls, existing summaries or native check data.
+  studyCopies.sort((a,b)=>b.saving-a.saving);
   const output = input.slice();
-  for (const {slot, index, compact} of candidates.slice(0, 512)) {
+  for (const {slot, index, compact} of [...studyCopies,...candidates].slice(0, 512)) {
     slot.envelope.evidence_projections[index] = compact;
     const row = output[slot.row], text = JSON.stringify(slot.envelope);
     if (slot.block === null) output[slot.row] = {...row, output: text};

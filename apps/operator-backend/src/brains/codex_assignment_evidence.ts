@@ -7,7 +7,7 @@ import { checkedEditIsCurrentV2,checkedReadIsCurrentV2 } from '../verification/c
 import { sameAssignmentBindingV2, type AssignmentSnapshotV2 } from "../domain/assignment-kernel/index.js";
 import { resultObservationEligibilityV2 } from "../domain/assignment-kernel/result_delivery.js";
 import type { assignmentWorkBudgetStatusV2 } from "../assignments/assignment_work_allowance_v2.js";
-import { assignmentBudgetForPrompt } from "./assignment_budget_prompt.js";
+import { assignmentBudgetForPrompt, handoffPacing } from "./assignment_budget_prompt.js";
 import {NATIVE_PROPERTY_COMPARISON_FACT_V2}from '../verification/native_property_comparison_v2.js';
 import {nativeAccessoryBranchDiagnosticV2} from '../verification/native_accessory_evidence_v2.js';
 import {WORK_PLAN_INSPECTION_PATHS} from '../assignments/native_inspection_coverage.js';
@@ -140,6 +140,41 @@ function inspectionReadCandidates(snapshot:AssignmentSnapshotV2){
  });
 }
 
+/** Tool feedback only. Reusing context still costs tokens on each provider
+ * response. Warn earlier when the last calls in this turn are growing. A
+ * forecast can suggest grouping reads, never stop work or authorize it. */
+function observationBudget(snapshot: AssignmentSnapshotV2, status: ReturnType<typeof assignmentWorkBudgetStatusV2>) {
+  const budget = assignmentBudgetForPrompt(status);
+  const runway = status.token_runway, remaining = status.resources.total_tokens.remaining;
+  if (!advisoryVerificationV2(snapshot) || !runway?.advisory_only || runway.sample_count < 2 || status.missing_usage_calls || remaining === null
+    || status.checkpoint_recommended || handoffPacing(status) || snapshot.outcome !== "active" || snapshot.terminal
+    || snapshot.execution_control?.state === "paused" || snapshot.provider_usage_hold || snapshot.pending_review_ids?.length
+    || snapshot.pending_input_variable_ids?.length || snapshot.unresolved_unknown_operation_ids.length
+    || snapshot.in_flight_provider_call_ids?.length || snapshot.in_flight_operation_ids.length) return budget;
+  const calls = Object.values(snapshot.provider_calls).sort((a,b) => Date.parse(b.completed_at ?? "") - Date.parse(a.completed_at ?? "")).slice(0,3);
+  const latest = calls[0];
+  if (!latest?.controller_turn_id || calls.length < 2 || calls.length > runway.sample_count
+    || calls.some(call => call.state !== "completed"
+      || !call.success || !call.binding || !sameAssignmentBindingV2(call.binding, snapshot.current_binding)
+      || call.controller_turn_id !== latest.controller_turn_id || call.provider !== latest.provider || call.model !== latest.model
+      || !Number.isFinite(Date.parse(call.completed_at ?? "")))) return budget;
+  const inputs = calls.map(call => call.usage?.input_tokens ?? 0);
+  if (inputs.some((input,i) => !Number.isSafeInteger(input) || input <= 0 || input > (calls[i]?.usage?.total_tokens ?? 0))) return budget;
+  let growth = Infinity;
+  for (let i = 1; i < calls.length; i++) {
+    if (Date.parse(calls[i-1]!.completed_at!) <= Date.parse(calls[i]!.completed_at!)) return budget;
+    growth = Math.min(growth, inputs[i-1]! - inputs[i]!);
+  }
+  // Keep the existing four-response warning. Look one response earlier:
+  // six repetitions of the host estimate, plus 1..6 increments of the
+  // smaller recent input increase. Save the last responses for review.
+  const rounds = 6;
+  const estimate = rounds * runway.tokens_per_call + growth * rounds * (rounds + 1) / 2;
+  if (growth <= 0 || !Number.isSafeInteger(estimate) || estimate <= remaining) return budget;
+  return { ...budget, guidance: budget.guidance
+    + " Inputs are growing. Five or fewer responses may fit. Group independent reads in one response and reuse their IDs. Keep dependent steps sequential. Reserve responses for required checks, any requested save and handoff. For visual work, inspect fresh pixels after the change." };
+}
+
 /** Bounded identity mapping; native payloads remain behind focused retrieval. */
 export function codexAssignmentEvidenceContextV2(snapshot: AssignmentSnapshotV2, operationId?: string,
   budgetStatus?: ReturnType<typeof assignmentWorkBudgetStatusV2>): string {
@@ -151,7 +186,7 @@ export function codexAssignmentEvidenceContextV2(snapshot: AssignmentSnapshotV2,
     })
     .sort((a, b) => b.observed_at.localeCompare(a.observed_at) || a.observation_id.localeCompare(b.observation_id));
   if (!observations.length && !budgetStatus) return "";
-  const hostBudget = budgetStatus ? { host_budget: assignmentBudgetForPrompt(budgetStatus) } : {};
+  const hostBudget = budgetStatus ? { host_budget: observationBudget(snapshot, budgetStatus) } : {};
   const hint=observedWorkReadbackGuidance(snapshot);
   const continuationReadback=hint?{continuation_readback:hint}:{};
   const acceptedChecks=verifiedPostconditions(snapshot);

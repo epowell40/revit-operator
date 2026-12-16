@@ -24,6 +24,25 @@ import type { AssignmentSnapshotV2 } from '../domain/assignment-kernel/snapshot.
 import {workReportPresentation} from './work_report_presentation.js';
 import {selectDesktopPdfArtifact} from '../domain/assignment-kernel/desktop_pdf_save.js';
 
+/** Presentation only. Claims can clear ready_items without incrementing completed_count. */
+export function advisoryChecklistNotice(
+  continuation: { reason: string; resource_advice_only?: boolean },
+  review: Pick<ReturnType<typeof compactWorkReviewV2>, 'total'|'counts'|'checked_edit_count'|'checked_edits_without_checklist_item'>,
+  ready: number | undefined, unresolvedFollowups: number
+) {
+  const ordinary = unresolvedFollowups === 0 && continuation.resource_advice_only === true &&
+    (continuation.reason === 'ordinary_task_reporting' || continuation.reason === 'no_ready_work');
+  if (ordinary && ready === 0 && review.total > 0 && review.counts.reported_unverified === review.total &&
+      review.checked_edit_count > review.checked_edits_without_checklist_item) {
+    return 'All declared items have unverified claims. completed_count can still be zero. Reuse current evidence. Check the original scope and finish any missing work, preservation, visual or save checks. When ready for independent review, use propose_completion with actual results, claimed_completed, remaining_work and uncertainties. Report blockers and stale or unverified evidence. This never certifies completion.';
+  }
+  const batch = ordinary && ready !== undefined && ready > 1
+    ? ' For independent items already supported by evidence, group separate complete calls in one response. Wait for their results before dependent items or final review.'
+    : '';
+  return 'Record complete for each declared item before propose_completion.' + batch +
+    ' In advisory mode, omit operation_ids for already-correct work. Reference retained apply IDs for edits and saved artifacts to associate their checks. Artifact items require independently verified save/readback and cannot be claimed. Other items are unverified claims. Native scope checks and source/layout review remain separate. Then propose_completion with claimed_completed, remaining_work and uncertainties. This never certifies completion.';
+}
+
 /** Optional optimistic concurrency fence for a host command prepared from an
  * earlier publication. No new completion semantics or evidence admission. */
 export function assertWorkPlanCommandVersion(snapshot: AssignmentSnapshotV2, action: string, expected?: number) {
@@ -146,15 +165,19 @@ export function manageAssignmentWorkPlan(input: { binding: AssignmentKernelBindi
     }
     if (!snapshot.terminal) snapshot = deriveAndSettleAssignmentKernelV2(input.binding, "Declared multi-part task scope updated.");
   } else if (input.action !== "status") throw new Error("work_plan_action_invalid");
+  const continuation = projectExecutionContinuation(snapshot);
+  const plan = projectWorkPlan(snapshot.work_plan, input.start, input.assumption_start, snapshot);
+  const review = compactWorkReviewV2(snapshot);
+  const followups = advisoryVerificationV2(snapshot) ? projectAdvisoryFollowupsV2(snapshot, input.followup_start) : null;
   return { ok: true, outcome: snapshot.outcome, work_plan_required: !advisoryVerificationV2(snapshot) && snapshot.spec.work_plan_required === true,
-    execution_continuation: projectExecutionContinuation(snapshot),
+    execution_continuation: continuation,
     verification_policy: advisoryVerificationV2(snapshot) ? "advisory" : "strict",
-    ...(advisoryVerificationV2(snapshot) ? { completion_proposal: snapshot.completion_proposal ?? null, advisory_followups: projectAdvisoryFollowupsV2(snapshot, input.followup_start), checklist_claims: snapshot.work_plan_claims ?? [],
-      notice: "Record complete for each declared item before propose_completion. In advisory mode, omit operation_ids for already-correct work; reference retained apply IDs for edits and saved artifacts to associate their checks. Artifact items instead require independently verified save/readback and cannot be claimed. Other items are unverified claims; native scope checks and source/layout review remain separate. Then propose_completion with claimed_completed, remaining_work and uncertainties. This never certifies completion." } : {}),
+    ...(followups ? { completion_proposal: snapshot.completion_proposal ?? null, advisory_followups: followups, checklist_claims: snapshot.work_plan_claims ?? [],
+      notice: advisoryChecklistNotice(continuation, review, plan?.ready_items.total, followups.unresolved_total) } : {}),
     work_allowance: { ...assignmentWorkAllowanceV2(snapshot), used_provider_calls: Object.keys(snapshot.provider_calls).length },
     budget_status: assignmentWorkBudgetStatusV2(snapshot, DEFAULT_ASSIGNMENT_PROGRESS_BUDGET_V2, new Date().toISOString()),
-    work_plan: projectWorkPlan(snapshot.work_plan, input.start, input.assumption_start, snapshot),
-    review_handoff: compactWorkReviewV2(snapshot),
+    work_plan: plan,
+    review_handoff: review,
     report_presentation: workReportPresentation(snapshot),
     scope_checks: projectWorkPlanScopeChecksV1(snapshot),
     interpretation_notice: "Scope descriptions and source basis are assistant interpretations. Item completion binds distinct independently verified operations; it is not independent certification of drawing coverage.",

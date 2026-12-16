@@ -3,9 +3,11 @@ import OpenAI from 'openai';
 import { imageInputManifest, retainImageInputDelivery } from './desktop_image_delivery.js';
 import { parseProviderResponseUsageV1, type ProviderResponseUsageV1 } from "@revitoperator/assignment-kernel-v2-contracts/provider-turn-usage";
 import { createOpenAiClient, resolveOpenAiApiKey } from "./openai_client.js";
+import { responseStatusForRelay, responseTextForRelay } from "./openai_response_text.js";
 import type { ModelCallReceipt } from "./contracts.js";
 import { createOpenAiModelCallReceipt } from "./model_call_telemetry.js";
 import {
+  DEFAULT_AGENT_MODEL,
   assertModelReasoningEffort,
   isReasoningEffort,
   isSafeModelId,
@@ -152,7 +154,7 @@ export function desktopComputerErrorResponse(error: unknown): { error: string; a
 }
 
 function resolveDesktopComputerModel(): string {
-  return normalizeModelId(process.env.OPERATOR_DESKTOP_COMPUTER_MODEL, "gpt-5.6-terra");
+  return normalizeModelId(process.env.OPERATOR_DESKTOP_COMPUTER_MODEL, DEFAULT_AGENT_MODEL);
 }
 
 function resolveDesktopComputerReasoningEffort(): ReasoningEffort {
@@ -241,28 +243,11 @@ function recordDesktopEvidenceUsage(
   });
 }
 
-function extractOutputText(response: any): string {
-  const direct = typeof response?.output_text === "string" ? response.output_text : "";
-  if (direct.trim()) return direct;
-
-  const parts: string[] = [];
-  const outputItems = Array.isArray(response?.output) ? response.output : [];
-  for (const item of outputItems) {
-    if (!item || item.type !== "message" || !Array.isArray(item.content)) continue;
-    for (const contentItem of item.content) {
-      if (!contentItem || contentItem.type !== "output_text" || typeof contentItem.text !== "string") continue;
-      if (contentItem.text) parts.push(contentItem.text);
-    }
-  }
-
-  return parts.join("");
-}
-
 function simplifyRelayResponse(response: any, modelCallReceipt: ModelCallReceipt): DesktopComputerRelayResponse {
   return {
     id: typeof response?.id === "string" ? response.id : "",
-    status: typeof response?.status === "string" ? response.status : undefined,
-    output_text: extractOutputText(response),
+    status: responseStatusForRelay(response),
+    output_text: responseTextForRelay(response),
     output: Array.isArray(response?.output) ? response.output : [],
     model: typeof response?.model === "string" ? response.model : undefined,
     model_call_receipt: modelCallReceipt

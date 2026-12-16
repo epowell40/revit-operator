@@ -43,6 +43,112 @@ namespace RevitBridge.Common.Tests
             using (var writer = new StreamWriter(zip.CreateEntry(path).Open(), new UTF8Encoding(false))) writer.Write(xml);
         }
 
+        private static (DrawingSpecRichParagraph[] Paragraphs, DrawingSpecSpacingReview Review) Spacing(string body, string styles)
+        {
+            var source = DocxDrawingSpecSourceReader.Read(Package(body, styles));
+            var paragraphs = source.Blocks.Select(item => DrawingSpecRichParagraph.Build(item, "Fallback", 10)).ToArray();
+            return (paragraphs, DrawingSpecSpacingReview.Check(paragraphs));
+        }
+
+        private const string Tracked = "<w:style w:type='paragraph' w:styleId='Base'><w:rPr><w:spacing w:val='5'/><w:kern w:val='28'/><w:sz w:val='40'/></w:rPr></w:style>" +
+            "<w:style w:type='paragraph' w:styleId='Banner'><w:basedOn w:val='Base'/><w:pPr><w:spacing w:before='144' w:line='360'/></w:pPr></w:style>";
+
+        [Fact]
+        public void InheritedTrackingAndActiveKerningBothBlockBeforeNativeWork()
+        {
+            var (paragraphs, review) = Spacing(P("Banner", "Heading") + "<w:p><w:r><w:t>Body</w:t></w:r></w:p>", Tracked);
+            var example = Assert.Single(review.Examples);
+            Assert.True(review.Blocked);
+            Assert.Equal(1, review.AffectedSpans);
+            Assert.Equal(1, review.TrackingSpans);
+            Assert.Equal(1, review.KerningSpans);
+            Assert.Equal("Banner", example.ParagraphStyle);
+            Assert.Equal("inherited", example.TrackingOrigin);
+            Assert.Equal("inherited", example.KerningOrigin);
+            Assert.Equal(.25, example.TrackingPoints);
+            Assert.Equal(14d, example.KerningFromPoints);
+            Assert.Contains("character_property_requires_native_mapping:kern", paragraphs[0].Warnings);
+            Assert.Equal("Heading", paragraphs[0].NativeText);
+            Assert.Equal(.1, paragraphs[0].BeforeInches, 9);
+            Assert.Equal(360, paragraphs[0].LineSpacingValue);
+            Assert.Empty(paragraphs[1].Warnings);
+            Assert.Contains("plan.characterSpacing", Assert.Throws<InvalidOperationException>(review.RequireSupported).Message);
+        }
+
+        [Fact]
+        public void ASpacingHoldReportsBothReasonsWithoutEnteringNativeExecution()
+        {
+            var (_, review) = Spacing(P("Banner", "Heading"), Tracked);
+            bool began = false;
+            var outcome = RevitBridge.Logic.Handlers.NativeMutationPreflightBoundary.Execute(enter =>
+            {
+                review.RequireSupported();
+                enter();
+                began = true;
+                return new object();
+            });
+            Assert.False(began);
+            Assert.Equal("none", OperatorAttemptSuccessfulSettlement.Classify(outcome, "apply", "POST", "/revit/import-drawing-spec").EffectState);
+            var response = Assert.IsType<System.Collections.Generic.Dictionary<string, object?>>(outcome);
+            var error = Assert.IsType<string>(response["error"]);
+            Assert.Contains("Tracked spans 1", error);
+            Assert.Contains("active kerning spans 1", error);
+            Assert.Equal("not_started", Assert.IsType<OperatorNativeTransactionReceipt>(response["transaction"]).Status);
+        }
+
+        [Theory]
+        [InlineData("-1")]
+        [InlineData("ten")]
+        public void InvalidKerningDoesNotBecomeAnInactiveThreshold(string value)
+        {
+            Assert.Throws<InvalidOperationException>(() => Spacing(P("Banner", "Sample"), Tracked.Replace("val='28'", "val='" + value + "'")));
+        }
+
+        [Fact]
+        public void OnlyEffectiveTextRunsCountAndParagraphSpacingIsIndependent()
+        {
+            var p = "<w:p><w:pPr><w:pStyle w:val='Banner'/></w:pPr><w:r/>" +
+                "<w:r><w:rPr><w:spacing w:val='0'/><w:sz w:val='24'/></w:rPr><w:t>Small</w:t></w:r>" +
+                "<w:r><w:rPr><w:spacing w:val='0'/><w:kern w:val='44'/></w:rPr><w:t> Title</w:t></w:r></w:p>";
+            var (paragraphs, review) = Spacing(p, Tracked);
+            review.RequireSupported();
+            Assert.False(review.Blocked);
+            Assert.Empty(review.Examples);
+            var first = Assert.Single(paragraphs);
+            Assert.Equal("Small Title", first.NativeText);
+            Assert.Empty(first.Warnings);
+            Assert.Equal(.1, first.BeforeInches, 9);
+            Assert.Equal(360, first.LineSpacingValue);
+        }
+
+        [Fact]
+        public void DirectTrackingAndKerningAtThresholdAreNotDiscarded()
+        {
+            var p = "<w:p><w:r><w:rPr><w:spacing w:val='-7'/><w:sz w:val='28'/><w:kern w:val='28'/></w:rPr><w:t>ABC</w:t></w:r></w:p>";
+            var (_, review) = Spacing(string.Concat(Enumerable.Repeat(p, 15)), Tracked);
+            Assert.Equal(15, review.AffectedSpans);
+            Assert.Equal(15, review.KerningSpans);
+            Assert.Equal(12, review.Examples.Count);
+            Assert.All(review.Examples, sample => {
+                Assert.Equal("direct", sample.TrackingOrigin);
+                Assert.Equal("direct", sample.KerningOrigin);
+                Assert.Equal(-.35, sample.TrackingPoints, 9);
+                Assert.Equal(3, sample.Length);
+            });
+        }
+
+        [Fact]
+        public void ACharacterStyleCanCarryTrackingIndependentlyOfTheParagraphStyle()
+        {
+            var body = "<w:p><w:r><w:rPr><w:rStyle w:val='Emphasis'/></w:rPr><w:t>Item</w:t></w:r></w:p>";
+            var style = "<w:style w:type='character' w:styleId='Emphasis'><w:rPr><w:spacing w:val='8'/></w:rPr></w:style>";
+            var (_, review) = Spacing(body, style);
+            Assert.Equal(1, review.TrackingSpans);
+            Assert.Equal(0, review.KerningSpans);
+            Assert.Equal("inherited", Assert.Single(review.Examples).TrackingOrigin);
+            Assert.Throws<InvalidOperationException>(review.RequireSupported);
+        }
+
         [Fact]
         public void ResolvesStyleInheritedMultilevelLabelsAndRestartsWithoutLosingBodyText()
         {

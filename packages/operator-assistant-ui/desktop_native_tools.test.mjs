@@ -1,5 +1,20 @@
 import assert from 'node:assert/strict';import test from 'node:test';
 import {installDesktopNativeTools,invokeDesktopNativeTool,desktopNativeBinding,singleExecutionInstructions} from './desktop_native_tools.mjs';
+test("host inspection excludes construction prompts but preserves the current owner and report obligations",()=>{
+ for(const mode of [undefined,'single_actor_review_v1','local_advisory_v1']){
+  const prompt=(effect)=>singleExecutionInstructions('Keep Pause and permissions.','Current canonical guidance.',mode,effect);
+  const inspect=prompt("read");
+  assert.match(inspect,/Keep Pause and permissions/);
+  assert.match(inspect,/Current canonical guidance/);
+  assert.match(inspect,/Preserve the model/);
+  assert.doesNotMatch(inspect,/correction pass|visually guided repairs|drawing reconstruction|drafted.*backchecked/);
+  if(mode==='single_actor_review_v1')assert.match(inspect,/report_work_for_review/);
+  for(const expected of ["apply","preview",undefined]){
+    assert.match(prompt(expected),/drafted.*backchecked/);
+    assert.ok(prompt(expected).length>inspect.length+6000);
+  }
+ }
+});
 const assignment={kernel_version:2,session_id:'s',goal_id:'a',run_id:'r',generation:1};
 test('the unified owner checkpoints a requested separate RVT before opening the family editor for refinement',()=>{
  for(const mode of [undefined,'single_actor_review_v1']){
@@ -42,6 +57,21 @@ test('successful attachment images carry a usable host call selector without cha
  assert.deepEqual(selector?.reference_attachment_read_options,[{call_id:'call_actual_read',page:1}]);
  assert.equal(selector.native_postcondition_verified,false);assert.equal(selector.whole_task_verified,false);
  assert.equal(delivered.find(c=>c.type==='input_image').image_url,raw.contentItems[1].imageUrl);
+ assert.deepEqual(JSON.parse(output.output).content,raw.contentItems);
+});
+
+test('a read over the review limit requests a smaller region and preserves valid sibling selectors',async()=>{
+ const summary={attachment_id:'attachment',sha256:'a'.repeat(64),pages_returned:[1,2],
+  coverage:[{page:2,image_bytes:5*1024*1024+1},{page:1,image_bytes:5*1024*1024}]};
+ const raw={success:true,contentItems:[{type:'inputText',text:JSON.stringify(summary)},
+  {type:'inputImage',imageUrl:'data:image/png;base64,AAAA'},{type:'inputImage',imageUrl:'data:image/png;base64,BBBB'}]};
+ const output=await invokeDesktopNativeTool({assignment,messageId:'m',responseId:'r',context:{},
+  call:{name:'native__operator_read_attachment',call_id:'call_mixed',arguments:JSON.stringify({attachment_id:'attachment',pages:[1,2]})},
+  request:async()=>({schema:'operator.desktop-native-result.v1',result:raw,stop_reason:null})});
+ const selector=output.native_model_output.output.filter(c=>c.type==='input_text').map(c=>JSON.parse(c.text)).find(c=>c.schema==='operator.attachment-review-selector.v1');
+ assert.deepEqual(selector?.reference_attachment_read_options,[{call_id:'call_mixed',page:1}]);
+ assert.deepEqual(selector.requires_smaller_read,[2]);assert.match(selector.usage,/smaller normalized region/);
+ assert.equal(selector.native_postcondition_verified,false);assert.equal(selector.whole_task_verified,false);
  assert.deepEqual(JSON.parse(output.output).content,raw.contentItems);
 });
 

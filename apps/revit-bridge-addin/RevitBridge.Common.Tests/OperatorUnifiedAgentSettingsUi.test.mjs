@@ -26,7 +26,7 @@ function boot(storage) {
 }
 
 test('native Settings preserves each offered model through change, reload, and the unified request payload', () => {
-  for (const model of ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
+  for (const model of ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
     const storage = new Map([['op.speedDefaultsVersion', 'unified-agent-56-v3'], ['op.reasoningEffort', 'high'], ['op.speedMode', '0'], ['op.speedDiet', '0']]);
     const page = boot(storage);
     page.model.value = model;
@@ -44,19 +44,27 @@ test('native Settings preserves each offered model through change, reload, and t
   }
 });
 
-test('native Settings keeps Sol as the default and rejects unknown stored or selected models', () => {
-  assert.match(select, /value=""gpt-5\.6-sol"" selected/);
+test('native Settings uses Astra as the default and rejects unknown stored or selected models', () => {
+  assert.match(select, /value=""gpt-6\.3-astra"" selected/);
   assert.equal([...select.matchAll(/\bselected\b/g)].length, 1);
   const fresh = boot(new Map());
-  assert.equal(fresh.settings().agent_model, 'gpt-5.6-sol');
+  assert.equal(fresh.settings().agent_model, 'gpt-6.3-astra');
   assert.equal(fresh.settings().agent_reasoning_effort, 'medium');
   const storage = new Map([['op.speedDefaultsVersion', 'unified-agent-56-v3'], ['op.agentModel', 'unknown-model']]);
   const page = boot(storage);
-  assert.equal(page.model.value, 'gpt-5.6-sol');
-  assert.equal(page.settings().agent_model, 'gpt-5.6-sol');
+  assert.equal(page.model.value, 'gpt-6.3-astra');
+  assert.equal(page.settings().agent_model, 'gpt-6.3-astra');
   page.model.value = 'unknown-model';
   page.model.change();
-  assert.equal(storage.get('op.agentModel'), 'gpt-5.6-sol');
+  assert.equal(storage.get('op.agentModel'), 'gpt-6.3-astra');
+});
+
+test('every fixed Astra effort survives a stored selection in all three UI fields', () => {
+  for (const effort of ['low','medium','high','xhigh','max']) {
+    assert.ok(source.includes('option value=""'+effort+'""'));
+    const payload=boot(new Map([['op.agentModel','gpt-6.3-astra'],['op.reasoningEffort',effort]])).settings();
+    for (const k of ['agent','planner','executor']) assert.equal(payload[k+'_reasoning_effort'],effort);
+  }
 });
 
 test('native pane removes cryptic switches and keeps optimized payload defaults', () => {

@@ -22,6 +22,7 @@ function topologyRequestParser(): (text: string) => string | null {
 
 import type { ChatRequest } from "./contracts.js";
 import { createOpenAiClient, resolveOpenAiApiKey } from "./openai_client.js";
+import { finalResponseText } from "./openai_response_text.js";
 import { appendEvent, getRecentMessages } from "./memory/sqlite_store.js";
 import { AEC_SEMANTIC_TASK_MAX_TEXT_CHARS, AEC_SEMANTIC_TASK_V1_SCHEMA, normalizeAecSemanticTaskV1, type AecSemanticTaskV1 } from "./aec_semantic_task.js";
 
@@ -90,12 +91,6 @@ reference.source_description may describe the grounded explicit source, current-
 Plain room receptacle-layout requests are layout+receptacle+create. They normally use current_project_precedent when no source is named; discovering a suitable analog is execution work, not a reason for material ambiguity.
 Tagging and other mutations require visual verification. Read operations never request mutation.
 Use ambiguity=material only when a consequential target or requested mutation cannot be grounded safely. Keep max_primary_actions small (normally 1-3) and max_results bounded.`;
-
-function outputText(response: any): string {
-  if (typeof response?.output_text === "string") return response.output_text;
-  for (const item of Array.isArray(response?.output) ? response.output : []) for (const content of Array.isArray(item?.content) ? item.content : []) if (typeof content?.text === "string") return content.text;
-  return "";
-}
 
 function canonicalizeProviderScopeDiscriminant(value: unknown): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
@@ -196,7 +191,7 @@ export class OpenAiAecSemanticTaskInterpreter implements AecSemanticTaskInterpre
     if (!apiKey) return null;
     const model = (process.env.OPERATOR_AEC_INTENT_MODEL || process.env.OPERATOR_PLANNER_MODEL || process.env.OPERATOR_OPENAI_MODEL || "gpt-5.6-sol").trim();
     const response = await createOpenAiClient(apiKey).responses.create({ model, reasoning: { effort: "medium" }, instructions, input: JSON.stringify(input), text: { format: { type: "json_schema", name: "aec_semantic_task_v1", strict: true, schema } } } as any);
-    const raw = outputText(response);
+    const raw = finalResponseText(response);
     return raw ? JSON.parse(raw) : null;
   }
 }

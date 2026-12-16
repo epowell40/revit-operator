@@ -1,3 +1,4 @@
+import {exhaustedPlanScouting, repeatedDiscoveryReads, REPEATED_READ_GUIDANCE} from './advisory_read_pacing.js';
 import {verifiedDeliverableTargetGroupsV2} from "../verification/verified_deliverable_targets_v2.js";
 import {desktopPdfCapability,validDesktopPdfIntent} from '../domain/assignment-kernel/desktop_pdf_save.js';
 import {assertDesktopPdfHost} from './desktop_pdf_host_authority.js';
@@ -13,7 +14,7 @@ import {createdSchedulePostconditionSatisfiedV2,isNativeScheduleDuplicateV2} fro
 import {NATIVE_PROPERTY_COMPARISON_FACT_V2}from '../verification/native_property_comparison_v2.js';
 import { isRegularSchedulePresentationEditV2, regularSchedulePresentationPostconditionSatisfiedV2 } from "../verification/regular_schedule_presentation_v2.js";
 import { projectParameterBindingPostconditionSatisfiedV2 } from "../verification/project_parameter_binding_v2.js";
-import {operationEffect,operationPurpose,admittedWorkUnit} from './assignment_operation_purpose.js';
+import { operationEffect, operationPurpose, admittedWorkUnit, criterionIdsAdmittedForOperationV2 } from './assignment_operation_purpose.js';
 import {scheduleCellReadIsFreshNativeV2,parameterReadIsFreshNativeV2,nativePropertyReadIsFreshNativeV2,circuitReadIsFreshNativeV2,scheduleFilterReadIsFreshNativeV2,validateFacts,evidenceInput,explicitMcpEnvelope,observationCommitLimit,nativePropertyComparisonControlFactV2,type AssignmentKernelMcpResultV2} from './native_observation_inputs_v2.js';
 import { familyCapacityRetryV2 } from "../domain/assignment-kernel/family_capacity_retry.js";
 import { COMPLETE_NATIVE_CHANGE_INVENTORY_FACT_V2, nativeChangeInventoryCompleteV2 } from "../verification/native_change_inventory_v2.js";
@@ -43,7 +44,6 @@ import {deletedElementsPostconditionSatisfiedV2}from '../verification/deleted_el
 import {isVisibilityPhasingEditV2,isVisibilityTemplateEditV2}from '../verification/visibility_view_contract_v2.js';
 import { modelPointMovePostconditionSatisfiedV2 } from "../verification/model_point_move_postcondition_v2.js";
 import { VERIFIED_DELIVERABLE_TARGETS_FACT_V2 } from "../domain/assignment-kernel/verified_work_targets.js";
-import { workPlanPendingV2 } from "../domain/assignment-kernel/work_plan.js";
 import { createHash } from "node:crypto";
 import { authorizedArtifactExportPath } from "../artifact_export_intent.js";
 import { reviewedTeammateNativeAliasRequest } from "../teammate_native_aliases.js";
@@ -62,7 +62,6 @@ import {
   evidenceClassForFulfillmentRoleV2,
   fulfillmentRoleCanCarryTaskCriteriaV2,
   normalizeSemanticFactsForEvidenceV2,
-  operationEffectAdmissibleForCriterionV2,
   operationMatchesTargetIdentityV2,
   operationTargetIdentityAliasesV2,
   operationProposalCanResolveInputSchemaGapV2,
@@ -213,52 +212,6 @@ function requestIdentity(input: Readonly<{
   };
 }
 
-function anticipatedResultSchemaIds(capabilityId: string, identity: OperationRequestIdentityV2): readonly string[] {
-  if (capabilityId === "revit_call_tool" && identity.method && identity.path) {
-    return [`operator-native/${identity.method}:${identity.path}/v2`];
-  }
-  return [`operator-capability/${capabilityId}/v2`];
-}
-
-function criterionIdsAdmittedForOperationV2(input: Readonly<{
-  snapshot: AssignmentSnapshotV2;
-  criterion_ids: readonly string[];
-  capability_id: string;
-  operation_effect: RequestedEffectV2;
-  request_identity: OperationRequestIdentityV2;
-}>): readonly string[] {
-  const nativeCapabilityId = input.request_identity.method && input.request_identity.path
-    ? `native:${input.request_identity.method}:${input.request_identity.path}`
-    : undefined;
-  const resultSchemas = anticipatedResultSchemaIds(input.capability_id, input.request_identity);
-  return input.criterion_ids.filter((criterionId) => {
-    // Generic read truth may already be established while the answer still
-    // needs additional native data. Keep those reads in the same task-evidence
-    // contract; otherwise their results become control evidence and cannot be
-    // delivered. Effect and capability/schema policy checks still apply.
-    const assemblingReadAnswer = input.snapshot.spec.result_delivery_required
-      && !input.snapshot.result_delivery
-      && input.snapshot.spec.requested_effect === "read"
-      && input.operation_effect === "read";
-    const continuingPlan = input.operation_effect === "apply" && Boolean(input.snapshot.work_plan) && workPlanPendingV2(input.snapshot);
-    if (input.snapshot.criteria[criterionId]?.status === "pass" && !assemblingReadAnswer && !continuingPlan) return false;
-    const criterion = input.snapshot.spec.criteria.find(candidate => candidate.criterion_id === criterionId);
-    const policy = criterion?.evidence_policy;
-    if (!policy) return false;
-    if (!operationEffectAdmissibleForCriterionV2({
-      assignment_requested_effect: input.snapshot.spec.requested_effect,
-      operation_requested_effect: input.operation_effect,
-      criterion
-    })) return false;
-    const capabilityAllowed = policy.allowed_capability_ids.length === 0
-      || policy.allowed_capability_ids.includes(input.capability_id)
-      || Boolean(nativeCapabilityId && policy.allowed_capability_ids.includes(nativeCapabilityId));
-    const resultSchemaAllowed = policy.allowed_result_schema_ids.length === 0
-      || resultSchemas.some(schemaId => policy.allowed_result_schema_ids.includes(schemaId));
-    return capabilityAllowed && resultSchemaAllowed;
-  }).sort();
-}
-
 function canonicalTargetId(targetTokens: readonly string[]): string | undefined {
   const exactIds = [...new Set(targetTokens.filter(token => /^id:[^\s]{1,240}$/.test(token)))];
   if (exactIds.length === 1) return exactIds[0];
@@ -348,6 +301,7 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
   target_tokens?: readonly string[];
   arguments: unknown;
   opened_at?: string;
+  model_discovery?: boolean;
 }>, desktopHost?:object): AssignmentKernelOperationLeaseV2 {
   if(desktopPdfCapability(input.capability_id)){
     const host=assertDesktopPdfHost(desktopHost,input.snapshot.current_binding);
@@ -545,6 +499,10 @@ export function openAssignmentKernelOperationV2(input: Readonly<{
     const restoration = scheduleFilterRestorationV1(snapshot, operation);
     if (restoration) Object.assign(operation, restoration);
   }
+  if (input.model_discovery && exhaustedPlanScouting(snapshot,operation))
+    throw Error("advisory_inspection_tail: The checklist has no open independent items after 12 or more exploratory reads. Stop searching and report the retained results and specific gaps now. If a requested deliverable is genuinely missing, record that work or perform the direct check. No completion has been inferred.");
+  if (input.model_discovery && repeatedDiscoveryReads(snapshot,operation) >= 3)
+    throw Error("repeated_unchanged_read: " + REPEATED_READ_GUIDANCE);
   appendCurrentAssignmentKernelEventV2({
     goal_id: snapshot.spec.binding.assignment_id,
     binding: snapshot.current_binding,

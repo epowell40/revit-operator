@@ -10,6 +10,7 @@ import { OPERATOR_BACKEND_CONTRACT_VERSION } from "../src/contracts.js";
 import { beginRevitCourierTurnContext, endRevitCourierTurnContext } from "../src/courier/revit_courier_context.js";
 import {
   REVIT_COURIER_JOB_VERSION,
+  REVIT_COURIER_RESULT_VERSION,
   __testOnlyResetRevitCourierJobIndexCache,
   authorizeRevitToolJobExecution,
   claimNextRevitToolJob,
@@ -89,16 +90,118 @@ test("context-free courier claims skip document-bound work while Revit is on Hom
   assert.equal(claimNextRevitToolJob({ session_id: "session-a", executor_id: "worker-1" }).job?.id, documentBoundId);
 });
 
-test("excluded pending courier work is denied while running outcome evidence remains untouched", () => {
+async function checkExcludedWork(t: import("node:test").TestContext, simulateLock: boolean) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "revit-courier-supported-scope-"));
+  const prior = process.env.OPERATOR_WORKSPACE_ROOT;
   process.env.OPERATOR_WORKSPACE_ROOT = root;
-  const pending = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST" });
-  const running = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST", status: "running" });
-  assert.equal(claimNextRevitToolJob({ session_id: "session-a", executor_id: "worker-1" }).job, null);
-  const read = (id: string) => JSON.parse(fs.readFileSync(path.join(root, "artifacts/revit-courier/jobs", id, "job.json"), "utf8"));
-  assert.equal(read(pending).status, "failed");
-  assert.match(read(pending).error, /fixed supported product inventory/);
-  assert.equal(read(running).status, "running", "An existing in-flight operation cannot be reclassified as no effect.");
+  try {
+    const pending = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST" });
+    const running = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST", status: "running" });
+    const file = (id: string, name: string) => path.join(root, "artifacts", "revit-courier", "jobs", id, name);
+    const job = file(pending, "job.json"), result = file(pending, "result.json"), active = file(running, "job.json");
+    const before = fs.readFileSync(job), inFlight = fs.readFileSync(active);
+    const poll = () => claimNextRevitToolJob({ session_id: "session-a", executor_id: "worker-1" }).job;
+    let replacements = 0;
+    if (simulateLock) {
+      const rename = fs.renameSync;
+      t.mock.method(fs, "renameSync", (src: fs.PathLike, dst: fs.PathLike) => {
+        if (String(dst) === job && ++replacements === 1) throw Object.assign(new Error("sharing violation"), {
+          code: "EPERM", errno: -4048, syscall: "rename", path: String(src), dest: String(dst)
+        });
+        return rename(src, dst);
+      });
+    }
+
+    let winner: Buffer | undefined;
+    try {
+      assert.equal(poll(), null);
+    } catch (error) {
+      // Only the Windows rename of this fixture's job summary after durable rejection.
+      const e = error as NodeJS.ErrnoException & { dest?: string };
+      const prefix = job + "." + process.pid + ".";
+      if (e?.code !== "EPERM" || e.errno !== -4048 || e.syscall !== "rename" || e.dest !== job
+        || typeof e.path !== "string" || !e.path.startsWith(prefix) || !/^\d+\.tmp$/.test(e.path.slice(prefix.length))) throw error;
+      winner = fs.readFileSync(result);
+      const denial = JSON.parse(winner.toString());
+      const reason = { code: "PRODUCT_TOOL_NOT_SUPPORTED", phase: "certification_final_execution", retryable: false, outcome_unknown: false };
+      assert.match(denial.error, /fixed supported product inventory/);
+      assert.equal(new Date(denial.finished_at).toISOString(), denial.finished_at);
+      assert.deepEqual(readRevitToolJobTerminalOutcome(pending), { status: "failed", error: denial.error, result: reason });
+      assert.deepEqual(denial, { version: REVIT_COURIER_RESULT_VERSION, id: pending, correlation_id: pending,
+        status: "failed", finished_at: denial.finished_at, error: denial.error, ...reason, result: reason });
+      assert.deepEqual(JSON.parse(fs.readFileSync(e.path, "utf8")), {
+        ...JSON.parse(before.toString()), status: "failed", finished_at: denial.finished_at, error: denial.error
+      });
+      t.diagnostic("Pending denial durable, summary rename hit EPERM. Checking one fresh poll.");
+      await new Promise(resolve => setTimeout(resolve, 50));
+      assert.deepEqual(fs.readFileSync(job), before);
+      assert.deepEqual(fs.readFileSync(active), inFlight);
+      assert.equal(fs.existsSync(file(running, "result.json")), false);
+      assert.deepEqual(fs.readFileSync(result), winner);
+      assert.equal(poll(), null);
+      assert.deepEqual(fs.readFileSync(result), winner);
+    }
+    if (simulateLock) { assert.ok(winner); assert.equal(replacements, 2); }
+    const summary = JSON.parse(fs.readFileSync(job, "utf8"));
+    assert.equal(summary.status, "failed");
+    assert.match(summary.error, /fixed supported product inventory/);
+    const receipt = JSON.parse(fs.readFileSync(result, "utf8"));
+    assert.deepEqual(summary, { ...JSON.parse(before.toString()), status: "failed", finished_at: receipt.finished_at, error: receipt.error });
+    assert.deepEqual(fs.readFileSync(active), inFlight, "An in-flight operation may have committed.");
+    assert.equal(fs.existsSync(file(running, "result.json")), false);
+  } finally {
+    t.mock.restoreAll();
+    __testOnlyResetRevitCourierJobIndexCache();
+    if (prior === undefined) delete process.env.OPERATOR_WORKSPACE_ROOT; else process.env.OPERATOR_WORKSPACE_ROOT = prior;
+  }
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+test("excluded pending courier work is denied while running outcome evidence remains untouched", t => checkExcludedWork(t, false));
+test("one interrupted summary rename reconciles the same denied receipt without claiming a sibling", t => checkExcludedWork(t, true));
+
+test("a persistently locked pending denial remains visible and a fresh poll reconciles its durable winner", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "revit-courier-reconcile-"));
+  const prior = process.env.OPERATOR_WORKSPACE_ROOT;
+  process.env.OPERATOR_WORKSPACE_ROOT = root;
+  try {
+    const id = writeJob(root, { path: "/revit/fire-alarm-layout", method: "POST" });
+    const dir = path.join(root, "artifacts", "revit-courier", "jobs", id);
+    const job = path.join(dir, "job.json"), result = path.join(dir, "result.json");
+    const initial = fs.readFileSync(job), rename = fs.renameSync, link = fs.linkSync;
+    let attempts = 0, publications = 0, locked = true;
+    t.mock.method(fs, "linkSync", (src: fs.PathLike, dst: fs.PathLike) => {
+      if (String(dst) === result) publications++;
+      return link(src, dst);
+    });
+    t.mock.method(fs, "renameSync", (src: fs.PathLike, dst: fs.PathLike) => {
+      if (String(dst) !== job || !locked) return rename(src, dst);
+      attempts++;
+      throw Object.assign(new Error("summary locked"), { code: "EPERM" });
+    });
+    const poll = () => claimNextRevitToolJob({ session_id: "session-a", executor_id: "worker-1" }).job;
+    assert.throws(poll, /summary locked/);
+    assert.equal(attempts, 1);
+    const receipt = fs.readFileSync(result);
+    assert.deepEqual(fs.readFileSync(job), initial);
+    assert.equal(readRevitToolJobTerminalOutcome(id)?.status, "failed");
+    assert.equal(JSON.parse(receipt.toString()).code, "PRODUCT_TOOL_NOT_SUPPORTED");
+    __testOnlyResetRevitCourierJobIndexCache();
+    assert.throws(poll, /summary locked/);
+    assert.equal(attempts, 1 + 1, "reconciliation is a separate single attempt");
+    locked = false;
+    assert.equal(poll(), null);
+    assert.equal(publications, 1);
+    const saved = JSON.parse(fs.readFileSync(job, "utf8"));
+    assert.equal(saved.status, "failed");
+    assert.equal(saved.finished_at, JSON.parse(receipt.toString()).finished_at);
+    assert.deepEqual(fs.readFileSync(result), receipt);
+  } finally {
+    t.mock.restoreAll();
+    __testOnlyResetRevitCourierJobIndexCache();
+    if (prior === undefined) delete process.env.OPERATOR_WORKSPACE_ROOT; else process.env.OPERATOR_WORKSPACE_ROOT = prior;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("empty courier polling scans terminal history once and discovers only new active jobs", () => {
@@ -1643,17 +1746,17 @@ test("Codex courier target extraction accepts canonical context and rejects iden
   const canonical = {
     revit: {
       courier_executor_id: "workstation-revit-courier-24024",
-      document: { title: "Duke B200", path: "C:\\models\\Duke B200.rvt" }
+      document: { title: "West Wing", path: "C:\\models\\West Wing.rvt" }
     }
   };
   assert.deepEqual(revitCourierTargetFromContext(canonical), {
     target_executor_id: "workstation-revit-courier-24024",
-    target_document_title: "Duke B200",
-    target_document_path: "C:\\models\\Duke B200.rvt"
+    target_document_title: "West Wing",
+    target_document_path: "C:\\models\\West Wing.rvt"
   });
   assert.throws(() => revitCourierTargetFromContext({
     ...canonical,
-    ui: { revit_document: { courier_executor_id: "other-revit-courier-99", title: "Duke B200", path: "C:\\models\\Duke B200.rvt" } }
+    ui: { revit_document: { courier_executor_id: "other-revit-courier-99", title: "West Wing", path: "C:\\models\\West Wing.rvt" } }
   }), /context integrity.*executors disagree/i);
   assert.throws(() => revitCourierTargetFromContext({
     ...canonical,
@@ -1673,13 +1776,13 @@ test("conflicting Sidecar identity cannot open an unbound courier lease", () => 
       ...revitCourierTargetFromContext({
         revit: {
           courier_executor_id: "workstation-revit-courier-24024",
-          document: { title: "Duke B200", path: "C:\\models\\Duke B200.rvt" }
+          document: { title: "West Wing", path: "C:\\models\\West Wing.rvt" }
         },
         ui: {
           revit_document: {
             courier_executor_id: "other-revit-courier-99",
-            title: "Duke B200",
-            path: "C:\\models\\Duke B200.rvt"
+            title: "West Wing",
+            path: "C:\\models\\West Wing.rvt"
           }
         }
       })
@@ -1695,12 +1798,12 @@ test("malformed declared courier fields return no actions before any courier lea
   process.env.OPERATOR_WORKSPACE_ROOT = root;
   process.env.OPERATOR_REVIT_TRANSPORT = "courier";
   const contexts = [
-    { revit: { courier_executor_id: "worker\nother", document: { title: "Duke B200", path: "C:\\models\\Duke B200.rvt" } } },
-    { revit: { courier_executor_id: "worker-1\n", document: { title: "Duke B200", path: "C:\\models\\Duke B200.rvt" } } },
-    { revit: { courier_executor_id: "\n", document: { title: "Duke B200", path: "C:\\models\\Duke B200.rvt" } } },
-    { revit: { courier_executor_id: "worker-1", document: { title: "x".repeat(513), path: "C:\\models\\Duke B200.rvt" } } },
-    { revit: { courier_executor_id: "worker-1", document: { title: ` ${"x".repeat(512)} `, path: "C:\\models\\Duke B200.rvt" } } },
-    { revit: { courier_executor_id: "worker-1", document: { title: "Duke B200", path: 42 } } }
+    { revit: { courier_executor_id: "worker\nother", document: { title: "West Wing", path: "C:\\models\\West Wing.rvt" } } },
+    { revit: { courier_executor_id: "worker-1\n", document: { title: "West Wing", path: "C:\\models\\West Wing.rvt" } } },
+    { revit: { courier_executor_id: "\n", document: { title: "West Wing", path: "C:\\models\\West Wing.rvt" } } },
+    { revit: { courier_executor_id: "worker-1", document: { title: "x".repeat(513), path: "C:\\models\\West Wing.rvt" } } },
+    { revit: { courier_executor_id: "worker-1", document: { title: ` ${"x".repeat(512)} `, path: "C:\\models\\West Wing.rvt" } } },
+    { revit: { courier_executor_id: "worker-1", document: { title: "West Wing", path: 42 } } }
   ];
   try {
     for (const [index, context] of contexts.entries()) {
@@ -1717,5 +1820,42 @@ test("malformed declared courier fields return no actions before any courier lea
     assert.equal(fs.existsSync(path.join(root, "config", "revit-courier-context.json")), false);
   } finally {
     delete process.env.OPERATOR_REVIT_TRANSPORT;
+  }
+});
+
+test("an unreadable active record cannot lose work or claim the stale target", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "revit-courier-warm-miss-"));
+  const prior = process.env.OPERATOR_WORKSPACE_ROOT;
+  process.env.OPERATOR_WORKSPACE_ROOT = root;
+  __testOnlyResetRevitCourierJobIndexCache();
+  try {
+    const id = writeJob(root);
+    const file = path.join(root, "artifacts", "revit-courier", "jobs", id, "job.json");
+    const poll = (executor_id: string) => claimNextRevitToolJob({ session_id: "session-a", executor_id }).job;
+    assert.equal(claimNextRevitToolJob({ session_id: "session-b", executor_id: "observer" }).job, null);
+    const original = fs.readFileSync;
+    const snapshot = original(file, "utf8");
+    let misses = 0;
+    t.mock.method(fs, "readFileSync", (...args: Parameters<typeof original>) => {
+      if (String(args[0]) === file) {
+        misses++;
+        throw Object.assign(new Error("simulated sharing violation"), { code: "EPERM" });
+      }
+      return original(...args);
+    });
+    assert.equal(poll("worker-1"), null);
+    assert.ok(misses > 0);
+    t.mock.restoreAll();
+    assert.equal(original(file, "utf8"), snapshot);
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(snapshot), target_executor_id: "worker-2" }));
+    assert.equal(poll("worker-1"), null, "new targeting still applies");
+    assert.equal(poll("worker-2")?.id, id);
+    assert.equal(poll("worker-2"), null, "no second claim");
+  } finally {
+    t.mock.restoreAll();
+    __testOnlyResetRevitCourierJobIndexCache();
+    if (prior === undefined) delete process.env.OPERATOR_WORKSPACE_ROOT;
+    else process.env.OPERATOR_WORKSPACE_ROOT = prior;
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

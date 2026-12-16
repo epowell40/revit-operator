@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { renameStagedFile } from '../rename_staged_file.js';
 import path from "node:path";
 import { ensureWorkspaceLayout } from "../workspace.js";
-import { listCachedGoals, observeListedGoal, resetGoalListCaches } from "./list_cache.js";
+import { listCachedGoals, listCachedGoalSteps, observeListedGoal, resetGoalListCaches } from "./list_cache.js";
 import {
   createDefaultLocalGoalEvidenceAuthority,
   type GoalAuthorityContext,
@@ -853,12 +853,14 @@ function goalListing(goal: GoalRecord): GoalListing {
   return { id: goal.id, updated_at: goal.updated_at, related_session_id: goal.related_session_id };
 }
 
+function readGoalListing(root: string, id: string): GoalListing | null {
+  const goal = readJson<GoalRecord>(path.join(root, id, "goal.json"));
+  return goal ? goalListing(goal) : null;
+}
+
 function readGoalListings(): GoalListing[] {
   const root = goalsRoot();
-  return listCachedGoals(root, id => {
-    const goal = readJson<GoalRecord>(path.join(root, id, "goal.json"));
-    return goal ? goalListing(goal) : null;
-  });
+  return listCachedGoals(root, id => readGoalListing(root, id));
 }
 
 function readListedGoals(listings: readonly GoalListing[]): GoalRecord[] {
@@ -878,7 +880,17 @@ export function listGoalsForSession(sessionId: string): GoalRecord[] {
 /** Internal discovery filters owned sessions before any presentation limit.
  * Callers must still derive task identity/status from the canonical journal. */
 export function listGoalCandidatesForSessions(allowed: (sessionId: string) => boolean): GoalListing[] {
-  return readGoalListings().filter(goal => Boolean(goal.related_session_id && allowed(goal.related_session_id)))
+  return filterCandidates(readGoalListings(), allowed);
+}
+
+export function* goalCandidateStepsForSessions(allowed: (sessionId: string) => boolean) {
+  const root = goalsRoot();
+  const listings = yield* listCachedGoalSteps(root, id => readGoalListing(root, id));
+  return filterCandidates(listings, allowed);
+}
+
+function filterCandidates(listings: GoalListing[], allowed: (sessionId: string) => boolean): GoalListing[] {
+  return listings.filter(goal => Boolean(goal.related_session_id && allowed(goal.related_session_id)))
     .map(goal => ({ ...goal }));
 }
 

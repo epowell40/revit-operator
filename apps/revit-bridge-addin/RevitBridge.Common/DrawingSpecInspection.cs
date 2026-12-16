@@ -67,7 +67,7 @@ namespace RevitBridge.Common
                             Flag(range.Superscript, style.VerticalAlignment == "superscript") && Flag(range.Subscript, style.VerticalAlignment == "subscript");
                         double expectedCap = sourceCapHeightFeet(style);
                         if (!Finite(expectedCap) || expectedCap <= 0 || !same || !string.Equals(n.Font, style.FontFamily, StringComparison.OrdinalIgnoreCase) || !Finite(n.TextSizeFt) ||
-                            Math.Abs(n.TextSizeFt - expectedCap) > 1e-9 || n.Color != Color(style.Color) || style.TrackingPoints != 0 ||
+                            Math.Abs(n.TextSizeFt - expectedCap) > 1e-9 || n.Color != Color(style.Color) || style.TrackingPoints != 0 || style.RequiresKerning ||
                             n.TypeBold || n.TypeItalic || n.TypeUnderline || !Finite(n.WidthScale) || Math.Abs(n.WidthScale - 1) > 1e-9 || n.Background != 1)
                         { result.SourceFormattingMatches = false; Issue("source_character_format_mismatch", s, "Font, physical cap height, color, base type or source range formatting differs. Range offset " + span.Start); }
                     }

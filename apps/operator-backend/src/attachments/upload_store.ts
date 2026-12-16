@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { ensureWorkspaceLayout, resolveFileUnderWorkspace } from "../workspace.js";
+import { decodeIesUpload } from "../lighting/attachment.js";
 import { appendUploadIndexRecord } from "./upload_index.js";
 import { buildAttachmentSourceAccess, type AttachmentSourceAccess } from './source_access.js';
 
@@ -78,6 +79,7 @@ function mimeFromExtension(ext: string): string | undefined {
   if (e === ".jpg" || e === ".jpeg") return "image/jpeg";
   if (e === ".png") return "image/png";
   if (e === ".json") return "application/json";
+  if (e === ".ies") return "application/x-ies";
   if (e === ".dwg") return "application/acad";
   return undefined;
 }
@@ -101,7 +103,7 @@ function ensureAllowedExtension(fileName: string, mime?: string): string {
   const name = sanitizeFileName(fileName);
   let ext = path.extname(name).toLowerCase();
   if (!ext && mime) ext = extensionFromMime(mime) ?? "";
-  if (!ext || !ALLOWED_EXTENSIONS.has(ext)) {
+  if (ext !== ".ies" && !ALLOWED_EXTENSIONS.has(ext)) {
     throw new Error(`Unsupported attachment type: ${ext || "unknown"}.`);
   }
   return ext;
@@ -213,7 +215,9 @@ export function storeAttachmentUpload(input: AttachmentUploadInput): StoredAttac
     throw new Error("Attachment sha256 mismatch.");
   }
 
-  const preferredRelativePath = tryNormalizePreferredPrintsRelativePath(input.relative_path, ext);
+  // Photometry is a bounded, named source. Never route a web to a print destination.
+  if (ext === ".ies") decodeIesUpload(bytes);
+  const preferredRelativePath = ext === ".ies" ? null : tryNormalizePreferredPrintsRelativePath(input.relative_path, ext);
   const reserved = preferredRelativePath
     ? reserveRelativePath(preferredRelativePath)
     : reserveUploadPath(buildDestinationName(finalName, ext));

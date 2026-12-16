@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {once} from 'node:events';
-import {CodexAppServer} from '../src/codex/app_server.js';
+import {CodexAppServer, CodexAppServerExitError} from '../src/codex/app_server.js';
 const base=path.dirname(fileURLToPath(import.meta.url));
 function fixture(t: TestContext,env: Record<string,string>={}){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'operator-transport-case-'));
@@ -26,6 +26,18 @@ test('stop rejects pending request without waiting for old process exit',async t
  const pending=client.request('test/hold',{});
  const rejected=assert.rejects(pending,/stopped/);client.stop();
  await Promise.race([rejected,new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error('stopped request remained unresolved')),500);timer.unref();})]);
+});
+test('an unexpected child exit rejects pending requests as local transport loss',async t=>{
+ const {client}=fixture(t);
+ await client.ensureStarted();
+ const child=client.proc;
+ const pending=assert.rejects(client.request('test/hold',{}),CodexAppServerExitError);
+ // A later echo proves that the child received the held request before exiting.
+ assert.deepEqual(await client.request('test/echo',{ordered:true}),{ordered:true});
+ const exited=once(child,'exit');
+ assert.equal(child.kill(),true);
+ await Promise.all([exited,pending]);
+ assert.equal(client.proc,null);
 });
 test('late server-request result never writes to replacement transport',async t=>{
  const {client,trace}=fixture(t);await client.ensureStarted();

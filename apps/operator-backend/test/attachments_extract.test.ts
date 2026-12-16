@@ -97,4 +97,12 @@ test("xlsx attachments produce excerpts with anchors", async () => {
   assert.match(excerpts[0]!.excerpts[0]!.anchor, /Excel Sheet=Vent/i);
   assert.match(excerpts[0]!.excerpts[0]!.text, /Ventilation Table/i);
   assert.match(excerpts[0]!.excerpts[0]!.text, /Room/i);
+  const posted = { ...attachments[0], sha256: excerpts[0].sha256 };
+  const [cached] = await getAttachmentExcerptsForPrompt([posted]);
+  assert.deepEqual(cached.excerpts, excerpts[0].excerpts);
+  ws.B3.v = 210;
+  xlsx.writeFile(wb, full);
+  const [changed] = await getAttachmentExcerptsForPrompt([posted]);
+  assert.equal(changed.excerpts.length, 0);
+  assert.match(changed.warning ?? "", /changed since upload/);
 });
