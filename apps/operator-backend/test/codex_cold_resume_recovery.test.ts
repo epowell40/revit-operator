@@ -19,7 +19,9 @@ import {appendEvent,getCodexThreadId,setCodexThreadId,__closeForTests} from '../
 function setup(t: TestContext){
  const previous=process.env.OPERATOR_WORKSPACE_ROOT,clients:CodexAppServer[]=[];
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'operator-thread-case-'));process.env.OPERATOR_WORKSPACE_ROOT=root;
- t.after(()=>{for(const client of clients)client.stop();__closeForTests();if(previous===undefined)delete process.env.OPERATOR_WORKSPACE_ROOT;else process.env.OPERATOR_WORKSPACE_ROOT=previous;fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:50});});
+ t.after(async()=>{for(const client of clients)client.stop();__closeForTests();if(previous===undefined)delete process.env.OPERATOR_WORKSPACE_ROOT;else process.env.OPERATOR_WORKSPACE_ROOT=previous;
+   // Wait for the fixture processes to release their working directory on Windows.
+   await fs.promises.rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});});
  const status=path.join(root,'status');fs.writeFileSync(status,'idle');
  const trace=path.join(root,'trace.jsonl');
  const make=()=>{const client=new CodexAppServer({cwd:root,codexHome:path.join(root,'.codex'),command:process.execPath,

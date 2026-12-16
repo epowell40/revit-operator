@@ -201,3 +201,21 @@ test("a height selection always keeps the measured source, level and phase",()=>
       assert.throws(()=>expandDesignSurvey({...q,[field]:undefined}),/band_ft keep source, level and phase/);
   }
 });
+
+test("Codex can register design surveys without draft-7 tuple syntax, retaining strict admission",()=>{
+  // A single unsupported tuple disabled all tools, including unrelated requests.
+  JSON.stringify(tool.inputSchema,(key,value)=>{
+    if(key==="items") assert.ok(!Array.isArray(value),"array-shaped items rejected by Codex");
+    return value;
+  });
+  const valid=new Ajv({strict:false}).compile(tool.inputSchema);
+  const pose={...base,step:"inline_fit",source:0,element_ids:[14,222],port_id:0,example_port_id:1,poses:[[7,0],[7,-90],[11,180]]};
+  assert.ok(valid(pose)&&valid(mount)&&valid(rays));
+  assert.equal(expandDesignSurvey(pose).mode,"read");
+  for(const bad of [{...pose,poses:[[5]]},{...rays,walk_ft:[[1,2,3],[2,3]]},
+    {...mount,origin_ft:[1,"two",3]},{...mount,clear_below_in:[3,5,1,2]}]) assert.equal(valid(bad),false);
+  // Each value could occupy some position in a pair. The order still matters.
+  for(const bad of [{...pose,poses:[[-90,7]]},{...pose,poses:[[7,7]]},
+    {...mount,clear_below_in:[3,5,100]},{...survey,step:"air_context",overlays:[[5,0]]}])
+    assert.throws(()=>expandDesignSurvey(bad));
+});

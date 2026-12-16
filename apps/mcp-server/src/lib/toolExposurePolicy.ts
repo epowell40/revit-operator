@@ -153,7 +153,7 @@ const POLICY_FILENAME = "tool_exposure_policy.v1.json";
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 // This is a deployment trust anchor, not a value learned from the policy file.
 // Update it only alongside a reviewed bundled policy artifact.
-const BUNDLED_POLICY_HASH = "sha256:fca77d331ef13d411f768b8af270d8c90d929d5833f4d28ea621f3f6b340482c";
+const BUNDLED_POLICY_HASH = "sha256:1ce16985f93c4b2a9c3ad5b0a7fded9757ac0b313dca1479a4097c3639ad7f06";
 const invokedMcpAlias = new AsyncLocalStorage<string>();
 declare const certifiedCourierAdmissionBrand: unique symbol;
 export type CertifiedCourierAdmission = {

@@ -166,7 +166,7 @@ test('selected local executor with stale capabilities cannot silently fall back 
   assert.equal(h.calls.length, 0);
 });
 
-function backendHarness({ ensure, stream } = {}) {
+function backendHarness({ ensure, stream, refreshScreen = async () => {} } = {}) {
   const state = { backendMessages: [], pendingAttachments: [] }; let restored = 0, dispatched = 0;
   const context = { state, AbortController, localStorage: { removeItem() {} }, CONTRACT_VERSION: 'v1',
     clearCertifiedReadLifecycle() {}, setStreaming(value) { state.streaming = value; }, setStatus() {},
@@ -175,7 +175,7 @@ function backendHarness({ ensure, stream } = {}) {
     mayRestoreRejectedChatSubmission,
     restoreChatSubmissionInput() { restored++; }, renderMessages() {}, showStaleComposerNotice: async () => {},
     certifiedReadConnectionLossFixture() {}, renderNextCertifiedReadUi() {}, pushBackendMessage() {},
-    syncGoals: async () => {}, refreshScreen: async () => {} };
+    syncGoals: async () => {}, refreshScreen, excludesComputerUse: composerIntake.excludesComputerUse };
   const send = runInNewContext(`${appBody('sendBackendPrompt', true)}; sendBackendPrompt`, context);
   return { send, state, restored: () => restored, dispatched: () => dispatched };
 }
@@ -323,4 +323,22 @@ test('New Chat intent is captured before a stale computer poll can repopulate se
  h.state.sessionId='old-session';h.state.taskNavigationAssignmentId='old-task';
  assert.equal(fresh.newComputerConversation,true);
  assert.equal(h.create('Continue saved work',[]).newComputerConversation,false);
+});
+
+test('a restricted fresh read uses only the backend and skips the optional post-answer capture', async () => {
+  const prompt = 'Read only using the native Revit API. Do not use computer control, access other documents, launch programs, or change the project.';
+  for (const profile of [localExecutor, null]) {
+    const h = routingHarness({ localExecutor: profile });
+    await h.send(h.create(prompt, []));
+    assert.deepEqual(h.calls.map(c => c.owner), ['backend']);
+    assert.equal(h.calls[0].submission.text, prompt);
+  }
+  for (const [text, expected] of [[prompt, 0], ['API-only.', 0], ['Inspect the screen.', 1]]) {
+    let captures = 0;
+    const h = backendHarness({ ensure: s => (s.sessionId = 'session'), refreshScreen: async () => { captures++; } });
+    await h.send({ id: 'test', text, attachments: [] }, { browserFreshnessChecked: true });
+    assert.equal(h.dispatched(), 1);
+    assert.equal(h.state.backendMessages.length, 1, 'successful response');
+    assert.equal(captures, expected, text);
+  }
 });

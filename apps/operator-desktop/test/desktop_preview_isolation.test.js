@@ -37,3 +37,50 @@ test('browser polling keeps the actual retained capture timestamp rather than cl
  const ui=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(ui,/state\.screenCapturedAt = response\.headers\.get\("x-operator-captured-at"\) \|\| new Date\(\)\.toISOString\(\)/);
 });
+
+import { excludesComputerUse } from '../public/composer_intake.mjs';
+import { affirmativeRevitLaunchIntent } from '../revit_launch_intent.mjs';
+
+test('fresh server admission suppresses the preview even with launch language or retained pixels', async () => {
+  const file = source.replace(/\r\n/g, '\n');
+  const start = file.indexOf('function parseRevitLaunchRequest(');
+  const end = file.indexOf('function parseFastSheetNameUpdate(', start);
+  const admission = file.indexOf('const automaticDirectRevitDelegate =');
+  const ready = file.indexOf('computerState.error =', admission);
+  assert.ok(start >= 0 && end > start && admission > end && ready > admission);
+  const policy = file.slice(start, end) + file.slice(admission, ready);
+  for (const [prompt, restricted] of [
+    ['Do not use computer control. Read the active model.', true],
+    ['Open Revit 2024 without taking screenshots.', true],
+    ['Use computer control to open Revit 2024.', false]
+  ]) {
+    const computerState = { screenshotBuffer: Buffer.from('retained'), screenshotVersion: 2, screen: {} };
+    const delegate = runInNewContext(policy + '\nautomaticDirectRevitDelegate', { prompt, attachments: [],
+      savedBinding: null, retainedDirection: null, clarificationContinuation: null, phase4CBPdfTransport: false,
+      computerState, excludesComputerUse, affirmativeRevitLaunchIntent, AbortController });
+    assert.equal(delegate, restricted, prompt);
+    const h = harness(computerState);
+    await h.run();
+    assert.equal(h.res.statusCode, restricted ? 409 : 200);
+    assert.equal(h.captures(), 0);
+    if (restricted) assert.equal(h.res.body, undefined);
+  }
+});
+
+test('polling after a suppressed run cannot request a fresh idle screenshot', () => {
+  const ui = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const start = ui.indexOf('const nextScreenshotVersion = Number(payload.screenshotVersion)');
+  const end = ui.indexOf('if (signature !== state.lastComputerSignature)', start);
+  assert.ok(start >= 0 && end > start);
+  for (const [wasBlocked, running, version, expected] of [
+    [true, false, 0, 0], [true, false, 1, 0], [true, true, 2, 1], [false, true, 2, 1]
+  ]) {
+    let calls = 0;
+    const state = { lastScreenshotVersion: 1, computerRunSubmissionPending: false, desktopCaptureSuppressed: false };
+    runInNewContext(ui.slice(start, end), { state, wasDesktopPreviewCaptureBlocked: wasBlocked,
+      desktopPreviewCaptureBlocked: (pending, suppressed) => pending || suppressed,
+      payload: { running, screenshotVersion: version }, refreshScreen: () => { calls++; } });
+    assert.equal(calls, expected);
+    assert.equal(state.lastScreenshotVersion, version);
+  }
+});

@@ -1,7 +1,7 @@
 import { agentModelRequiresReasoning, isOptionalProviderModel, normalizeAgentModel } from './agent_model_catalog.mjs';
 import { parseTaskNavigation, renderTaskList, renderSessionStart, taskDraftKey, taskStateLabel, currentTaskState, computerStateMatchesTask, computerStateIncludesSubmittedMessage } from "./task_navigation.mjs";
 import { createComposerDraftStore, staleComposerNotice, saveComposerRefreshTarget, readComposerRefreshTarget, clearComposerRefreshTarget } from "./composer_draft.mjs";
-import { beginComposerSend, selectChatSubmissionMode, startsFreshComputerConversation, routeSavedChatSubmission } from "./composer_intake.mjs";
+import { beginComposerSend, excludesComputerUse, selectChatSubmissionMode, startsFreshComputerConversation, routeSavedChatSubmission } from "./composer_intake.mjs";
 import { mayRestoreRejectedChatSubmission } from "./chat_submission_admission.mjs";
 import { checkpointDirectionContext, checkpointResumeReady, checkpointResourceRenewalContext, assertNewTaskAfterReport } from "./checkpoint_followup.mjs";
 import { acceptAssignmentMutationViewV2, retainNewerAssignmentViewsV2, savedAssignmentNavigationTargetV2, readSavedAssignmentHistoryV2 } from "./assignment_mutation.mjs";
@@ -5101,7 +5101,7 @@ async function sendBackendPrompt(submission, { browserFreshnessChecked = false, 
     // The answer is complete. Optional diagnostics must not hold Send/Stop busy.
     if (!assistantMessage.directContextAnswer) {
       void syncGoals().catch(() => {});
-      void refreshScreen().catch(() => {});
+      if (!excludesComputerUse(text)) void refreshScreen().catch(() => {});
     }
   } catch (error) {
     if (state.backendAbortController !== controller || state.taskNavigationEpoch !== navigationEpoch) return;
@@ -5237,9 +5237,10 @@ async function syncComputerState() {
   const nextScreenshotVersion = Number(payload.screenshotVersion) || 0;
   if (nextScreenshotVersion !== state.lastScreenshotVersion) {
     state.lastScreenshotVersion = nextScreenshotVersion;
-    void refreshScreen();
+    // Releasing a suppressed run must not trigger an idle OS capture.
+    if (!wasDesktopPreviewCaptureBlocked) void refreshScreen();
   }
-  if (wasDesktopPreviewCaptureBlocked && !desktopPreviewCaptureBlocked(state.computerRunSubmissionPending, state.desktopCaptureSuppressed)) {
+  if (payload.running && wasDesktopPreviewCaptureBlocked && !desktopPreviewCaptureBlocked(state.computerRunSubmissionPending, state.desktopCaptureSuppressed)) {
     void refreshScreen();
   }
 

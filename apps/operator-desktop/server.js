@@ -10743,7 +10743,8 @@ function deterministicDelegateOnlyTurnPolicy(userText) {
 function automaticDirectRevitDelegateTurnPolicy(userText, attachments = []) {
   const text = `${userText || ""}`.trim();
   if (!text) return false;
-  if (deterministicDelegateOnlyTurnPolicy(text) || parseRevitLaunchRequest(text)) return false;
+  // A launch request cannot override an explicit restriction on desktop access.
+  if (deterministicDelegateOnlyTurnPolicy(text)) return false;
   // The selected working owner retains native tools, eyes and correction
   // capability. A model noun or work verb is not consent to discard them.
   // Use the same explicit restriction rule as the ordinary composer; the

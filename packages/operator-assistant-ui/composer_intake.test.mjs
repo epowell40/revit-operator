@@ -83,3 +83,30 @@ test('fresh work does not need UI keywords and explicit API-only restrictions re
   assert.equal(selectChatSubmissionMode({...state,streaming:true,activeRunKind:'computer'},prompt),'computer-interject');
  }
 });
+
+test('explicit computer and screen restrictions select a native fresh owner in both modes', () => {
+  for (const prompt of [
+    'Do not use computer control.', 'No computer-control.', 'Don’t control my computer.',
+    'Without taking control of the desktop, inspect the model.', 'Avoid using computer use.',
+    'Inspect without opening computer-use.', 'Never use computer control tools.',
+    'No desktop screen capture.', 'No screenshots.', 'Do not take any desktop screenshots.',
+    "Don't take a screenshot.", 'Do not use desktop screen-capture.', 'Do not screenshot the desktop.',
+    'Do not capture my screen.', 'Without capturing the desktop, count the walls.',
+    'Use the native Revit API-only.', 'API‑only please.', 'Use only the Revit API.'
+  ]) {
+    assert.equal(excludesComputerUse(prompt), true, prompt);
+    for (const mode of [state, { computerUseAvailable: true }])
+      assert.equal(selectChatSubmissionMode(mode, prompt), 'backend', prompt);
+    assert.equal(selectChatSubmissionMode({ ...state, streaming: true, activeRunKind: 'computer' }, prompt), 'computer-interject');
+  }
+});
+
+test('positive requests and incidental nouns do not veto available computer capability', () => {
+  for (const prompt of [
+    'Use computer control to check the dialog.', 'Take a screenshot of the desktop.',
+    'Read the attached desktop screenshot.', 'Use the native Revit API where practical.',
+    'Use the API only if the dialog fails.', 'No screenshots are attached. Use computer control.',
+    'Do not use the Desktop folder. Open the UI.', 'No computer control panel goes on this wall.',
+    'Review the devices without changing the project.'
+  ]) assert.equal(selectChatSubmissionMode(state, prompt), 'computer-run', prompt);
+});

@@ -450,6 +450,7 @@
     "clinical_call_wet_limit.test.ts",
     "design_study.test.ts",
     "design_survey.test.ts",
+    "inline_survey.test.ts",
     "desktop_cache_stable_history.test.ts",
     "desktop_compacted_pixels.test.ts",
     "isolation.test.ts",
@@ -546,6 +547,7 @@
     "test/browser_asset_freshness.test.js",
     "test/idle_batch_worker.test.js",
     "test/composer_intake.test.js",
+    "test/desktop_preview_isolation.test.js",
     "test/conversation_rendering.test.js",
     "test/sidecar_revit_listener_identity.test.js",
     "test/task_navigation.test.js",
@@ -750,6 +752,22 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "native_only_intent_captures_desktop_before_dispatch_or_after_answer",
+      "coverage": [
+        "desktop:test/desktop_preview_isolation.test.js",
+        "desktop:test/composer_intake.test.js",
+        "javascript:package/operator-assistant-ui/composer_intake.test.mjs"
+      ]
+    },
+    {
+      "id": "tuple_in_one_survey_prevents_unrelated_native_requests_from_starting",
+      "coverage": [
+        "backend:design_survey.test.ts",
+        "backend:inline_survey.test.ts",
+        "backend:codex_cold_resume_recovery.test.ts"
+      ]
+    },
     {
       "id": "project_intake_revision_identity_compatibility_or_dependency_confusion",
       "coverage": [

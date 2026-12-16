@@ -3405,7 +3405,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/survey.ts",
-      "sha256": "sha256:87b1aa30811beab7e99b1796e468d205008738df536a8ec6e2b5494756240242"
+      "sha256": "sha256:75324a6c670236ddc1ecf8380be92745bf83d42f0dfd528bc209fa78fbda2bc3"
     },
     {
       "path": "apps/operator-backend/src/desktop_assignment_feedback.ts",
@@ -6321,7 +6321,7 @@
     },
     {
       "path": "apps/operator-backend/test/codex_cold_resume_recovery.test.ts",
-      "sha256": "sha256:e7736071a4b622b30242bc9ca9d04940f4eef18e654c171c48c7c1c76b5a9360"
+      "sha256": "sha256:4af3b1a9efee15c45e2c8c4bb28141f330ceb48ea453eb24ce9aabd6338722ca"
     },
     {
       "path": "apps/operator-backend/test/codex_completed_turn_admission.test.ts",
@@ -6621,7 +6621,7 @@
     },
     {
       "path": "apps/operator-backend/test/design_survey.test.ts",
-      "sha256": "sha256:475493ced51dfbac705034fe60cfd087bb2c0ea1a848b8bcb1a496b683402254"
+      "sha256": "sha256:553c59ec7f12d429a28bd723279c391d12eccdf73cbfa58cd1a4798e95d8bfb3"
     },
     {
       "path": "apps/operator-backend/test/desktop_bounded_window.test.ts",
@@ -14129,7 +14129,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:cf2bc44a8ce9a8ee8caa353c9490844bef7ba5ee77a42310d2ebf57d869c972e",
+  "inputs_hash": "sha256:e361520bab5007089a0e26f5a975592620f3782bf5bd30f9eb29902818258272",
   "result": {
     "passed": true,
     "checks": [
