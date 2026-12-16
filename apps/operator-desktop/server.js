@@ -16715,7 +16715,11 @@ app.post("/api/computer/run", async (req, res) => {
       completedAt: new Date().toISOString()
     });
     addComputerEvent(completionPersistenceError || completionPresentation.message);
-    const presentedText=[completionPresentation.retained_result_message||finalText,completionPresentation.retained_failure_message,await retainedOwnerWritingMessage()].filter(Boolean).join('\n\n');
+    const primaryText=completionPresentation.retained_result_message||finalText;
+    const retainedStop=completionPresentation.retained_failure_message;
+    // The bound stop already includes its full summary. Keep distinct provider text and all retained follow-ups.
+    const repeatsSummary=retainedStop && primaryText===stoppedWorkReturnResultMessage(completionSettlement,computerState.sidecarAssignment);
+    const presentedText=[repeatsSummary?null:primaryText,retainedStop,await retainedOwnerWritingMessage()].filter(Boolean).join('\n\n');
     if (presentedText) addComputerMessage("assistant", presentedText);
     if (completionPersistenceError) addComputerMessage("error", completionPersistenceError);
     finishComputerRunCertifiedRead(certifiedReadRun.generation, completionPersistenceError || completionPresentation.disposition === 'explicit_failure'

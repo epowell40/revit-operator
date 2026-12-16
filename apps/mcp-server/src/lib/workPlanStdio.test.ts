@@ -29,6 +29,9 @@ test("durable multi-room plan uses authenticated host binding and rejects invali
   await client.connect(transport);
   const workPlanTool = (await client.listTools()).tools.find(tool => tool.name === "operator_manage_work_plan");
   assert(workPlanTool);
+  const actionField = workPlanTool.inputSchema.properties?.action as { description?: string } | undefined;
+  assert.match(actionField?.description ?? "", /complete.*itemId.*operationIds.*Omit reason and completionProposal/);
+  assert.match(actionField?.description ?? "", /Only defer and resume_item accept top-level reason.*Use propose_completion for the separate handoff/);
   assert.match(workPlanTool.description??'',/at most 24 entries.*at most 1000 characters/);
   assert.match(workPlanTool.description??'',/Correct rejected report arguments without redoing model edits/);
   assert.match(workPlanTool.description ?? "", /\/revit\/get-element-summary.*includeTagReferences:true/);
@@ -51,6 +54,14 @@ test("durable multi-room plan uses authenticated host binding and rejects invali
   const completeCount=requests.length;
   const reasonRefusal=await client.callTool({name:'operator_manage_work_plan',arguments:retained74.attempts[0].arguments,_meta});
   assert.equal(reasonRefusal.isError,true);assert.match(JSON.stringify(reasonRefusal.content),/reason is only for defer\/resume_item/);
+  const completedItem = { action: "complete", itemId: "checked-item", operationIds: ["kept-operation"] };
+  const withReason = await client.callTool({name:"operator_manage_work_plan",arguments:{...completedItem,reason:"Checked"},_meta});
+  assert.equal(withReason.isError, true);
+  assert.match(JSON.stringify(withReason.content), /Omit reason and completionProposal on complete/);
+  const withProposal = await client.callTool({name:"operator_manage_work_plan",arguments:{...completedItem,
+    completionProposal:{claimed_completed:["Checked"],remaining_work:[],uncertainties:[]}},_meta});
+  assert.equal(withProposal.isError, true);
+  assert.match(JSON.stringify(withProposal.content), /advisory_proposal_arguments_invalid/);
   assert.equal(requests.length,completeCount,'invalid explanation remains refused before HTTP, with actionable recovery');
   for(const args of [retained74.attempts[1].arguments,{...retained74.attempts[1].arguments,operationIds:[]}]) {
     assert.notEqual((await client.callTool({name:'operator_manage_work_plan',arguments:args,_meta})).isError,true);

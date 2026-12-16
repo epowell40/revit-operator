@@ -1,6 +1,8 @@
 {
   "schema": "revit-operator.release-frontier/v1",
   "backend_tests": [
+    "work_return_terminal_result_http.test.ts",
+    "named_pdf_output.test.ts",
     "project_intake.test.ts",
     "project_sequence.test.ts",
     "project_sheets.test.ts",
@@ -529,6 +531,7 @@
     "lib/connectorWorkGuidance.test.ts"
   ],
   "desktop_tests": [
+    "test/computer_completion_persistence.test.js",
     "test/write_grant_preference.test.js",
     "test/completion_polling.test.js",
     "test/computer_task_observation.test.js",
@@ -756,6 +759,27 @@
     "NativeInstanceLauncherTests"
   ],
   "failure_families": [
+    {
+      "id": "duplicate_stopped_summary_with_saved_followups",
+      "coverage": [
+        "backend:work_return_terminal_result_http.test.ts",
+        "desktop:test/computer_completion_persistence.test.js"
+      ]
+    },
+    {
+      "id": "explicit_pdf_destination_without_a_separate_format_word",
+      "coverage": [
+        "backend:named_pdf_output.test.ts",
+        "backend:workbook_export_intent.test.ts"
+      ]
+    },
+    {
+      "id": "work_plan_complete_retries_unsupported_explanation_fields",
+      "coverage": [
+        "backend:sidecar_work_plan_routing_http.test.ts",
+        "mcp:lib/workPlanStdio.test.ts"
+      ]
+    },
     {
       "id": "assignment_study_missing_from_native_route_discovery",
       "coverage": [

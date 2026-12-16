@@ -624,7 +624,7 @@
     },
     {
       "path": "apps/mcp-server/src/lib/workPlanStdio.test.ts",
-      "sha256": "sha256:743a42ce76bf72f4313e1270b67ed0aebe6fc9245950b148215c0e866da60bb8"
+      "sha256": "sha256:e90de9e140a55a58d76ffdc2561a85cfa206e153f0a4d5041e5732fb1057c483"
     },
     {
       "path": "apps/mcp-server/src/lib/workspace.ts",
@@ -692,7 +692,7 @@
     },
     {
       "path": "apps/mcp-server/src/server.ts",
-      "sha256": "sha256:6c121c7afd39623e3c156f35e7d1e88ef82144ef7b79b709f0a33c107b0f3013"
+      "sha256": "sha256:4e3de3525f96ac9922e0f8c36ed07bf2b84bc9c49da60e7aef8f423342c3a0a5"
     },
     {
       "path": "apps/mcp-server/src/skills/alignCeilingDevices.ts",
@@ -936,7 +936,7 @@
     },
     {
       "path": "apps/operator-backend/src/artifact_export_intent.ts",
-      "sha256": "sha256:cd93c1c397697adc1d1ff851ac432df34176c41e9d6e6f4e709c64eeb9f42b30"
+      "sha256": "sha256:5fde1a8fc8412822e89c784ecf7015675ce908382a4c5d55919de3c505820e8b"
     },
     {
       "path": "apps/operator-backend/src/artifacts/artifact_bus.ts",
@@ -8416,6 +8416,10 @@
       "sha256": "sha256:abd31b736585a289606abd4a5801bdad3b049eec7ce9bf2b713e2bb9171a2c89"
     },
     {
+      "path": "apps/operator-backend/test/named_pdf_output.test.ts",
+      "sha256": "sha256:033f2a1985d5f113fc106ac10ddf65601146563a666d0044a7ca99cc928e091c"
+    },
+    {
       "path": "apps/operator-backend/test/native_accessory_ancillary.fixtures.ts",
       "sha256": "sha256:f414fd4923fbecdbd78c059ee924be89e57421455da88888e8c5f96c3392d2a7"
     },
@@ -14157,7 +14161,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:23e639c1dc79677bc63861f037fb735aa187cc29c15410e81b6b73c7f03e535d",
+  "inputs_hash": "sha256:102808ba80a760715ef5bd6ce329bf9aaa661ae0ed08d37785b56d0590b722c3",
   "result": {
     "passed": true,
     "checks": [
