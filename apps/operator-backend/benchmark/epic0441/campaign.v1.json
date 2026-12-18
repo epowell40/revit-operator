@@ -32,7 +32,7 @@
   },
   "fixture_contract": {
     "allowed_fixture_families": ["snowdon_architectural", "snowdon_electrical", "snowdon_hvac", "snowdon_plumbing", "snowdon_structural", "purpose_built_disposable"],
-    "forbidden_fixture_families": ["duke_three_byte_availability_sentinel", "unavailable_original_redline_model"],
+    "forbidden_fixture_families": ["three_byte_availability_sentinel", "unavailable_original_redline_model"],
     "hydrate_from_live_observation": true,
     "pristine_hash_required": true,
     "writable_copy_required_for_apply": true,

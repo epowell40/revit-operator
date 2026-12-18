@@ -427,8 +427,8 @@ const liveContext = {
     process_id: 70412,
     courier_executor_id: "executor-1",
     document: {
-      title: "Duke B200",
-      path: "C:\\models\\duke-b200.rvt",
+      title: "Sample West",
+      path: "C:\\models\\sample-west.rvt",
       projectIdentity: { fingerprint: "abc123" }
     }
   }
@@ -485,7 +485,7 @@ test("structured contract distinguishes teammate modes and fails closed on stale
   const action = buildTeammateTurnContract(request("Add a shock arrestor to the domestic water piping serving the toilet in room 2968T."));
   const stale = buildTeammateTurnContract({
     user_text: "Add a shock arrestor in room 2968T.",
-    context: { revit: { source: { live: false, error: "bridge offline" }, process_id: 70412, document: { title: "Duke", path: "C:\\duke.rvt" } }, ui: { revit_document: { title: "fallback", path: "C:\\fallback.rvt", process_id: 1 } } }
+    context: { revit: { source: { live: false, error: "bridge offline" }, process_id: 70412, document: { title: "Sample", path: "C:\\sample.rvt" } }, ui: { revit_document: { title: "fallback", path: "C:\\fallback.rvt", process_id: 1 } } }
   });
   assert.equal(conceptual.turn_kind, "conversation");
   assert.equal(conceptual.context_state, "not_required");

@@ -71,7 +71,7 @@ function usage(): string {
     "  npm run benchmark -- redline-hardening-scorecard [--input <classification.json>] [--output-dir <dir>] [--confidence-threshold 0.55] [--promotion-manifest <file>] [--min-reviewed-promotions 2]",
     "  npm run benchmark -- redline-grounding-report --scorecard <redline_hardening_scorecard.json> --output-dir <dir> [--template-dir <dir>] [--model-availability <redline_model_availability.json>] [--limit 20]",
     "  npm run benchmark -- redline-grounding-fill-packet --report <redline_grounding_report.json> --output-dir <dir> [--rank 1 | --redline-id <id>]",
-    "  npm run benchmark -- redline-model-availability --roots <dir,dir> --output-dir <dir> [--patterns B300,Duke,Mechanical,Mech,Plumb] [--max-scan-ms 10000] [--max-files-per-root 250000]",
+    "  npm run benchmark -- redline-model-availability --roots <dir,dir> --output-dir <dir> [--patterns Mechanical,Mech,Plumb] [--max-scan-ms 10000] [--max-files-per-root 250000]",
     "  npm run benchmark -- redline-family-availability --roots <dir,dir> --output-dir <dir> [--patterns damper,duct accessory,pipe accessory,valve,accessory] [--extensions rfa,rft] [--max-scan-ms 10000] [--max-files-per-root 250000]",
     "  npm run benchmark -- redline-live-readiness --artifacts-dir <dir> [--output-dir <dir>] [--promotion-manifest <file>] [--min-reviewed-promotions 2]",
     "  npm run benchmark -- redline-live-promotion-manifest --artifacts-dir <dir> --output <file> [--reviewed-by <name>] [--review-notes <text>]",

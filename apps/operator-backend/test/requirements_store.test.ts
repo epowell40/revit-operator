@@ -191,10 +191,10 @@ test("chat scope derivation does not bypass the saved-path boundary before finge
   mkWorkspace();
   const fingerprint = "a".repeat(64);
   const before = deriveRequirementScopesForChat({
-    context: { revit: { document: { title: "Duke B200", path: "C:\\Models\\Duke B200.rvt", projectIdentity: { fingerprint } } } }
+    context: { revit: { document: { title: "Sample West", path: "C:\\Models\\Sample West.rvt", projectIdentity: { fingerprint } } } }
   });
   const after = deriveRequirementScopesForChat({
-    context: { revit: { document: { title: "Duke B200 Archive", path: "D:\\Archive\\Duke B200 Archive.rvt", projectIdentity: { fingerprint } } } }
+    context: { revit: { document: { title: "Sample West Archive", path: "D:\\Archive\\Sample West Archive.rvt", projectIdentity: { fingerprint } } } }
   });
 
   assert.notDeepEqual(after.find(row => row.kind === "project"), before.find(row => row.kind === "project"));
@@ -202,7 +202,7 @@ test("chat scope derivation does not bypass the saved-path boundary before finge
 
 test("fingerprint rollout keeps exact legacy path-scoped requirements active", () => {
   mkWorkspace();
-  const pathOnlyContext = { revit: { document: { title: "Duke B200", path: "C:\\Models\\Duke B200.rvt" } } };
+  const pathOnlyContext = { revit: { document: { title: "Sample West", path: "C:\\Models\\Sample West.rvt" } } };
   const legacyProjectScope = deriveRequirementScopesForChat({ context: pathOnlyContext }).find(row => row.kind === "project")!;
   const saved = createRequirement({ scope: legacyProjectScope, key: "owner.valves", text: "Use the owner valve tagging standard." });
   const currentScopes = deriveRequirementScopesForChat({
@@ -218,10 +218,10 @@ test("chat scope derivation accepts the compatibility project fingerprint", () =
   mkWorkspace();
   const fingerprint = "b".repeat(64);
   const canonical = deriveRequirementScopesForChat({
-    context: { revit: { document: { title: "Duke B200", projectIdentity: { fingerprint } } } }
+    context: { revit: { document: { title: "Sample West", projectIdentity: { fingerprint } } } }
   });
   const sidecar = deriveRequirementScopesForChat({
-    context: { ui: { revit_document: { title: "Duke B200", project_fingerprint: fingerprint } } }
+    context: { ui: { revit_document: { title: "Sample West", project_fingerprint: fingerprint } } }
   });
 
   assert.equal(canonical.some(row => row.kind === "project"), false);
@@ -233,7 +233,7 @@ test("chat scope derivation fails closed when canonical and compatibility docume
   assert.throws(
     () => deriveRequirementScopesForChat({
       context: {
-        revit: { document: { title: "Duke B200", path: "C:\\Models\\Duke B200.rvt" } },
+        revit: { document: { title: "Sample West", path: "C:\\Models\\Sample West.rvt" } },
         ui: { revit_document: { title: "Snowdon Towers HVAC", path: "C:\\Models\\Snowdon.rvt" } }
       }
     }),
@@ -246,8 +246,8 @@ test("chat scope derivation fails closed when canonical and compatibility projec
   assert.throws(
     () => deriveRequirementScopesForChat({
       context: {
-        revit: { document: { title: "Duke B200", projectIdentity: { fingerprint: "a".repeat(64) } } },
-        ui: { revit_document: { title: "Duke B200", project_fingerprint: "b".repeat(64) } }
+        revit: { document: { title: "Sample West", projectIdentity: { fingerprint: "a".repeat(64) } } },
+        ui: { revit_document: { title: "Sample West", project_fingerprint: "b".repeat(64) } }
       }
     }),
     /document identities disagree/
@@ -258,7 +258,7 @@ test("chat scope derivation rejects a malformed declared project fingerprint", (
   mkWorkspace();
   assert.throws(
     () => deriveRequirementScopesForChat({
-      context: { revit: { document: { title: "Duke B200", path: "C:\\Models\\Duke B200.rvt", projectIdentity: { fingerprint: "not-a-sha256" } } } }
+      context: { revit: { document: { title: "Sample West", path: "C:\\Models\\Sample West.rvt", projectIdentity: { fingerprint: "not-a-sha256" } } } }
     }),
     /project fingerprint is malformed/
   );
@@ -269,7 +269,7 @@ test("chat scope derivation rejects non-string declared project fingerprints wit
   for (const fingerprint of [["a".repeat(64)], { value: "a".repeat(64) }]) {
     assert.throws(
       () => deriveRequirementScopesForChat({
-        context: { revit: { document: { title: "Duke B200", path: "C:\\Models\\Duke B200.rvt", projectIdentity: { fingerprint } } } }
+        context: { revit: { document: { title: "Sample West", path: "C:\\Models\\Sample West.rvt", projectIdentity: { fingerprint } } } }
       }),
       /project fingerprint must be a string/
     );
@@ -287,7 +287,7 @@ test("title-only Revit context is too weak to derive project memory scope", () =
 
 test("explicit and live Revit project scopes must agree", () => {
   mkWorkspace();
-  const context = { revit: { document: { title: "Duke B200", path: "C:\\Models\\Duke B200.rvt", projectIdentity: { fingerprint: "d".repeat(64) } } } };
+  const context = { revit: { document: { title: "Sample West", path: "C:\\Models\\Sample West.rvt", projectIdentity: { fingerprint: "d".repeat(64) } } } };
   const derived = deriveRequirementScopesForChat({ context }).filter(row => row.kind === "project");
   assert.deepEqual(
     deriveRequirementScopesForChat({ context: { ...context, requirements: { scopes: [derived[0]!] } } }).filter(row => row.kind === "project"),

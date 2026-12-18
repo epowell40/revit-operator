@@ -10,12 +10,12 @@ namespace RevitBridge.Common.Tests
         public void Request_Defaults_To_Include_Boundary_Metadata()
         {
             var request = JsonSerializer.Deserialize<LinkedRoomBoundariesRequest>(
-                "{\"levelName\":\"LEVEL 03\",\"linkedModelNameContains\":\"Pineville\"}",
+                "{\"levelName\":\"LEVEL 03\",\"linkedModelNameContains\":\"SampleCampus\"}",
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
 
             Assert.NotNull(request);
             Assert.Equal("LEVEL 03", request!.levelName);
-            Assert.Equal("Pineville", request.linkedModelNameContains);
+            Assert.Equal("SampleCampus", request.linkedModelNameContains);
             Assert.True(request.includeBoundarySegmentMetadata);
         }
 

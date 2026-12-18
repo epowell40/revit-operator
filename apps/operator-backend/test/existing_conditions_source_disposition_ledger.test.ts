@@ -26,9 +26,9 @@ function disposition(
     package_fingerprint_sha256: "a".repeat(64),
     source_receipt_sha256: "b".repeat(64),
     source_receipt_schema: "operator.sheet_vector_element_topology.v1",
-    source_frame_id: "e210-registered-render",
-    registration_context_id: "e210-to-e310-grid-controls",
-    target_key: "electrical:l43:room-1900",
+    source_frame_id: "sample-a-registered-render",
+    registration_context_id: "sample-a-to-sample-b-grid-controls",
+    target_key: "electrical:x72:room-demo",
     disposition: "accepted_source_observation",
     reason_code: "source_supported",
     evidence_group_ids: ["group_0123456789abcdef0123"],
@@ -60,7 +60,7 @@ test("source disposition shares the monotonic repair ledger without registering 
       sessionId,
       disposition: disposition({
         source_receipt_sha256: "c".repeat(64),
-        source_frame_id: "e310-registered-render",
+        source_frame_id: "sample-b-registered-render",
         disposition: "abstained",
         reason_code: "registered_cross_page_no_target",
         evidence_group_ids: [],
@@ -76,7 +76,7 @@ test("source disposition shares the monotonic repair ledger without registering 
 
     const latest = latestExistingConditionsSourceDispositionV1(
       sessionId,
-      "electrical:l43:room-1900"
+      "electrical:x72:room-demo"
     );
     assert.equal(latest?.status, "follow_up");
     assert.equal(latest?.disposition.reason_code, "registered_cross_page_no_target");

@@ -1,8 +1,8 @@
 {
   "schema": "revit-operator.epic-0437-native-build-manifest.v2",
   "candidate_source_hash": "sha256:daec4b624b7a0ca07d67fe78bd4f56bf5e5277e7254dfcddf0acc31c344604cc",
-  "policy_hash": "sha256:27840d755a8f24d432cba44f0147c93e18949e4937ceff84409f954bf585ef78",
-  "source_inputs_hash": "sha256:05deb1a4104e9ee38229dd0801a0b6da24739231abdbd068c4680be6899afcd8",
+  "policy_hash": "sha256:a58d38b653901c4780459e5545d9c5c88c196cea9c67d429fe71b2556b1f24db",
+  "source_inputs_hash": "sha256:7512d85054d67c1aad7c3e067f662ec42ab3a105739f790102aa055b5eb01331",
   "source_inputs": [
     {
       "path": "apps/mcp-server/package-lock.json",
@@ -1763,7 +1763,7 @@
     },
     {
       "path": "apps/operator-backend/src/benchmark/redline_grounding_fill_packet.ts",
-      "sha256": "sha256:156ee1dc60d97611c39f9b7c020a1d93498f2283a97393530ebaddd65f4f665c"
+      "sha256": "sha256:30e859ecb2b7b600835c4ec4abbe68d0d91b800ee72204141b91925630962cdb"
     },
     {
       "path": "apps/operator-backend/src/benchmark/redline_grounding_report.ts",
@@ -1779,7 +1779,7 @@
     },
     {
       "path": "apps/operator-backend/src/benchmark/redline_model_availability.ts",
-      "sha256": "sha256:4f17e0b15862b1ae2470f1636acfbd47b59bca19ac60627ab5b2a09c37f4a88f"
+      "sha256": "sha256:528956a92d4a21fa5229b96df947277c78b058ab9196685159354d07702a92b1"
     },
     {
       "path": "apps/operator-backend/src/benchmark/redline_promotion_evidence.ts",
@@ -5144,7 +5144,7 @@
     },
     {
       "path": "apps/operator-backend/src/tools/benchmark.ts",
-      "sha256": "sha256:71137b5c69445187bc1cebd6c7598ef6aca9c1bb704219fb4d7ffe90332bc807"
+      "sha256": "sha256:35d0ba1ac4d5e87b217af753767624683dbee34882c3c2d7679a4b591bd97eb4"
     },
     {
       "path": "apps/operator-backend/src/tools/benchmark_protocol_v2.ts",
@@ -5836,7 +5836,7 @@
     },
     {
       "path": "apps/operator-backend/test/aec_query_runtime.test.ts",
-      "sha256": "sha256:dc1f9b54899bc009dff6d1ae0e76de5ae6e96c21350cbd8a0ecbd0112dd5c75d"
+      "sha256": "sha256:e61b2ec82dbe0444db553910de0281ec192469a21ea234689efa0fe172ff78ab"
     },
     {
       "path": "apps/operator-backend/test/aec_scope_work_package.test.ts",
@@ -5868,7 +5868,7 @@
     },
     {
       "path": "apps/operator-backend/test/agent_response_policy.test.ts",
-      "sha256": "sha256:d90d328ccd83033ccb48bd3dc22323e53ff8e3af1fe4b44f4ad876e5c3a356fa"
+      "sha256": "sha256:d1048371fcbb363001b24fa753183342a5af00ebd0e50c9c61d00215b3b8a953"
     },
     {
       "path": "apps/operator-backend/test/air_connections.test.ts",
@@ -6936,7 +6936,7 @@
     },
     {
       "path": "apps/operator-backend/test/epic0441_campaign.test.ts",
-      "sha256": "sha256:912a51d89ebefa32a259512f1bcb137208304e5204295f629ee1614188f98113"
+      "sha256": "sha256:7dc50681df7e4a5905c35023e2f9b7cf4584e629c76a2bb11a7b845b2b5696da"
     },
     {
       "path": "apps/operator-backend/test/epic0442_authenticated_campaign.test.ts",
@@ -7252,11 +7252,11 @@
     },
     {
       "path": "apps/operator-backend/test/existing_conditions_sheet_vector_symbol_association.test.ts",
-      "sha256": "sha256:689d9f54ce6be9cbab1eb9a5f8b2d73f61f5d28780e4b7f4aa333d6723222f6a"
+      "sha256": "sha256:d05c47786a23e20945b7cbd9ca28a97c1af84b80be7c6c9d54531cca8aab60db"
     },
     {
       "path": "apps/operator-backend/test/existing_conditions_sheet_vector_text.test.ts",
-      "sha256": "sha256:8066ebfe16dd9edbee83b4ce489f7645c6295fdca3d80df56c0105da2d436d15"
+      "sha256": "sha256:d75d8360c3121ca4aa7458b7d57bb013c6d5273b1870369ca95ee84f1867c28a"
     },
     {
       "path": "apps/operator-backend/test/existing_conditions_sheet_workbench.test.ts",
@@ -7264,7 +7264,7 @@
     },
     {
       "path": "apps/operator-backend/test/existing_conditions_source_disposition_ledger.test.ts",
-      "sha256": "sha256:e603aacb6fd1667cd8cf1daba38ee24cdfcd49102068368138216e9d85cb726e"
+      "sha256": "sha256:562bb5345127c975ca251052bd77706bd80fead3d1f6e67a363fbe70d6806630"
     },
     {
       "path": "apps/operator-backend/test/existing_conditions_source_native_pair_health.test.ts",
@@ -7304,7 +7304,7 @@
     },
     {
       "path": "apps/operator-backend/test/external_provider_brain.test.ts",
-      "sha256": "sha256:51a682c89fda75c493f205bc7cfd52046f4cd3112c0d103159699d482f0f32a2"
+      "sha256": "sha256:a4aac932f4e3e9453d5a4adf46c1032dd77d1ff3b012096df458b2631a2c75a3"
     },
     {
       "path": "apps/operator-backend/test/external_provider_lifecycle.test.ts",
@@ -9023,6 +9023,10 @@
       "sha256": "sha256:02d0a524c16134738c25df93a64d1a7cec9a72d090327a21e1328e66e9b9c1d6"
     },
     {
+      "path": "apps/operator-backend/test/redline_model_availability.test.ts",
+      "sha256": "sha256:71a926d2d5bf4686396b95182c7ce06fa9c3a25ea729d043403630fe36b9192e"
+    },
+    {
       "path": "apps/operator-backend/test/redline_routing_readiness.test.ts",
       "sha256": "sha256:7a8643ffae555965e8f373a0d1da07c3b092de79569dfe1ca3c419ec75792d08"
     },
@@ -9108,7 +9112,7 @@
     },
     {
       "path": "apps/operator-backend/test/requirements_store.test.ts",
-      "sha256": "sha256:cb5dcea488d9c5aae1b73d1652a236e3b46802ffb30e81fdbd5458d4d73a1a34"
+      "sha256": "sha256:904e308083ef63a9c0732794ad572f283acbdbe3f561969f338238649374a2fa"
     },
     {
       "path": "apps/operator-backend/test/result_delivery_diagnostics.test.ts",
@@ -9136,7 +9140,7 @@
     },
     {
       "path": "apps/operator-backend/test/revit_context_policy.test.ts",
-      "sha256": "sha256:9cf239514cf3a3bf797341d7e8ba267637ff05bf8d165a64cca381bf4be19acd"
+      "sha256": "sha256:742aba0ca2386760f1faff3761d6765bc6bf662dcac9dedaa158dfcc344feebe"
     },
     {
       "path": "apps/operator-backend/test/revit_control_plane_contract.test.ts",
@@ -9496,7 +9500,7 @@
     },
     {
       "path": "apps/operator-backend/test/teammate_loop_runtime.test.ts",
-      "sha256": "sha256:079a9d246023ec929c909d5d5fe876cee204a06faf1d1d0613e279ae00cfb336"
+      "sha256": "sha256:71b02d308379f436b94e00b66603af5b4119146c4f88e4c998dd90d4700e63df"
     },
     {
       "path": "apps/operator-backend/test/teammate_mutation_intent_binding.test.ts",
@@ -10324,7 +10328,7 @@
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/LinkedRoomBoundariesHandlerTests.cs",
-      "sha256": "sha256:95a061cf5de9250f16e05929c5e855cf6883d104f8141536d5666a6e4b44db1d"
+      "sha256": "sha256:64515b3963cef2a058c078a3602a5830574e01f41e049df2e670d0d585a8f2e5"
     },
     {
       "path": "apps/revit-bridge-addin/RevitBridge.Common.Tests/LoadedFamilySymbolLookupTests.cs",
@@ -14173,15 +14177,15 @@
   "binaries": {
     "common": {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/bin/Release/net48/RevitBridge.Common.dll",
-      "sha256": "sha256:c3863abf452f29e3ba555b589eb4992eb7c41da0214d3d879b38c899c50c3f8f"
+      "sha256": "sha256:438ef1d116f59a31f123000631a3145b838b055d2cec5e70b44cb22e9711b692"
     },
     "logic": {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/bin/Release/net48/RevitBridge.Logic.dll",
-      "sha256": "sha256:eae8d756086757d36671cd4e00d4c2fb3c2a1146e5ab3a940441e734639d0632"
+      "sha256": "sha256:25a058480007bce8f2e946cf815940158f11651ad2fcd0751d9ba0258a198c43"
     },
     "bridge": {
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:a591467cd7b54ea558de65cd23903b28a1559f409e821998dac77afe894a63f6"
+      "sha256": "sha256:253b176f1fe6545deb75ad5a16ba19c5f95aacf8a6135a546114989e1b03f428"
     }
   },
   "runtime_dependencies": [
@@ -14228,19 +14232,19 @@
     {
       "name": "RevitBridge.Common.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Common.dll",
-      "sha256": "sha256:c3863abf452f29e3ba555b589eb4992eb7c41da0214d3d879b38c899c50c3f8f",
+      "sha256": "sha256:438ef1d116f59a31f123000631a3145b838b055d2cec5e70b44cb22e9711b692",
       "host": null
     },
     {
       "name": "RevitBridge.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:a591467cd7b54ea558de65cd23903b28a1559f409e821998dac77afe894a63f6",
+      "sha256": "sha256:253b176f1fe6545deb75ad5a16ba19c5f95aacf8a6135a546114989e1b03f428",
       "host": null
     },
     {
       "name": "RevitBridge.Logic.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Logic.dll",
-      "sha256": "sha256:eae8d756086757d36671cd4e00d4c2fb3c2a1146e5ab3a940441e734639d0632",
+      "sha256": "sha256:25a058480007bce8f2e946cf815940158f11651ad2fcd0751d9ba0258a198c43",
       "host": null
     },
     {
@@ -14328,6 +14332,6 @@
       "host": null
     }
   ],
-  "runtime_dependencies_hash": "sha256:50aa0067b80ce16e2023fc9bf1017115ea7abc51f505917ea05918390d205fee",
-  "built_at_utc": "2026-12-16T11:00:32.677Z"
+  "runtime_dependencies_hash": "sha256:57addd759f34cadaffd9fcb95a6f042cd29f01d6734e3f94e85bca5cf8992154",
+  "built_at_utc": "2026-12-18T15:43:43.848Z"
 }

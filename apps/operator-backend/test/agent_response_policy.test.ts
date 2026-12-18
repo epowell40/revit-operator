@@ -119,12 +119,12 @@ test("per-turn teammate contract requires live grounding, focused clarification,
       schema: "revit-operator.context.v1",
       source: { live: true },
       process_id: 42,
-      document: { title: "Duke B200", path: "C:\\models\\duke.rvt" }
+      document: { title: "Sample West", path: "C:\\models\\sample.rvt" }
     }
   });
   const mutation = formatAgentTurnContract(
     "Add a shock arrestor to the domestic water piping serving the toilet in room 2968T.",
-    { ui: { revit_document: { title: "Duke B200", path: "C:\\models\\duke.rvt", process_id: 42 } } }
+    { ui: { revit_document: { title: "Sample West", path: "C:\\models\\sample.rvt", process_id: 42 } } }
   );
   const preview = formatAgentTurnContract("Show me what would be affected before deleting anything.");
 

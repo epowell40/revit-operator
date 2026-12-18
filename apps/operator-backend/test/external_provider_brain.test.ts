@@ -593,8 +593,8 @@ test("Claude existing-conditions route completes provider-neutral source preflig
         process_id: 70412,
         courier_executor_id: "executor-test",
         document: {
-          title: "Duke B200",
-          path: "C:\\models\\duke-b200.rvt",
+          title: "Sample West",
+          path: "C:\\models\\sample-west.rvt",
           projectIdentity: { fingerprint: "external-provider-test" }
         }
       }
