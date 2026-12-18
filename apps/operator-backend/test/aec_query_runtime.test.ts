@@ -449,10 +449,10 @@ test("where query follows exact discovered ids with geometry-aware room resoluti
       requestedElementIdsMissingCount: 1,
       itemsComplete: false,
       items: [
-        { elementId: 101, levelName: "LEVEL 02", roomNumber: "214", roomName: "PATIENT", spatialKind: "Room", isNested: false, spatialContext: { status: "resolved", spatialVerticalScope: "same_level", selected: { sourceScope: "linked", linkInstanceName: "A_DUKE B200.rvt" } } },
+        { elementId: 101, levelName: "LEVEL 02", roomNumber: "214", roomName: "PATIENT", spatialKind: "Room", isNested: false, spatialContext: { status: "resolved", spatialVerticalScope: "same_level", selected: { sourceScope: "linked", linkInstanceName: "A_EXAMPLE WEST.rvt" } } },
         { elementId: 102, levelName: "LEVEL 02", roomNumber: null, roomName: null, isNested: false, spatialContext: { status: "ambiguous", spatialVerticalScope: "same_level", matches: [{ spatialKind: "Room", number: "215", name: "CORRIDOR" }, { spatialKind: "Room", number: "216", name: "STORAGE" }] } },
         { elementId: 103, levelName: "LEVEL 01", roomNumber: null, roomName: null, isNested: false, spatialContext: { status: "unresolved", spatialVerticalScope: "same_level", nearestCandidates: [{ spatialKind: "Room", number: "117", name: "MECHANICAL" }] } },
-        { elementId: 106, levelName: "LEVEL 02", roomNumber: "214", roomName: "PATIENT", spatialKind: "Room", isNested: false, spatialContext: { status: "resolved", spatialVerticalScope: "same_level", selected: { sourceScope: "linked", linkInstanceName: "A_DUKE B200.rvt" } } }
+        { elementId: 106, levelName: "LEVEL 02", roomNumber: "214", roomName: "PATIENT", spatialKind: "Room", isNested: false, spatialContext: { status: "resolved", spatialVerticalScope: "same_level", selected: { sourceScope: "linked", linkInstanceName: "A_EXAMPLE WEST.rvt" } } }
       ]
     }
   }]), interpreter);
@@ -461,7 +461,7 @@ test("where query follows exact discovered ids with geometry-aware room resoluti
   assert.match(done.response?.assistant_message ?? "", /excluded 1 candidate that matched only an abbreviated parameter value/);
   assert.match(done.response?.assistant_message ?? "", /I found 5 top-level physical model instances matching shock arrestors/);
   assert.match(done.response?.assistant_message ?? "", /Resolved locations \(2 devices across 1 room\):/);
-  assert.match(done.response?.assistant_message ?? "", /Room 214 — PATIENT, LEVEL 02 via linked model A_DUKE B200\.rvt: element 101, element 106/);
+  assert.match(done.response?.assistant_message ?? "", /Room 214 — PATIENT, LEVEL 02 via linked model A_EXAMPLE WEST\.rvt: element 101, element 106/);
   assert.match(done.response?.assistant_message ?? "", /Ambiguous assignments \(1\):/);
   assert.match(done.response?.assistant_message ?? "", /Unresolved devices \(2\):/);
   assert.match(done.response?.assistant_message ?? "", /element 102: room assignment is ambiguous among Room 215 — CORRIDOR, Room 216 — STORAGE/);

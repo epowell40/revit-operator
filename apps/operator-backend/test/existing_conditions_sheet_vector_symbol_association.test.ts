@@ -47,11 +47,11 @@ function fixture(args?: { labels?: Array<{ id: string; minX: number; minY: numbe
     render_width_px: 300,
     render_height_px: 200,
     source_render_verification: { passed: true },
-    include_exact_text: ["L43"],
+    include_exact_text: ["X72"],
     entries: labels.map(label => ({
       entry_id: label.id,
-      text: "L43",
-      normalized_text: "l43",
+      text: "X72",
+      normalized_text: "x72",
       page: 1,
       pixel_point: { x: (label.minX + label.maxX) / 2, y: (label.minY + label.maxY) / 2 },
       pixel_bounds: { min: { x: label.minX, y: label.minY }, max: { x: label.maxX, y: label.maxY } },
@@ -93,7 +93,7 @@ function fixture(args?: { labels?: Array<{ id: string; minX: number; minY: numbe
     vector_text_receipt_sha256: vectorHash,
     repeated_symbol_receipt_path: repeatedPath,
     repeated_symbol_receipt_sha256: repeatedHash,
-    required_label_text: "L43",
+    required_label_text: "X72",
     allowed_role_hints: ["light_fixture"],
     maximum_label_distance_px: 20,
     minimum_ambiguity_margin_px: 12

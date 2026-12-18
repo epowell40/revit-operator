@@ -55,7 +55,7 @@ test("hash-bound vector PDF text maps exact labels into the verified render", as
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sheet-vector-text-"));
   const pdfPath = path.join(directory, "source.pdf");
   const renderPath = path.join(directory, "source.png");
-  writePdf(pdfPath, "L43");
+  writePdf(pdfPath, "X72");
   await renderPdf(pdfPath, renderPath);
 
   const result = await extractSheetVectorTextV1({
@@ -66,13 +66,13 @@ test("hash-bound vector PDF text maps exact labels into the verified render", as
     registered_render_sha256: hash(renderPath),
     render_width_px: 100,
     render_height_px: 100,
-    include_exact_text: ["L43"]
+    include_exact_text: ["X72"]
   });
 
   assert.equal(result.source_render_verification.passed, true);
   assert.equal(result.entries.length, 1);
-  assert.equal(result.entries[0]?.text, "L43");
-  assert.equal(result.entries[0]?.normalized_text, "l43");
+  assert.equal(result.entries[0]?.text, "X72");
+  assert.equal(result.entries[0]?.normalized_text, "x72");
   assert.ok((result.entries[0]?.pixel_point.x ?? 0) > 20);
   assert.ok((result.entries[0]?.pixel_point.y ?? 0) > 40);
   assert.equal(result.native_write_allowed, false);
@@ -82,7 +82,7 @@ test("vector text extraction rejects a hash-valid render that does not match the
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sheet-vector-text-mismatch-"));
   const pdfPath = path.join(directory, "source.pdf");
   const renderPath = path.join(directory, "wrong.png");
-  writePdf(pdfPath, "L43");
+  writePdf(pdfPath, "X72");
   const canvas = createCanvas(100, 100);
   const context = canvas.getContext("2d");
   context.fillStyle = "#000";
@@ -98,7 +98,7 @@ test("vector text extraction rejects a hash-valid render that does not match the
       registered_render_sha256: hash(renderPath),
       render_width_px: 100,
       render_height_px: 100,
-      include_exact_text: ["L43"]
+      include_exact_text: ["X72"]
     }),
     /sheet_vector_text_source_render_mismatch/
   );
@@ -109,7 +109,7 @@ test("vector text extraction rejects a shifted copy of the correct source render
   const pdfPath = path.join(directory, "source.pdf");
   const exactPath = path.join(directory, "exact.png");
   const shiftedPath = path.join(directory, "shifted.png");
-  writePdf(pdfPath, "L43");
+  writePdf(pdfPath, "X72");
   await renderPdf(pdfPath, exactPath);
   const image = await loadImage(fs.readFileSync(exactPath));
   const canvas = createCanvas(100, 100);
@@ -128,7 +128,7 @@ test("vector text extraction rejects a shifted copy of the correct source render
       registered_render_sha256: hash(shiftedPath),
       render_width_px: 100,
       render_height_px: 100,
-      include_exact_text: ["L43"]
+      include_exact_text: ["X72"]
     }),
     /sheet_vector_text_source_render_mismatch/
   );

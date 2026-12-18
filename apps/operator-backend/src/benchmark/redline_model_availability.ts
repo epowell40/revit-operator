@@ -54,7 +54,7 @@ export type RedlineModelAvailabilityPaths = {
   report: RedlineModelAvailabilityReport;
 };
 
-const DEFAULT_PATTERNS = ["B300", "Duke", "Mechanical", "Mech", "Plumb"];
+const DEFAULT_PATTERNS = ["Mechanical", "Mech", "Plumb"];
 const SKIP_DIR_NAMES = new Set([
   ".git",
   ".hg",
@@ -90,7 +90,6 @@ function matchesPatterns(filePath: string, patterns: string[]): string[] {
 function scoreMatch(filePath: string, matchedPatterns: string[]): number {
   const name = path.basename(filePath).toLowerCase();
   let score = matchedPatterns.length * 10;
-  if (/b300|duke/i.test(name)) score += 20;
   if (/mech|mechanical|plumb|plumbing/i.test(name)) score += 10;
   if (name.endsWith(".rvt")) score += 5;
   return score;

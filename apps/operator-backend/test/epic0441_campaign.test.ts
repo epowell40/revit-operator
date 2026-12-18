@@ -58,7 +58,7 @@ test("campaign records missing raw corpus, live hydration, and non-authoritative
   assert.equal(campaign.fixture_contract.hydrate_from_live_observation, true);
   assert.equal(campaign.truth_policy.old_redline_targets_may_be_replayed, false);
   assert.equal(campaign.truth_policy.self_reported_metrics_are_authoritative, false);
-  assert.ok(campaign.fixture_contract.forbidden_fixture_families.includes("duke_three_byte_availability_sentinel"));
+  assert.ok(campaign.fixture_contract.forbidden_fixture_families.includes("three_byte_availability_sentinel"));
 });
 
 test("existing-model deletion stays dry-run-only and prompts leak no numeric target ids", () => {

@@ -5,7 +5,7 @@ import { hasRevitTurnContext, mayInjectUnscopedLegacyMemory } from "../src/revit
 
 test("canonical and Sidecar compatibility envelopes both identify Revit turns", () => {
   assert.equal(hasRevitTurnContext({ revit: { schema: "revit-operator.context.v1" } }), true);
-  assert.equal(hasRevitTurnContext({ ui: { revit_document: { path: "C:\\Models\\Duke B200.rvt" } } }), true);
+  assert.equal(hasRevitTurnContext({ ui: { revit_document: { path: "C:\\Models\\Sample West.rvt" } } }), true);
   assert.equal(hasRevitTurnContext({ revit: {} }), true);
   assert.equal(hasRevitTurnContext({ ui: { revit_document: {} } }), true);
   assert.equal(hasRevitTurnContext({ revit: null }), true);

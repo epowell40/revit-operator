@@ -132,7 +132,7 @@ export function buildRedlineGroundingFillPacket(input: {
     ],
     guardrails: [
       "This packet is not an approval and does not set ready_to_run.",
-      "Do not use Snowdon workflow proof to promote B300/Duke corpus rows.",
+      "Do not use Snowdon workflow proof to promote unrelated project corpus rows.",
       ...(modelAvailability?.metrics.match_count === 0 ? ["The attached model availability scan found no candidate source RVT; do not run this row until the exact source model is available."] : []),
       "Do not run mutating live commands until exact model/view/target/change/readback/visual/revert evidence is reviewed.",
       "Do not mark the row executable until the scorecard sees a row-linked approved promotion with ready_to_run:true."
