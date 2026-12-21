@@ -29,7 +29,9 @@ usage separately from any ChatGPT subscription.
    backend and launches Revit with the matching local configuration. If Revit asks
    about the locally built RevitOperator add-in, review it and choose **Always Load**.
 6. Open a disposable model, then choose **RevitOperator → Operator** on the ribbon. The conversation interface opens with New Chat, Tasks, and Settings. Revit 2023–2025 use a separate Operator window; newer versions retain the configured docked interface. Start with a read-only
-   request such as “What model and view are open?” before trying model changes.
+   request such as “What model and view are open? Do not change or save anything.” Compare both names with Revit before trying changes.
+
+Use a non-sensitive test model. Prompts, screenshots and project context can reach the model provider depending on the task. If the provider rejects a request, check API billing and whether the selected model is available to your API project. See [model selection](ASTRA_AND_BENCHMARK_EFFICIENCY.md) and [the versions shown in the video](RELEASING.md).
 
 Keep the extracted folder: the add-in runs from its build output. Do not move or
 delete it while installed. Your key is never passed as a command-line argument or
