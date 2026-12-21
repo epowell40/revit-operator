@@ -1,0 +1,21 @@
+name: Installation or startup problem
+description: Tell us where setup stopped
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Public report. Omit credentials, settings files, private logs, project names and customer data. For security issues email eli@bimtools.com privately.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Revit year and build, Windows version, Node.js and .NET SDK versions, source commit or ZIP date
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Which launcher and step failed? Include only the redacted error text.
+    validations:
+      required: true

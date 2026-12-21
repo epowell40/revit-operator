@@ -17,6 +17,10 @@ For now, BIMTools is not accepting substantial external code contributions until
 
 This keeps the AGPL public core and future commercial licensing path clear while the project structure settles.
 
+Use the [issue chooser](https://github.com/epowell40/revit-operator/issues/new/choose) for installation problems, bugs and documentation suggestions. For API or skill discussions, use a blank issue and describe the workflow you want to support. [Report security issues privately](SECURITY.md).
+
+For a small documentation PR, link the affected page and describe how you checked the revised instructions. You can [test the MCP server and backend without Revit](README.md#development-and-testing-without-revit). For scanner setup run `node scripts/install-gitleaks.mjs` from the repository root, then use Git Bash or Bash for the scan.
+
 Before opening a PR:
 
 - Run relevant tests/builds.

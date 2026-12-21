@@ -1,6 +1,6 @@
 # Self Hosting
 
-Self-hosted deployments should use public-safe configuration and avoid BIMTools hosted assumptions.
+This page describes the runtime mode only. For a complete single-workstation installation, follow [Windows setup](LOCAL_SETUP.md). A remote deployment also needs a host-specific plan for authentication, encrypted transport, network access, updates and recovery. These flags alone do not configure those protections. Keep the workstation listeners on loopback.
 
 Recommended mode:
 

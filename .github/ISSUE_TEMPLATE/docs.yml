@@ -1,0 +1,21 @@
+name: Documentation or example suggestion
+description: Help improve a guide or example
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Public report. Omit credentials, settings files, private logs, project names and customer data. For security issues email eli@bimtools.com privately.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Link to the page and heading
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What did you try? What wording or example would help?
+    validations:
+      required: true

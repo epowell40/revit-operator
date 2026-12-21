@@ -1,0 +1,21 @@
+name: Bug report
+description: Report a reproducible problem
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Public report. Omit credentials, settings files, private logs, project names and customer data. For security issues email eli@bimtools.com privately.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Revit build, source version and local or self-hosted mode
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: List steps on a disposable project, expected behavior and what happened.
+    validations:
+      required: true
