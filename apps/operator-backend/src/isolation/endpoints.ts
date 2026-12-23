@@ -126,6 +126,102 @@ function groupings(roots:(Branch|undefined)[], paired:Map<Branch,number>, roles:
     examples:selected.slice(0,6).map(({owners,...q})=>({...q,ownerCount:owners.length,ownerIds:owners.slice(0,12)}))};
 }
 
+type OpenStop=Location & {kind:PipeNode["kind"];neutral:boolean};
+type Walk={service:Service;root?:Branch;ignoredNodes:number};
+
+// Inventory refs describe individual ports. The walks independently witness a
+// route from each chosen cut. Neither the cuts nor the equipment duties are
+// authenticated here. Never propagate a load across a nearby open pair.
+function heatingReview(input:PipeEndpointsInput, walks:Walk[], complete:boolean,
+                       stops:OpenStop[], ends:End[], measured:Set<number>) {
+  const {scope,endpoints}=input;
+  const [lo,hi]=scope.bandFt;
+  const sides=["heating_supply","heating_return"] as const;
+  const paired=new Map<number,PipePort[]>();
+  const open=new Set(ends.map(e=>address(e.id,e.port)));
+  const claims=new Set<string>();
+  const conflicts=new Set<string>();
+  for(const n of endpoints)for(const p of n.ports)for(const ref of p.refs){
+    const id=address(ref.id,ref.port);
+    if(open.has(id) || claims.has(id))conflicts.add(id);
+    claims.add(id);
+  }
+  const inBand=(p:PipePort)=>!p.incomplete && !!point(p) && p.z!>=lo && p.z!<hi;
+  for(const n of endpoints){
+    if(n.level!==scope.level || n.incomplete || !load(sides[0],n) || foreign(n,sides[0]) ||
+        n.ports.some(p=>p.incomplete || !classification(p)&&p.refs.length))continue;
+    const ports=sides.map(s=>n.ports.filter(p=>classification(p)===s));
+    if(ports.some((ps,i)=>ps.length!==1 || !inBand(ps[0]) || ps[0].refs.length>1 ||
+        ps[0].refs.some(r=>r.id===n.id || conflicts.has(address(r.id,r.port))) ||
+        ps[0].direction?.trim().toLowerCase()!==(i?"out":"in")))continue;
+    paired.set(n.id,ports.map(ps=>ps[0]));
+  }
+  const ids=[...paired.keys()].sort((a,b)=>a-b);
+  const bothRefs=ids.filter(id=>paired.get(id)!.every(p=>p.refs.length===1));
+  const sideIds=sides.map((service,i)=>{
+    const c=input.systems.find(s=>s.service===service)!;
+    const walk=walks.find(w=>w.service===service)!;
+    if(!complete || !paired.size || !walk.root || walk.ignoredNodes)return;
+    const nodes=new Map(c.nodes.map(n=>[n.id,n]));
+    const seen=new Set(walk.root.loads.map(n=>n.id));
+    for(const n of c.nodes){
+      const device=n.kind==="equipment" || n.kind==="fixture";
+      if(device && n.id!==c.feed?.id){
+        const p=paired.get(n.id)?.[i], q=n.ports.find(q=>q.id===p?.id);
+        if(!seen.has(n.id) || !p || !q || !p.refs.length || n.level!==scope.level ||
+            classification(q)!==service || foreign(n,service) || !inBand(q) ||
+            q.refs.length!==1 || p.direction!==q.direction || p.refs[0].id!==q.refs[0].id || p.refs[0].port!==q.refs[0].port ||
+            p.x!==q.x || p.y!==q.y || p.z!==q.z)return;
+        continue;
+      }
+      for(const p of n.ports){
+        if(n.id===c.feed?.id && p.id!==c.feed.port)continue;
+        for(const link of p.refs){
+          const q=nodes.get(link.id)?.ports.find(q=>q.id===link.port);
+          if(!q || !inBand(p) || !inBand(q) || Math.hypot(p.x!-q.x!,p.y!-q.y!,p.z!-q.z!)>.0001)return;
+        }
+      }
+    }
+    // The inventory must not claim a peer inside a measured run that
+    // the corresponding walk failed to reach, even on just one service.
+    for(const [id,ports] of paired){
+      const ref=ports[i].refs[0];
+      if(ref && measured.has(ref.id) && !seen.has(id))return;
+    }
+    return seen;
+  });
+  const [supply,back]=sideIds;
+  const count=(items:number[])=>({count:items.length,examples:items.slice(0,4)});
+  const coverage=supply && back ? {
+    both:count(ids.filter(id=>supply.has(id)&&back.has(id))),
+    supplyOnly:count(ids.filter(id=>supply.has(id)&&!back.has(id))),
+    returnOnly:count(ids.filter(id=>!supply.has(id)&&back.has(id))),
+    dualRefsNotSeen:count(bothRefs.filter(id=>!supply.has(id)&&!back.has(id)))
+  } : null;
+
+  const limit=input.pairedDrops?.breakWithinIn??input.breakWithinIn;
+  const recheck=limit===undefined ? undefined : sides.map(service=>{
+    const examples=stops.filter(s=>s.service===service).flatMap(p=>{
+      const inches=(e:End)=>Math.hypot(p.xyz[0]-e.xyz[0],p.xyz[1]-e.xyz[1],p.xyz[2]-e.xyz[2])*12;
+      const nearby=ends.filter(e=>e.id!==p.id && (e.service==="unknown" || e.service===service) && inches(e)<=limit);
+      const other=nearby.filter(e=>!measured.has(e.id)).sort((a,b)=>a.id-b.id||a.port-b.port);
+      if(!other.length)return [];
+      return [{id:p.id,port:p.port,kind:p.kind,neutral:p.neutral,nearby:nearby.length,
+        otherOpen:other.length,examples:other.slice(0,2).map(q=>({id:q.id,port:q.port,unknown:q.service==="unknown",
+          distanceIn:Math.round(inches(q)*10000)/10000}))}];
+    });
+    // Put component stops first. The existing rigid-end screen omits
+    // these by design. Never rank neighbors by distance or infer a pair.
+    const rigid=(q:OpenStop["kind"])=>Number(q==="pipe" || q==="flex");
+    examples.sort((a,b)=>rigid(a.kind)-rigid(b.kind)||a.id-b.id||a.port-b.port);
+    return {service,count:examples.length,stops:examples.slice(0,4)};
+  });
+  return {screenedEquipment:ids.length,excludedInventory:endpoints.length-ids.length,
+    withBothPeerRefs:bothRefs.length,selectedWalks:coverage,
+    unverifiedWalks:sides.filter((_,i)=>!sideIds[i]),recheck,
+    note:"Use selectedWalks for equipment corroborated by the inventory. Raw branch loads may include unresolved stops. Verify floor taps and duty. Null coverage means unresolved. Review component stops first. Nearby ends prove neither alignment nor service. Trace each far side separately from a verified connected port toward loads."};
+}
+
 export function evaluatePipeEndpoints(input:PipeEndpointsInput) {
   const {scope,tolerance,endpoints}=input;
   const [lo,hi]=scope.bandFt;
@@ -146,6 +242,7 @@ export function evaluatePipeEndpoints(input:PipeEndpointsInput) {
   const roles=new Map<number,string>();
   const rooms=new Map<number,string>();
   const measuredIds=new Set<number>();
+  const stops:OpenStop[]=[];
 
   function trace(c:Circuit) {
     const {service,nodes,feed}=c;
@@ -168,6 +265,9 @@ export function evaluatePipeEndpoints(input:PipeEndpointsInput) {
         problems.add("Resolve incomplete, crossed or ambiguous branch paths");
         continue;
       }
+      const xyz=point(last.exit);
+      if(heating && xyz && inBand(xyz) && last.node.level===scope.level && !foreign(last.node,service))
+        stops.push({service,id:last.node.id,port:last.exit.id,kind:last.node.kind,xyz,neutral:!classification(last.exit)});
       if (last.node.kind!=="pipe" || classification(last.exit)!==service) { otherStops++; continue; }
       leaves.set(address(last.node.id,last.exit.id),b);
     }
@@ -340,6 +440,7 @@ export function evaluatePipeEndpoints(input:PipeEndpointsInput) {
   const offset=input.offset ?? 0;
   const visible=positions.slice(offset,offset+8);
   const publicTraces=traces.map(({root,...t})=>t);
+  const heatingWalks=heating ? heatingReview(input,traces,complete,stops,allEnds,measuredIds) : undefined;
   const groups=groupings(traces.map(t=>t.root),paired,roles,rooms,!heating,input.criteria);
   const findings={
     possibleBreaks:fragments.size,
@@ -362,7 +463,7 @@ export function evaluatePipeEndpoints(input:PipeEndpointsInput) {
     quantity:null, editsAuthorized:false
   };
   const result=()=>({
-    summary,intent,interruptions:!intent&&limit?findings:undefined,problems:[...problems],traces:publicTraces,groups,unresolvedEnds,positions:visible,offset,
+    summary,heatingWalks,intent,interruptions:!intent&&limit?findings:undefined,problems:[...problems],traces:publicTraces,groups,unresolvedEnds,positions:visible,offset,
     nextOffset:offset+visible.length<positions.length ? offset+visible.length : undefined,
     scope,tolerance,
     note:single?"Only the selected domestic service was screened. A match says nothing about other services, unmodeled fixtures or branch completeness. Use room evidence and verify the actual piping independently. No physical connections, valve counts or edits.":"Open pipe ends remain disconnected. Pairing is a preliminary service hypothesis only. Check actual coils, services, branch direction, terminal details, access and connections independently. No verified loads, valve counts or edits."

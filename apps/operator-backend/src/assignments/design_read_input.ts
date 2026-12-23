@@ -1,3 +1,5 @@
+import {joinWallReads} from "../air_layout/wall_pass.js";
+import {unpackSupply} from "../air_layout/supply_wire.js";
 import { reviewCoordinateReads } from "../project/retained_project_coordinates.js";
 import { retainedFixtureInput } from "../distribution/retained_fixture_inventory.js";
 import { reviewSheetReads } from "../project/retained_sheet_inventory.js";
@@ -45,6 +47,14 @@ function packet(method:string, data:unknown) {
   if (!record(data) || data.schema !== "operator.design-input.v1" || data.method !== method || !Array.isArray(data.items))
     throw Error(missing);
   const { schema, ...body }=data;
+  if(method==="supply_tree"&&data.items.length===1&&record(data.items[0])&&data.items[0].source==="supply_ports_lzw1"){
+    // Only expand a bounded item from one retained measurement. Its inner
+    // distribution is still subject to the ordinary supply study schema.
+    if(Object.keys(body).length!==2)throw Error(missing);
+    const raw=parseRead(unpackSupply(data.items[0]));
+    if(!record(raw)||raw.source!=="supply_ports_v1"||Object.hasOwn(raw,"offset"))throw Error(missing);
+    return {method,items:[raw]};
+  }
   return body;
 }
 
@@ -117,6 +127,68 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
   if (!record(args) || !(Object.hasOwn(args,"readOperationId") || Object.hasOwn(args,"readOperationIds")))
     return analyzeDesignStudy(args);
   const {method, readOperationId, readOperationIds}=args;
+  if((method==="duct_band"||method==="duct_taps"||method==="duct_fit"||method==="tag_fit"||method==="duct_shift")&&Array.isArray(readOperationIds)){
+    const shift=method==="duct_shift";
+    const flex=method==="duct_fit"&&Object.hasOwn(args,"shared");
+    if(flex&&(!record(args.shared)||Object.keys(args.shared).length!==1||
+        !Object.hasOwn(args.shared,"flexPolicy")||!record(args.shared.flexPolicy)))throw Error(missing);
+    if(shift&&(!record(args.shared)||!Object.hasOwn(args.shared,"trials")||
+        Object.keys(args.shared).some(k=>k!=="trials"&&k!=="preferGapIn"&&k!=="revisitOpenFlex")))throw Error(missing);
+    if(readOperationIds.length<2||readOperationIds.length>8||Object.keys(args).length!==(shift||flex?3:2)||
+        !readOperationIds.every(validId))throw Error(missing);
+    const snapshot=active(),batch=snapshot&&retainedNativeReadBatchV2(snapshot,readOperationIds);
+    if(!batch)throw Error(missing);
+    const data=parseRead(batch[0]);
+    if(!record(data)||data.schema!=="operator.design-input.v1"||data.method!==method||
+        Object.keys(data).length!==3||!Array.isArray(data.items)||!data.items.length||
+        data.items.length>(method==="duct_band"?4:1))throw Error(missing);
+    const w=joinWallReads(batch.slice(1).map(parseRead));
+    const items=data.items.map(row=>{
+      if(!record(row)||row.source!==(method==="duct_fit"?"duct_ends":method==="tag_fit"?"device_tags":shift?"duct_group":"host_bounds")||!Number.isSafeInteger(row.levelId)||
+          !Number.isSafeInteger(row.phaseId)||row.levelId===row.phaseId||
+          ["wallsFt","wallAreaFt","wallHeld","wallBandFt"].some(k=>Object.hasOwn(row,k))||
+          w.source===0&&(row.levelId!==w.level||row.phaseId!==w.phase))throw Error(missing);
+      return {...row,wallsFt:w.walls,wallAreaFt:w.area,wallBandFt:w.band,wallHeld:w.held.length>0};
+    });
+    return boundedStudy({...analyzeDesignStudy({method,items,...(shift||flex?{shared:args.shared}:{})}),readOperationIds,
+      wallScope:{source:w.source,level:w.level,phase:w.phase,area:w.area,band:w.band,held:w.held,
+        count:w.walls.length,regions:batch.length-1,
+        note:"Projected to structure. Review held walls, ends, offsets and stations, plus all openings and supports."}});
+  }
+  if(method==="duct_sketch"){
+    const snapshot=active();
+    if(!snapshot||Object.keys(args).length!==3||!record(args.shared)||
+       ["pickups","unmeasured","duty"].some(k=>Object.hasOwn(args.shared as object,k)))throw Error(missing);
+    let page:unknown;
+    let extra:Record<string,unknown>={};
+    let measurements:Record<string,unknown>={readOperationId};
+    if(Array.isArray(readOperationIds)){
+      const ids=readOperationIds;
+      if(!ids.every(validId)||ids.length<2||ids.length>8||(Object.hasOwn(args.shared,"wallsFt")||Object.hasOwn(args.shared,"wallAreaFt")))throw Error(missing);
+      const pair=retainedNativeReadBatchV2(snapshot,ids);
+      if(!pair)throw Error(missing);
+      page=parseRead(pair[0]);
+      const walls=joinWallReads(pair.slice(1).map(parseRead));
+      if(!record(page)||walls.source===0&&(walls.level!==page.level||walls.phase!==page.phase))throw Error(missing);
+      extra={wallsFt:walls.walls,wallAreaFt:walls.area};
+      measurements={readOperationIds,wallScope:{source:walls.source,level:walls.level,phase:walls.phase,
+        regions:pair.length-1,area:walls.area,band:walls.band,held:walls.held,
+        note:"Check mapped story and phase, curves, design options, other links and any held IDs separately."}};
+    }else{
+      if(!validId(readOperationId))throw Error(missing);
+      page=parseRead(retainedNativeReadTextV2(snapshot,readOperationId));
+    }
+    if(!record(page)||page.schema!=="operator.duct-pickups.v1"||Object.keys(page).length!==6||
+       !Array.isArray(page.pickups)||!Array.isArray(page.unmeasured)||page.pickups.length+page.unmeasured.length>64||
+       ![page.level,page.phase].every(v=>typeof v==="number"&&Number.isSafeInteger(v)&&v>0)||page.level===page.phase)
+      throw Error(missing);
+    if(!page.pickups.length)throw Error("No eligible open upward grilles. Check held IDs in the survey, phase and level.");
+    const item={...args.shared,...extra,duty:page.duty,pickups:page.pickups,unmeasured:page.unmeasured};
+    const plan=analyzeDesignStudy({method,items:[item]});
+    return boundedStudy({...plan,...measurements,level:page.level,phase:page.phase});
+  }
+
+
   const review=Object.hasOwn(args,"layoutReview");
   const reviewItem=review?args.layoutReview:undefined;
   if(review&&(method!=="zone_layout"||!record(reviewItem)))throw Error(missing);
@@ -243,7 +315,7 @@ export function analyzeDesignInput(args:unknown, active:()=>AssignmentSnapshotV2
     return {...analyzeDesignStudy(input),context,...(many?{readOperationIds}:{readOperationId})};
   }
   if (Object.keys(args).length!==2+Number(paging)+Number(control)+Number(review) || typeof method!=="string" ||
-      paging && ((method!=="zone_layout" && method!=="zone_trace") || typeof offset!=="number" ||
+      paging && ((method!=="zone_layout" && method!=="zone_trace" && method!=="supply_tree") || typeof offset!=="number" ||
                  !Number.isSafeInteger(offset) || offset<0 || offset>(method==="zone_layout"?255:4095))) throw Error(missing);
   const snapshot=active();
   if (!snapshot) throw Error(missing);
