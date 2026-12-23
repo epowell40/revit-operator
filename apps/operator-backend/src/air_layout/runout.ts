@@ -13,16 +13,25 @@ export function roundSize(cfm:number){
 // air and e=0.0003 ft, consistent with the straight duct friction chart.
 // A device pressure sample is a different quantity. Do not combine them
 // without an actual length, fitting losses and the correct pressure basis.
-export function straightRound(cfm:number,diameterIn:number){
-  const velocity=576*cfm/(Math.PI*diameterIn**2);
+export function straightRoundRaw(cfm:number,diameterIn:number){
+  return rigidSectionRaw(576*cfm/(Math.PI*diameterIn**2),diameterIn);
+}
+
+// For a rectangle use actual velocity and hydraulic diameter.
+export function rigidSectionRaw(velocity:number,diameterIn:number){
   const re=8.5*diameterIn*velocity;
-  const velocityFpm=Math.round(velocity);
+  const velocityFpm=velocity;
   if(re<4000)return {velocityFpm,frictionInWgPer100Ft:null};
   let reciprocalRoot=7;
   for(let i=0;i<16;i++)
     reciprocalRoot=-2*Math.log10(12*.0003/(3.7*diameterIn)+2.51*reciprocalRoot/re);
   const loss=1200*.075*(velocity/1097)**2/(diameterIn*reciprocalRoot**2);
-  return {velocityFpm,frictionInWgPer100Ft:Number(loss.toFixed(5))};
+  return {velocityFpm,frictionInWgPer100Ft:loss};
+}
+
+export function straightRound(cfm:number,diameterIn:number){
+  const {velocityFpm,frictionInWgPer100Ft:loss}=straightRoundRaw(cfm,diameterIn);
+  return {velocityFpm:Math.round(velocityFpm),frictionInWgPer100Ft:loss===null?null:Number(loss.toFixed(5))};
 }
 
 export const runoutGuide="For ordinary louvered ceiling supplies match the round neck and low-pressure runout per device. Use 6, 8, 10 and 12 in through 100, 200, 400 and 600 CFM respectively. Zero gets no outlet. Do not extend this table above 600. Preserve explicit drawing sizes, review discrepancies and check the actual schedule, throw, pressure and noise separately. Never resolve a conflict by silently adding a reducer.";

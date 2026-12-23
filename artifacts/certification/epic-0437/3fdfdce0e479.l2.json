@@ -883,6 +883,46 @@
       "sha256": "sha256:00ed34c98e46547f39554b5850b826f288ad0a3c75fac59089c8ace1549736e2"
     },
     {
+      "path": "apps/operator-backend/src/air_layout/duct_band.ts",
+      "sha256": "sha256:450992fe1a9b7e3fd2ee67fb6557cc336343fad8c36658f008b53016b343b49c"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/duct_fit.ts",
+      "sha256": "sha256:80a01260eecd6fccc1e6acae463d434c1fab233a86a5ab381f50817cac862bb1"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/duct_outlets.ts",
+      "sha256": "sha256:c5ad5f3ed63359f98a8a226fa0bc45c19ea55c1f6f557fbba67cc0e6ea478c0b"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/duct_route_intent.ts",
+      "sha256": "sha256:3b0b83683267d151cce1fbbb981c7c5d1cd7f266f327b0050d86302c35b0d579"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/duct_service.ts",
+      "sha256": "sha256:fb32fe8abbf51b802a1ce64eb0d842ad6dcf55f989f699009660ae9c986f90b8"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/duct_shift.ts",
+      "sha256": "sha256:1df261b08095665f5757b6a5bb52eac66dadc3de3483d1dbd1b9e58d25a50e0c"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/duct_sketch.ts",
+      "sha256": "sha256:ba9f9f64c3eafb38ce8e95dd0f92b2b70f1bcfb36d20a38ee1ab3e9c3365fadd"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/duct_taps.ts",
+      "sha256": "sha256:4183ecc976fa006eea60bdc3263259e402ceda51ac57c12b3c0285c6cadd255e"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/duct_tree.ts",
+      "sha256": "sha256:f38c5248b82614299bb9745fa584e1876a342ffd900b5999c1dfc4140b82966f"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/feed_tree.ts",
+      "sha256": "sha256:ae134313dd64083c41654ce6fb6059cefe0c062b09c441ec3a7f5ae28f6a7bd5"
+    },
+    {
       "path": "apps/operator-backend/src/air_layout/geometry.ts",
       "sha256": "sha256:78fb44483c49fa513d4191a6c35cc9fce8ee551ba95480e48866988e4e67a4ff"
     },
@@ -911,8 +951,20 @@
       "sha256": "sha256:1bd0edefcdf2dc18efbb75cade8517d5b78bc84b46537438be52baf376aea05d"
     },
     {
+      "path": "apps/operator-backend/src/air_layout/rectangular_runs.ts",
+      "sha256": "sha256:beca93e1d88198aca2c01f0d7b79ac0b49d6646fa61df7929ab9b1994396aedd"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/return_tree.ts",
+      "sha256": "sha256:f511a3b7d2b3e572f846d04f85fa5d1059ca8ec7233a4b42ae6cdd4941624c0c"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/route_limits.ts",
+      "sha256": "sha256:ee5fcfaaecd4c61733c3506bb5c1a7a5ea2a133f978b152ee5f5b8f1305c81f5"
+    },
+    {
       "path": "apps/operator-backend/src/air_layout/runout.ts",
-      "sha256": "sha256:616f75a60bd00bea27f1329ae9034e45f76c1d05ca19bfb6091a05e813a94c44"
+      "sha256": "sha256:cd1a4d44f24739ba0a601152725b0bb6ad51be50b59701dcf0faa018f7208168"
     },
     {
       "path": "apps/operator-backend/src/air_layout/runout_read.ts",
@@ -927,8 +979,56 @@
       "sha256": "sha256:fc6abbed75689d0f832bad5ce8b16b3cd41132b032361a8ff98ea5cc6f355d92"
     },
     {
+      "path": "apps/operator-backend/src/air_layout/slot_approach.ts",
+      "sha256": "sha256:f18ea22caa40c15c1a2c618f3f3ec345afdb999220c0244b0b1d6a79b4159603"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/supply_fit.ts",
+      "sha256": "sha256:5e8d9f8de551ddc52a383e5050ef441c3031a379558162f3353b21b23bf7ddc6"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/supply_group.ts",
+      "sha256": "sha256:8c1bad166e45eb41619d4873e911260e77ef22762968a6a9ca6c7ca3e2560522"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/supply_header.ts",
+      "sha256": "sha256:5d51e8d5a0474e55133853ff998d855bfad28523b31a5ae0295f2f9517acae39"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/supply_sketch.ts",
+      "sha256": "sha256:6c17b1b8c5605e508eac970cc945194f1283f57b35b5a4ac7819d4d503268a6d"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/supply_split.ts",
+      "sha256": "sha256:6565d5b405620c214071039039960cbd4929741758b1602017654ec212c3e1a7"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/supply_tree.ts",
+      "sha256": "sha256:fa510acad8fd95474a61beade810ef719b5c38c9d6a694f11604d31c537d6c3a"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/supply_wire.ts",
+      "sha256": "sha256:da8a6be67a081d40b1793f1e9cd6afc67eacf58692d3c71814e5ad7935f09c32"
+    },
+    {
       "path": "apps/operator-backend/src/air_layout/survey.ts",
       "sha256": "sha256:914b3ed12645d669a0c7160e263e9eaca96318b567a1b6b6b23473a307f09050"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/tag_fit.ts",
+      "sha256": "sha256:df22b379109c1662ea1a5e773b4812fbf752e2581e3037640ed659193fcc5c7f"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/terminal_feed.ts",
+      "sha256": "sha256:3f6e9e73f7ed47abfcf6bea907028457c2b12eace7527010417dfcf74f89e983"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/terminal_solids.ts",
+      "sha256": "sha256:3d054fb8c07b048286b9e03feb8d3b197b059c38614b2da9eaf64a06686aea00"
+    },
+    {
+      "path": "apps/operator-backend/src/air_layout/wall_pass.ts",
+      "sha256": "sha256:699382d8e837f4fc853c50c1ea5c02355ac0bb35901344448773a578a921b210"
     },
     {
       "path": "apps/operator-backend/src/allowlist.ts",
@@ -1068,7 +1168,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/design_read_input.ts",
-      "sha256": "sha256:beba06f2676bad76e6caabe8a4d4bc77c5fbf9397c8a13171ba3ce265a1a767d"
+      "sha256": "sha256:60feb3d58ddf3e172d89395cf95648c93eff4496459784ee58cc70a18d6ad9a6"
     },
     {
       "path": "apps/operator-backend/src/assignments/desktop_conversation.ts",
@@ -1212,7 +1312,7 @@
     },
     {
       "path": "apps/operator-backend/src/assignments/observation_hints.ts",
-      "sha256": "sha256:7fe79995030a9bed7c6c9cbd5a4ac3f60f329e12fd490334268293c3fab7d377"
+      "sha256": "sha256:f19a1324ff5badbb5e54194a84d042f19ae206a5309d107ba110ec06d47d36ba"
     },
     {
       "path": "apps/operator-backend/src/assignments/outcome_handoff.ts",
@@ -3277,7 +3377,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/air_preferences.ts",
-      "sha256": "sha256:12345d76e86198e4cd6ee56dfc710504dc0253a2065143f167f1530a2d268236"
+      "sha256": "sha256:d1427435e99bd94da1af0cf67172db68472d06752c02995ebe87fb609b143c4e"
     },
     {
       "path": "apps/operator-backend/src/design/air_survey.ts",
@@ -3336,12 +3436,56 @@
       "sha256": "sha256:84b22232faa40fcbfec9b0da0f5bb39f7bdf5b2b514552dfb65ec61b39df29eb"
     },
     {
+      "path": "apps/operator-backend/src/design/duct_band.ts",
+      "sha256": "sha256:f6b7e571559dac32a8ee38172e76c3aec681fb457d4a300d74d01c44f0df1666"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_bounds.ts",
+      "sha256": "sha256:0500c191db486817b6a2ae8b72256daebfe8b2f57c9639b392a5545c1ced5121"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_fit.ts",
+      "sha256": "sha256:8b223163bb499f35438fbc5d09fddcbb97ecedfdd4258bdcc7985e2907165fff"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_offsets.ts",
+      "sha256": "sha256:b01383fa08182d596f1c024e3aa9d15373e5aa2cfd1a4cf25a89fc0738710ceb"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_outlets.ts",
+      "sha256": "sha256:343fbcf491e7d299087d67b6d1741c1d0c369bc6a9ee3328ec478d7166437516"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_service.ts",
+      "sha256": "sha256:6284c9175c469a55bb5ffc299601d216bfc5d8ee08ba1984e0f6a873c8de71a1"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_shift.ts",
+      "sha256": "sha256:ed73c43fcc4ed659d9f11434e0fcf8cbe965c1421a8db826769ad78d5e198492"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_sketch.ts",
+      "sha256": "sha256:6f553461c312df546d78afc17c3ea29fabf94f2351d763a8254fcacda29406a2"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_taps.ts",
+      "sha256": "sha256:82a8492d1bd865f29adab810b8a85bda5c3c6e174e146ab950374effe79b2a18"
+    },
+    {
+      "path": "apps/operator-backend/src/design/duct_walls.ts",
+      "sha256": "sha256:de5aa5f1bd2058776049fbdcc14b7b25ab7a1a3337f23a7fa48fd670e0eb9f22"
+    },
+    {
       "path": "apps/operator-backend/src/design/envelope_input.ts",
       "sha256": "sha256:5d5a36257ed9f1fc1754d51f640532d74a54da6569f7bff39ceca571c4573d4f"
     },
     {
       "path": "apps/operator-backend/src/design/facade.ts",
       "sha256": "sha256:f22b7584f2c7d44114a6b9cae3aa493f421ab182222a57350c1eda8f4e424ddf"
+    },
+    {
+      "path": "apps/operator-backend/src/design/flex_geometry.ts",
+      "sha256": "sha256:b34be091b69ef2723152d9b65d1f96ceac4d5ca003283ef30eebf991722cd42a"
     },
     {
       "path": "apps/operator-backend/src/design/inline_geometry.ts",
@@ -3365,7 +3509,7 @@
     },
     {
       "path": "apps/operator-backend/src/design/measurements.ts",
-      "sha256": "sha256:98f8c3905b0cab4f7360dbc1ce913e99bce32ec7977812672944f4a00ef9920a"
+      "sha256": "sha256:dd8f7d5af243a160487694635a560292b8b44773b054dafa1287b7268fbfb418"
     },
     {
       "path": "apps/operator-backend/src/design/mount_face.ts",
@@ -3388,12 +3532,36 @@
       "sha256": "sha256:97a4c0929f0f64b710c8cf793fa73fb1cdea6b1e3a1267ef93965da58eb5bbc9"
     },
     {
+      "path": "apps/operator-backend/src/design/pressure_evidence.ts",
+      "sha256": "sha256:c8ce5af6f47dc8e9a2df72ccce8e239219ffd7793c91a2a5ec32ee6b178f6f2a"
+    },
+    {
+      "path": "apps/operator-backend/src/design/pressure_gaps.ts",
+      "sha256": "sha256:48fa09e1794f3a9aa13d6f30747db56bcd221850eece4fb76b1a7d7cd595d993"
+    },
+    {
+      "path": "apps/operator-backend/src/design/pressure_nearby.ts",
+      "sha256": "sha256:f61fa8af448d34fdf0f05f054f714b6c1f82d68ebbce677459d89cbf3ae32bd5"
+    },
+    {
+      "path": "apps/operator-backend/src/design/pressure_survey.ts",
+      "sha256": "sha256:002feaceb3cfa9513997953d2ac60a39af49f22da305c33fd501fe5f5b866ffa"
+    },
+    {
       "path": "apps/operator-backend/src/design/room_shapes.ts",
       "sha256": "sha256:2d8c4144603bfca76cd48df73d69dffec7be13a2ebf252710a7662c89547eafb"
     },
     {
       "path": "apps/operator-backend/src/design/round_profile.ts",
       "sha256": "sha256:f798b6b3ba45bea5ead79f0b8003eefb7e33e764fa019134710ae7972da6f4f6"
+    },
+    {
+      "path": "apps/operator-backend/src/design/route_contacts.ts",
+      "sha256": "sha256:c955367bc0bb132886aa59db8640817b66877b8d9b986b80ec4304fb262cb11b"
+    },
+    {
+      "path": "apps/operator-backend/src/design/route_envelope.ts",
+      "sha256": "sha256:00400f6dc29ec398afd1402837731f45e8c36d539f5f845f7bc26f140215f0ea"
     },
     {
       "path": "apps/operator-backend/src/design/sight_input.ts",
@@ -3413,15 +3581,35 @@
     },
     {
       "path": "apps/operator-backend/src/design/study.ts",
-      "sha256": "sha256:a748698e7380598c09c8d0f816214dfd9a9f4862b55bad3403fe681cb4156976"
+      "sha256": "sha256:7b038f9a8d0ea502cf51224f6d308a6bc8c6dac9aa993ba6bd6ede386e6176bf"
     },
     {
       "path": "apps/operator-backend/src/design/suite.ts",
       "sha256": "sha256:62bda28febd1a02f5ac57aac1964dbe1a82e6f3ef0c43d3d14c35cbeaa1ae03f"
     },
     {
+      "path": "apps/operator-backend/src/design/supply_drops.ts",
+      "sha256": "sha256:8091761cec7690f8468a868dbc589735093f75b2d5939aea996256e97d8b1801"
+    },
+    {
+      "path": "apps/operator-backend/src/design/supply_tree.ts",
+      "sha256": "sha256:c90757fa243c13e9051f01811dda601c221291da663682563a83f46b22de9616"
+    },
+    {
       "path": "apps/operator-backend/src/design/survey.ts",
-      "sha256": "sha256:b07458e9833d766d7d50547097b8586379291ffd00dcbe75bdc1ef423a22af99"
+      "sha256": "sha256:90899a553c90756232c6c2b729520e65d8ce6e2ab80f21a705cc387353902e99"
+    },
+    {
+      "path": "apps/operator-backend/src/design/tag_fit.ts",
+      "sha256": "sha256:10e6187a67043f92e5c4f0ba867ccd460e08d4b4a5a65f15b52a2d0edcfc126e"
+    },
+    {
+      "path": "apps/operator-backend/src/design/terminal_fit.ts",
+      "sha256": "sha256:bcc526b754fdb42e50c6fa52efc2159b51e719d12e1a4a5f16e0340840118ed4"
+    },
+    {
+      "path": "apps/operator-backend/src/design/terminal_solids.ts",
+      "sha256": "sha256:9bd095993130e34eed24041efd6f549d4a8ef5e3836b6c3bffa3fa182341cf01"
     },
     {
       "path": "apps/operator-backend/src/desktop_assignment_feedback.ts",
@@ -3558,6 +3746,10 @@
     {
       "path": "apps/operator-backend/src/distribution/guidance.ts",
       "sha256": "sha256:dad3e9287db85e83771872ea7f5ea0cf821843205a8a1ad31218fb9b3eae1298"
+    },
+    {
+      "path": "apps/operator-backend/src/distribution/hydronic_plan_duty.ts",
+      "sha256": "sha256:2e80755b903c3c9c970fd8913e43686c764feb1f865264ffad48b9c289bed1c2"
     },
     {
       "path": "apps/operator-backend/src/distribution/index.ts",
@@ -4565,7 +4757,7 @@
     },
     {
       "path": "apps/operator-backend/src/isolation/endpoints.ts",
-      "sha256": "sha256:f9e2015b1e42e2e98c0f62e0c158411e3361bd5b7a5499e909d4f1ccca0ae1aa"
+      "sha256": "sha256:21b5c884e42dea02881b01bc52361132b3b1a14bd54a545eca0488b845891482"
     },
     {
       "path": "apps/operator-backend/src/isolation/functions.ts",
@@ -6908,6 +7100,50 @@
       "sha256": "sha256:60deee4aefff1316d7674d5656f8bfa2199681415492e39cfa4a545e78b7588b"
     },
     {
+      "path": "apps/operator-backend/test/duct_band.test.ts",
+      "sha256": "sha256:fbc94f10a071c62539c6cc75e18ff2215b4576cac84e93ae349615c5756eb4fd"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_band_survey.test.ts",
+      "sha256": "sha256:535ba34a12325dfd5719279d0e51b4960363f64dca1f07494259d837f724071e"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_fit.test.ts",
+      "sha256": "sha256:281834c1d9245fa680017d542253c4d7f2740ccb7a66527db7ae009ea02de2b7"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_offsets.test.ts",
+      "sha256": "sha256:c49c80cb59cf6ee33de2310dd67e4c9ae557cd2b72d9f97a6400290cd406bedb"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_outlets.test.ts",
+      "sha256": "sha256:8ab242dda0c6a1f6778f6fcfd5485c0b9007d1ca3be6a489587879ef6b40f9a4"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_shift.test.ts",
+      "sha256": "sha256:497c3b833c973cc01993609307f62970ff5c8d9b3ef0d2ef15554d7ce35e3278"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_sketch.test.ts",
+      "sha256": "sha256:a51ecac867c4e461097e00fa1f8daeab829288d8d7562180d3f91f5725c055c4"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_tap_fit.test.ts",
+      "sha256": "sha256:cd9fc6c23d21aca139b14f914a83b1fff229003b9237223cda1476c167df21cc"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_tap_plan.test.ts",
+      "sha256": "sha256:55bb5a66bd5c8ab9efd3a1e021b9199651b6b08f44553f8bad895b847effa0a5"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_taps.test.ts",
+      "sha256": "sha256:653566d182d724e480126b1778df83a20084c95bed15fafb5946c3fb3bca9c3f"
+    },
+    {
+      "path": "apps/operator-backend/test/duct_tree.test.ts",
+      "sha256": "sha256:4c6725c7ff0a65ab02a3adacfdc69a21928da163be9c27c0711251d8ced42713"
+    },
+    {
       "path": "apps/operator-backend/test/duplicated_type_postcondition_v2.test.ts",
       "sha256": "sha256:22ace44f44250f27c7ebddb25f9f2a84a0f02bf7ed7a452481540885fc37de64"
     },
@@ -7358,6 +7594,10 @@
     {
       "path": "apps/operator-backend/test/family_static_text_scope_v1.test.ts",
       "sha256": "sha256:fb1ebb7c8d19be17de2b71ae5cde886e0bd68f6156a22dfa6d7d7cc0643565c5"
+    },
+    {
+      "path": "apps/operator-backend/test/feed_tree.test.ts",
+      "sha256": "sha256:bbf432b99c9c48f2aaa9f93aa0626f8386a8e53b9162d143ac4083c4efb52315"
     },
     {
       "path": "apps/operator-backend/test/feedback_github_issue_context.test.ts",
@@ -8080,6 +8320,10 @@
       "sha256": "sha256:9a1c1369ac715634a6143dfc910d7a1a0f2671124e92c59ae2932a8d679de88a"
     },
     {
+      "path": "apps/operator-backend/test/flex_geometry.test.ts",
+      "sha256": "sha256:79c239fbbc5d8ce7f973589ac5eacdd90575bf41a3d214478a03c515abc72602"
+    },
+    {
       "path": "apps/operator-backend/test/focused_desktop_evidence.test.ts",
       "sha256": "sha256:a095b4b1fc10311023512f91f1ebc5ea3a83ffb634fb0107e07e1a0f62c0c946"
     },
@@ -8202,6 +8446,10 @@
     {
       "path": "apps/operator-backend/test/http_json_compression.test.ts",
       "sha256": "sha256:975414caa32bf2c273900bf588fc41b035c286af99350ea10075f4fc0d8a0e10"
+    },
+    {
+      "path": "apps/operator-backend/test/hydronic_duties.test.ts",
+      "sha256": "sha256:753ee3cc78d6704cddba43be43b7697a8fad723b67eae447121b9052b50e8cf9"
     },
     {
       "path": "apps/operator-backend/test/image_capacity.test.ts",
@@ -9140,6 +9388,10 @@
       "sha256": "sha256:6261da6094a3057152e6365faa0837cea0d97fea2ce1c037f1b4703423986a14"
     },
     {
+      "path": "apps/operator-backend/test/return_tree.test.ts",
+      "sha256": "sha256:7f16a4ef8319d27366c0fe95946124968683aef1120c8059e74ef053398f08ca"
+    },
+    {
       "path": "apps/operator-backend/test/review_response_evidence.test.ts",
       "sha256": "sha256:00ead14fb6ccae2ee70cc9110f679185d3e56000b46aca60ede4294e72e45245"
     },
@@ -9214,6 +9466,14 @@
     {
       "path": "apps/operator-backend/test/route_connectivity.test.ts",
       "sha256": "sha256:930b142c3618366c3a635bbe7f6d8efc56ab63fc8782824fdadbd17727d6bab1"
+    },
+    {
+      "path": "apps/operator-backend/test/route_contacts.test.ts",
+      "sha256": "sha256:08c28cf9fd97c0ad71ddcf18879fbdef35da4a2aaf6c49bf577fac9925a822a6"
+    },
+    {
+      "path": "apps/operator-backend/test/route_envelope.test.ts",
+      "sha256": "sha256:f07e411527a219c72ac983e6a688a53a1aeec74d2dbecb176a0c716e7e7c54e1"
     },
     {
       "path": "apps/operator-backend/test/runtime_source_identity.test.ts",
@@ -9388,6 +9648,10 @@
       "sha256": "sha256:f42cfa22300c9e946670b167a5218f234c16652dd7df73b9c02636dad838e505"
     },
     {
+      "path": "apps/operator-backend/test/slot_approach.test.ts",
+      "sha256": "sha256:d7631f3b8e756e464142097ab827d97ccaced9e596ff354c0983e77b553dfdb0"
+    },
+    {
       "path": "apps/operator-backend/test/snowdon_architectural_fixture_preflight.test.ts",
       "sha256": "sha256:8c9fa21b6808a350ae67efb8dd680efa7e0e7f0be543d87a218d85750dd6afdc"
     },
@@ -9440,6 +9704,22 @@
       "sha256": "sha256:6d800b75cf2a53d27f935ffe237d6d3383e32aec88362b665ea70f6c87422ce6"
     },
     {
+      "path": "apps/operator-backend/test/supply_drops.test.ts",
+      "sha256": "sha256:69eeed52c940acc6a6331a5e542ea07f6ea58a360121237be9c91e1648f6abca"
+    },
+    {
+      "path": "apps/operator-backend/test/supply_sketch.test.ts",
+      "sha256": "sha256:f0d1f19e3b131b089581019ca7811c0a86b3fb61493724322dcdf474a216f2f7"
+    },
+    {
+      "path": "apps/operator-backend/test/supply_split.test.ts",
+      "sha256": "sha256:d67b4178a23f044a9685ab241c1dfe7a3a7dec840c6b8e36cccb7ed484ca78d8"
+    },
+    {
+      "path": "apps/operator-backend/test/supply_tree.test.ts",
+      "sha256": "sha256:477b5e06a3752abf9a1ba4b299cc18108d2b15191c25397e09c5933280e97adb"
+    },
+    {
       "path": "apps/operator-backend/test/support/project_reads.ts",
       "sha256": "sha256:8ad4b5ba99bf2554a74a4e7fef66c745bd384df3a03412df52e0f21b3e924905"
     },
@@ -9458,6 +9738,10 @@
     {
       "path": "apps/operator-backend/test/supported_tool_inventory.test.ts",
       "sha256": "sha256:3f20ffc8e32a92f449b7f6408cab395ebcfd9862ceae66a0a71530cc994dcbe6"
+    },
+    {
+      "path": "apps/operator-backend/test/tag_fit.test.ts",
+      "sha256": "sha256:9d765bc37fa91afcaa8e4fc60011decd3ee88909a495f52687271e359b027b83"
     },
     {
       "path": "apps/operator-backend/test/tag_property_readback_v2.test.ts",
@@ -9586,6 +9870,14 @@
     {
       "path": "apps/operator-backend/test/template_assignment_runtime.test.ts",
       "sha256": "sha256:59bd5112baab2d471ad15bbc6cd45a35757a0e2cb84031d72c3a49c046ae6663"
+    },
+    {
+      "path": "apps/operator-backend/test/terminal_feed.test.ts",
+      "sha256": "sha256:599db9ff62687c54270ba96958cdbd4556f559739fa76aece9a75ecad8e1d5cd"
+    },
+    {
+      "path": "apps/operator-backend/test/terminal_fit.test.ts",
+      "sha256": "sha256:b6f52ec5b164a93c6f54a47b54dd3bc97ce6d0f874f8852148dbb81e8b874b36"
     },
     {
       "path": "apps/operator-backend/test/test_runner_isolation.test.ts",
@@ -14181,7 +14473,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:7512d85054d67c1aad7c3e067f662ec42ab3a105739f790102aa055b5eb01331",
+  "inputs_hash": "sha256:5e995814a618b53fd85dc968769b845a26dafb715407f6ad542bd1fad56cae4e",
   "result": {
     "passed": true,
     "checks": [

@@ -1,3 +1,18 @@
+import {dropAdvice} from "./supply_drops.js";
+import {deviceBoxHookup} from "../air_layout/duct_route_intent.js";
+import {hydronicPlan,hydronicGuidance} from "../distribution/hydronic_plan_duty.js";
+import { supplyTreeStudy } from "../air_layout/supply_tree.js";
+import { supplySketchStudy, supplySketchGuidance } from "../air_layout/supply_sketch.js";
+import { ductTapsStudy } from "../air_layout/duct_taps.js";
+import {ductShiftStudy} from "../air_layout/duct_shift.js";
+import {tagFitStudy} from "../air_layout/tag_fit.js";
+import {ductFitStudy} from "../air_layout/duct_fit.js";
+import { ductBandStudy } from "../air_layout/duct_band.js";
+import { ductSketchStudy } from "../air_layout/duct_sketch.js";
+import { returnTreeStudy } from "../air_layout/return_tree.js";
+import { ductTreeStudy,ductTreeGuidance } from "../air_layout/duct_tree.js";
+import { terminalFeedStudy } from "../air_layout/terminal_feed.js";
+import { slotApproachStudy,slotApproachGuidance } from "../air_layout/slot_approach.js";
 import { projectIntakeStudy } from "../project/project_intake.js";
 import { waterLayout } from "../distribution/index.js";
 import { fixtureStudy } from "../distribution/fixtures.js";
@@ -34,7 +49,7 @@ const maxFields = 64;
 const methods = {
   project_register:projectRegisterStudy, fixture_schedule:fixtureScheduleStudy,
   water_fixtures:fixtureStudy, water_layout:waterLayout,
-  ceiling_grid:ceilingGridStudy, shared_wall:wallPairStudy, office_concept:officeStudy, project_intake:projectIntakeStudy, project_sheets:projectSheetsStudy, project_sequence:projectSequenceStudy, ...call, ...data, ...zones, air_layout:airLayoutStudy, air_runout:runoutStudy, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
+  ceiling_grid:ceilingGridStudy, shared_wall:wallPairStudy, office_concept:officeStudy, project_intake:projectIntakeStudy, project_sheets:projectSheetsStudy, project_sequence:projectSequenceStudy, ...call, ...data, ...zones, air_layout:airLayoutStudy, hydronic_plan_duty:hydronicPlan, air_runout:runoutStudy, slot_approach:slotApproachStudy, supply_sketch:supplySketchStudy, supply_tree:supplyTreeStudy, duct_sketch:ductSketchStudy, tag_fit:tagFitStudy, duct_shift:ductShiftStudy, duct_fit:ductFitStudy, duct_band:ductBandStudy, duct_taps:ductTapsStudy, return_tree:returnTreeStudy, duct_tree:ductTreeStudy, terminal_feed:terminalFeedStudy, service_access:accessStudy, pipe_isolation:isolationStudy, pipe_endpoints:pipeEndpointsStudy, pipe_drops:dropStudy, lighting_grid:lightingStudy, air_balance:balancingStudy, air_floor:airFloorStudy, data_display:displayStudy, zone_suite:suiteStudy };
 type Method = keyof typeof methods;
 type Row = Record<string, unknown>;
 
@@ -42,7 +57,7 @@ export const DESIGN_STUDY_TOOL = {
   type: "function",
   name: "operator_design_study",
   deferLoading: true,
-  description: "Study preliminary project sources and levels (project_intake), plotted sheet registers (project_register), plumbing tags and schedule evidence (fixture_schedule), linked fixtures and host markers (water_fixtures), cold-water floor trees (water_layout), page fit and drawing order (project_sheets), milestone dependencies (project_sequence), dry office proposals (office_concept), whole-tile extents and coordination (ceiling_grid), opposing boxes (shared_wall), nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), air-device layout (air_layout), low-pressure round branches and necks (air_runout), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. For air_layout send one air_context, optional matching ceiling_context, then optional complete host air_catalog pages in readOperationIds. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No caller file paths, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
+  description: "Study preliminary project sources and levels (project_intake), plotted sheet registers (project_register), plumbing tags and schedule evidence (fixture_schedule), linked fixtures and host markers (water_fixtures), cold-water floor trees (water_layout), page fit and drawing order (project_sheets), milestone dependencies (project_sequence), dry office proposals (office_concept), whole-tile extents and coordination (ceiling_grid), opposing boxes (shared_wall), nurse call (call_), data rough-in (data_), thermal zoning (zone_), service clearance (service_access), water isolation (pipe_isolation), provisional disconnected runs (pipe_endpoints), coil maps (pipe_drops), air-device layout (air_layout), low-pressure round branches and necks (air_runout), scheduled coil demand by branch (hydronic_plan_duty), supply planning (supply_sketch, supply_tree, terminal_feed), distribution and fitting checks (duct_tree, return_tree, duct_sketch, duct_taps, duct_band, duct_fit, duct_shift, tag_fit, slot_approach), direct illuminance (lighting_grid) or dedicated manual damper service (air_floor for inventory, air_balance for details) using measured evidence. Send method only to get the precise item schema and units. Send independent items in order, optionally with common nonoverlapping fields in shared. For air_layout send one air_context, optional matching ceiling_context, then optional complete host air_catalog pages in readOperationIds. Use ordered readOperationIds for one complete split series (zone_rooms then optional zone_envelope for zone_layout, or zone_trace), for disjoint call_plan room surveys with shared criteria, for data_display profiles, for call_route sightlines or for call_entry and zone_suite door studies. Use the exact operation ID of an operator_survey_design room_context read for call_inventory, data_inventory or call_plan (include shared.setting, optional shared.rows, shared.legend and shared.marks), or zone_rooms for zone_layout. Pass method with readOperationId for a current authorized C# read in this task returning JSON {schema:'operator.design-input.v1',method,items,shared?}. No caller file paths, model read, edit, code determination or verification. A successful calculation does not establish service or compliance.",
   inputSchema: {
     type: "object", required: ["method"], additionalProperties: false,
     properties: {
@@ -80,8 +95,33 @@ function telecomFocus(request:string){
   return dataGuidance(request);
 }
 
+function asksForConnection(text:string):boolean {
+  return /\b(?:reconnect|connect|hook(?: (?:them|it|the [a-z]+))? up|tie (?:in(?:to)?|(?:them|it) in)|tie up)\b/.test(text);
+}
+function terminalAirConnection(request:string):boolean {
+  if(deviceBoxHookup(request))return true;
+  const s=request.toLowerCase().replace(/[-\u2010-\u2015]/g," ").replace(/\s+/g," ");
+  return /\b(?:vavs?|atus?|terminal (?:units?|box(?:es)?))\b/.test(s) && asksForConnection(s)
+    && !/\b(?:do not|don['’]t|read only|review only|plan only|pipes?|piping|hydronic|coils?|chilled|water|plumbing|controls?|stats?|thermostats?|wiring|electrical|circuits?|conduits?|power|data|bas|bms|schedule|tags?|parameters?)\b/.test(s);
+}
+function terminalPlacement(request:string) {
+  const task=request.replace(/[-\u2010-\u2015]/g," ");
+  const hasUnit=terminalAirConnection(task)||/\b(?:vavs?|terminal (?:units?|boxes|box)|atus?)\b/i.test(task)||
+    (/\b(?:terminals?|boxes|box)\b/i.test(task)&&
+     /\b(?:supply|ducts?|ductwork|discharges?|airflow|medium pressure|low pressure|taps?|takeoffs?)\b/i.test(task)&&
+     !/\b(?:junction|pull|electrical|receptacles?|panels?|conduits?)\b/i.test(task));
+  // A box can be the destination of a water main without being moved.
+  const serviceOnly=/\b(?:piping|pipes?|hydronics?|(?:h|hh|ch|dh)w[rs]?|(?:heating|chilled|hot|cold) water)\b/i.test(task)
+    && !/\b(?:ducts?|ductwork|air distribution|air mains?|diffusers?|grilles?|inlet straights?|straight inlets?)\b/i.test(task)
+    && !/\b(?:place|relocate|move|rotate|orient|site|position|install|locate|lay out)\s+(?:the |these |all |those |new )*(?:vavs?|atus?|boxes|terminal (?:units?|box(?:es)?))\b/i.test(task);
+  if(serviceOnly||!hasUnit||
+     (!terminalAirConnection(task)&&!/\b(?:layout|lay out|rout(?:e|ing)|locat(?:e|ion|ions)|plac(?:e|ement)|relocate|move|orient(?:ation)?|ducts?|ductwork|mains?|taps?|crossings?|offsets?|takeoffs?|double back|straighten|backtrack(?:s|ing)?|crooked)\b/i.test(task))||
+     /\b(?:schedule|tag|labels?|air ?flow|sizing) only\b/i.test(task))return "";
+  return "Plan each main takeoff, terminal and discharge together. Read the main and service area before choosing a site. Prefer the served side, off the main duct and pipe footprints, with service access from below. Face the inlet toward the main or make a clean quarter turn. Point the outlet toward or along the load. Avoid crossing back over a finite main. Check elevation at the tap. Size long feeds from design CFM and project pressure or velocity criteria. Use terminal_feed. Above six inlet diameters size upstream separately and keep the last three straight at inlet size unless project or manufacturer criteria differ. The inlet size controls the final straight, not the full run. On a floor, start with operator_survey_design terminal_review in groups of up to 16 placed units. Keep the same IDs for a quick check after repairs. Read finalStraightFt and feedDims. Round cut plus fitting chords excludes the tap and can understate bent length. Confirm borderline lengths, transitions and non-round sections. Compare taps, outlet IDs, inline items, bodies.hits and bodies.examples by owner. Distinguish resolved and new pairs even if the hit total falls. Group similar repairs. After conflicts, prioritize missing feeds on intact outlet trees and bare outlets on fed boxes. Count complete paths and newly served devices separately from taps. Investigate reported overlaps by both IDs and section before judging appearance. Do not declare clearance on a partial trace or unresolved check. Use terminal_fit for nearby candidates, starting with up to four boxes and limit 1. Give verified main_ids for unconnected boxes. Include the actual outlets in service_points for incomplete zones. Check every outlet against the proposed direction. Use tieIn for gross run to the first retained port and offsets. Preserve fitting room and water tees. Recheck changed coil pipes against nearby services separately. Protect dampers even in the fittings category. A system join can affect distant risers. Hold a protected merge and proceed with independent air work. Recheck required straight, actual clashes, ceiling and access. Preserve zone, water, controls, devices and tags. Before moving, check selected owners with GetDependentElements(null) in a bounded read. Verify IndependentTag.GetTaggedLocalElementIds() and Dimension.References against actual local owners. Note view, tag head, links and gaps. Empty dependencies cannot prove no annotations. Prove one complete move, then repeat and trace.";
+}
+
 export function designScope(request:string) {
-  return [projectGuidance(request), registerGuidance(request), coordinatedLayoutGuidance(request), distributionGuidance(request), callGuidance(request), telecomFocus(request), zoneGuidance(request), airLayoutGuidance(request), runoutGuidance(request), balancingGuidance(request), lightGuidance(request), isolationFocus(request), endpointGuidance(request), accessGuidance(request)].filter(Boolean).join(" ");
+  return [dropAdvice(request),terminalPlacement(request),hydronicGuidance(request),projectGuidance(request), registerGuidance(request), coordinatedLayoutGuidance(request), distributionGuidance(request), callGuidance(request), telecomFocus(request), zoneGuidance(request), airLayoutGuidance(request), runoutGuidance(request), slotApproachGuidance(request), ductTreeGuidance(request), supplySketchGuidance(request), balancingGuidance(request), lightGuidance(request), isolationFocus(request), endpointGuidance(request), accessGuidance(request)].filter(Boolean).join(" ");
 }
 
 export function designStudyGuidance(request:string, desktop:boolean) {
@@ -156,7 +196,20 @@ const bound = {
   pipe_isolation:bindStudy(isolationStudy), pipe_endpoints:bindStudy(pipeEndpointsStudy), pipe_drops:bindStudy(dropStudy),
   lighting_grid:bindStudy(lightingStudy),
   air_layout:bindStudy(airLayoutStudy),
+  hydronic_plan_duty:bindStudy(hydronicPlan),
   air_runout:bindStudy(runoutStudy),
+  slot_approach:bindStudy(slotApproachStudy),
+  supply_sketch:bindStudy(supplySketchStudy),
+  supply_tree:bindStudy(supplyTreeStudy),
+  duct_sketch:bindStudy(ductSketchStudy),
+  tag_fit:bindStudy(tagFitStudy),
+  duct_shift:bindStudy(ductShiftStudy),
+  duct_fit:bindStudy(ductFitStudy),
+  duct_band:bindStudy(ductBandStudy),
+  duct_taps:bindStudy(ductTapsStudy),
+  return_tree:bindStudy(returnTreeStudy),
+  duct_tree:bindStudy(ductTreeStudy),
+  terminal_feed:bindStudy(terminalFeedStudy),
   air_balance:bindStudy(balancingStudy),
   air_floor:bindStudy(airFloorStudy),
   data_display:bindStudy(displayStudy),

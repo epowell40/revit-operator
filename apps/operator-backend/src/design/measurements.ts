@@ -1,3 +1,4 @@
+import {pressureBody} from "./pressure_survey.js";
 import { roomShapesBody } from "./room_shapes.js";
 import { webBody } from "./light_web.js";
 import { accessBody } from "./access_survey.js";
@@ -186,6 +187,7 @@ export function roomProgram(q:DesignSurveyQuery){
   if(q.step==="pipe_devices"||q.step==="pipe_branch"||q.step==="pipe_coils"||q.step==="pipe_fixtures"||q.step==="pipe_drops")return preamble(q)+deviceScope(q)+pipeBody(q);
   if(q.step==="air_context")return roomGeometry(q)+airContextBody(q);
   if(q.step==="air_catalog")return preamble(q)+airCatalogBody();
+  if(q.step==="pressure_ports"||q.step==="pressure_path")return preamble(q)+deviceScope(q)+pressureBody(q);
   if(q.step==="air_floor"||q.step==="air_runouts"||q.step==="air_devices"||q.step==="air_branch")return preamble(q)+deviceScope(q)+airBody(q);
   if(q.step==="light_web")return preamble(q)+deviceScope(q)+webBody(q);
   if(q.step==="light_instances"||q.step==="light_types")return preamble(q)+deviceScope(q)+lightBody(q);
