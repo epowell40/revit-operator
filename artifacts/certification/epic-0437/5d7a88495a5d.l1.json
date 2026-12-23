@@ -15,11 +15,11 @@
   "inputs": [
     {
       "path": "apps/mcp-server/package-lock.json",
-      "sha256": "sha256:112519ef3c403d747c2f8ebb4c2049f2036ce2bb1e0ccf322a27940c66984067"
+      "sha256": "sha256:22f64889be367c90445ae800060f271d16e30b9b86997705f03b702bc462a621"
     },
     {
       "path": "apps/mcp-server/package.json",
-      "sha256": "sha256:2fdf0f53d080696d6f27c89fa68335321901afaabf8fe92ad5acd8e32227e1d9"
+      "sha256": "sha256:4cf688d660dbb094769f6409ce0eedc1f6f6422dc5ede32e1d9df21bd06ea156"
     },
     {
       "path": "apps/mcp-server/src/captureViewArguments.test.ts",
@@ -828,11 +828,11 @@
     },
     {
       "path": "apps/operator-backend/package-lock.json",
-      "sha256": "sha256:1bf8e04190b6c025def9cfc31c7c0de317ba70de2aba9834471d445c07e4c330"
+      "sha256": "sha256:74db77989a7241f8bfb3697403c2758383494c221cb00d9e4fbe8f2ee3f8e410"
     },
     {
       "path": "apps/operator-backend/package.json",
-      "sha256": "sha256:cfec8d0d90facf514c8788534b9bc1d2aa472792d6e86191bd7ed7eda7911c7a"
+      "sha256": "sha256:edd0202052aafbe229ee6b13c844181fa35c1e9744fe4300541616aaab8fd52a"
     },
     {
       "path": "apps/operator-backend/src/access/index.ts",
@@ -14473,7 +14473,7 @@
       "sha256": "sha256:a36b2ac4e8c09e0862c960f08e5ffb964f5feeb9e3539497b7989ae451d3c2e3"
     }
   ],
-  "inputs_hash": "sha256:5e995814a618b53fd85dc968769b845a26dafb715407f6ad542bd1fad56cae4e",
+  "inputs_hash": "sha256:6eb355306991b7e4918368bdb39e9dccf2a8803dfaa81a378f21d95558288bc8",
   "result": {
     "passed": true,
     "checks": [

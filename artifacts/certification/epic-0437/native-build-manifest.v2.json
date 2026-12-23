@@ -1,16 +1,16 @@
 {
   "schema": "revit-operator.epic-0437-native-build-manifest.v2",
   "candidate_source_hash": "sha256:daec4b624b7a0ca07d67fe78bd4f56bf5e5277e7254dfcddf0acc31c344604cc",
-  "policy_hash": "sha256:a6e68145f370c268b330e0c92c6f9fcbfd6dafa593f1f1db572568bc2a3ffd88",
-  "source_inputs_hash": "sha256:5e995814a618b53fd85dc968769b845a26dafb715407f6ad542bd1fad56cae4e",
+  "policy_hash": "sha256:1b403a7a8cc0e097bd29c57b0af1c13439ba54aeddb7317f866469b57de271cb",
+  "source_inputs_hash": "sha256:6eb355306991b7e4918368bdb39e9dccf2a8803dfaa81a378f21d95558288bc8",
   "source_inputs": [
     {
       "path": "apps/mcp-server/package-lock.json",
-      "sha256": "sha256:112519ef3c403d747c2f8ebb4c2049f2036ce2bb1e0ccf322a27940c66984067"
+      "sha256": "sha256:22f64889be367c90445ae800060f271d16e30b9b86997705f03b702bc462a621"
     },
     {
       "path": "apps/mcp-server/package.json",
-      "sha256": "sha256:2fdf0f53d080696d6f27c89fa68335321901afaabf8fe92ad5acd8e32227e1d9"
+      "sha256": "sha256:4cf688d660dbb094769f6409ce0eedc1f6f6422dc5ede32e1d9df21bd06ea156"
     },
     {
       "path": "apps/mcp-server/src/captureViewArguments.test.ts",
@@ -819,11 +819,11 @@
     },
     {
       "path": "apps/operator-backend/package-lock.json",
-      "sha256": "sha256:1bf8e04190b6c025def9cfc31c7c0de317ba70de2aba9834471d445c07e4c330"
+      "sha256": "sha256:74db77989a7241f8bfb3697403c2758383494c221cb00d9e4fbe8f2ee3f8e410"
     },
     {
       "path": "apps/operator-backend/package.json",
-      "sha256": "sha256:cfec8d0d90facf514c8788534b9bc1d2aa472792d6e86191bd7ed7eda7911c7a"
+      "sha256": "sha256:edd0202052aafbe229ee6b13c844181fa35c1e9744fe4300541616aaab8fd52a"
     },
     {
       "path": "apps/operator-backend/src/access/index.ts",
@@ -14469,15 +14469,15 @@
   "binaries": {
     "common": {
       "path": "apps/revit-bridge-addin/RevitBridge.Common/bin/Release/net48/RevitBridge.Common.dll",
-      "sha256": "sha256:8f84dbafc6d513256710f44000ec015261e8c217f286c4d3c2503de1e7d687bf"
+      "sha256": "sha256:a5b7ae45103f86686431c99b504b661f942ee948ea94c8d712ce66458b8bfa59"
     },
     "logic": {
       "path": "apps/revit-bridge-addin/RevitBridge.Logic/bin/Release/net48/RevitBridge.Logic.dll",
-      "sha256": "sha256:3450f85c2bc2fb394cd95844575b7276b81bf6aa14b741dfa1d5f3391efe224c"
+      "sha256": "sha256:607944c3f778a72fa523c9d7a78fa8a50d34128938411dcece1f2c51c87a3890"
     },
     "bridge": {
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:976dd63e080a6bbcf95fd84d1aab91c29ca52ab3597015dd9b27b42555f0f619"
+      "sha256": "sha256:236c1a4b40f718aacca2e704a0f584edc35f92e55211e1627774886e3e5393dd"
     }
   },
   "runtime_dependencies": [
@@ -14524,19 +14524,19 @@
     {
       "name": "RevitBridge.Common.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Common.dll",
-      "sha256": "sha256:8f84dbafc6d513256710f44000ec015261e8c217f286c4d3c2503de1e7d687bf",
+      "sha256": "sha256:a5b7ae45103f86686431c99b504b661f942ee948ea94c8d712ce66458b8bfa59",
       "host": null
     },
     {
       "name": "RevitBridge.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.dll",
-      "sha256": "sha256:976dd63e080a6bbcf95fd84d1aab91c29ca52ab3597015dd9b27b42555f0f619",
+      "sha256": "sha256:236c1a4b40f718aacca2e704a0f584edc35f92e55211e1627774886e3e5393dd",
       "host": null
     },
     {
       "name": "RevitBridge.Logic.dll",
       "path": "apps/revit-bridge-addin/RevitBridge/bin/Release/net48/win-x64/RevitBridge.Logic.dll",
-      "sha256": "sha256:3450f85c2bc2fb394cd95844575b7276b81bf6aa14b741dfa1d5f3391efe224c",
+      "sha256": "sha256:607944c3f778a72fa523c9d7a78fa8a50d34128938411dcece1f2c51c87a3890",
       "host": null
     },
     {
@@ -14624,6 +14624,6 @@
       "host": null
     }
   ],
-  "runtime_dependencies_hash": "sha256:2ee513e13a4338bdd64d5a0cddb3be7bf3d35ab1ca5ad01ef51dbe492efcb544",
-  "built_at_utc": "2026-12-23T01:23:37.492Z"
+  "runtime_dependencies_hash": "sha256:151c506f158b3efa481b0a7663e83bd60f8158bcbcfe2d54057f010699c95b70",
+  "built_at_utc": "2026-12-23T03:00:02.978Z"
 }
